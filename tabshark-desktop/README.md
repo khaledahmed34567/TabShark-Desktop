@@ -1,0 +1,73 @@
+# TabShark Desktop
+
+The desktop version of TabShark: open `.pcap` and `.pcapng` capture files and inspect every packet, layer, field and byte. It runs entirely on your device. Nothing is uploaded.
+
+It is the same application as the web version, packaged with Electron, plus:
+
+- **Native Open dialog** (File > Open capture, or Ctrl/Cmd+O).
+- **File association**: double-click a `.pcap`, `.pcapng` or `.cap` file and TabShark opens it.
+- **One window**: opening another capture while TabShark is running reuses the window.
+- **Application menu** with Open, Load sample, Close, Zoom, Full screen and Help.
+- Works offline. No network access is requested.
+
+## Requirements
+
+- Node.js 18 or newer (20 recommended) and npm.
+- To build an installer for an operating system, build on that operating system.
+
+## Run
+
+```bash
+npm install
+npm start
+```
+
+To open a capture straight from the command line:
+
+```bash
+npm start -- samples/tabshark-sample.pcap
+```
+
+## Build installers
+
+```bash
+npm run dist          # current operating system
+npm run dist:win      # Windows: installer (NSIS) and portable .exe
+npm run dist:mac      # macOS: .dmg
+npm run dist:linux    # Linux: AppImage and .deb
+```
+
+Files are written to `dist/`. The installers register the `.pcap`, `.pcapng` and `.cap` file associations.
+
+Notes:
+- The builds are unsigned. Windows SmartScreen and macOS Gatekeeper will warn the first time. Code signing needs a certificate, which this project does not include.
+- `package.json` pins Electron 33. Update it with `npm install electron@latest --save-dev` before publishing a release.
+
+## How it is organized
+
+```
+main.js        Main process: window, native dialog, file association, menu
+preload.js     The only bridge to the page (4 members, no Node access)
+src/           The application page
+  index.html   Page (logo and fonts are embedded)
+  styles.css   Styling
+  app.js       Capture reader, dissector, filter engine, UI
+  desktop.js   Connects the page to the native shell
+build/         Icons
+samples/       Two test captures (pcap and pcapng, same 27 packets)
+```
+
+## Security
+
+- The page runs with `contextIsolation` and `sandbox` on, and `nodeIntegration` off.
+- A Content Security Policy blocks all network connections and remote scripts.
+- The window never navigates away from the local page. `https` links open in your default browser.
+- Captures are read by the main process and handed to the page as bytes. Files over 1.5 GB are refused, because the page loads the whole capture into memory.
+
+## Limits
+
+Same as the web version: no TCP stream reassembly, TLS is summarized not decrypted, and HTTP/2 and QUIC appear as plain TCP or UDP.
+
+## Author
+
+Khaled Ahmed Abdel Razek: [linkedin.com/in/khaled-ahmed-241002386](https://www.linkedin.com/in/khaled-ahmed-241002386)

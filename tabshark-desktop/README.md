@@ -71,3 +71,13 @@ Same as the web version: no TCP stream reassembly, TLS is summarized not decrypt
 ## Author
 
 Khaled Ahmed Abdel Razek: [linkedin.com/in/khaled-ahmed-241002386](https://www.linkedin.com/in/khaled-ahmed-241002386)
+
+## Arabic and language choice
+
+On first launch the app asks for a language (English or Arabic). The choice is saved and can be switched from the top bar. The menu and the update screen follow it. Packet data, field names and protocol names stay in English.
+
+## Mandatory updates (Microsoft Store build)
+
+The Store build checks Microsoft Store before it opens. If a newer version exists, the app shows an update screen with the logo, in the chosen language, and a button that opens the Store page. It does not open until it is updated. If the check fails (offline, Store error), the app stays closed and offers a retry. This applies only to the Store package, not to the plain installer builds.
+
+Tests: `npm test` (language, update screen, Store check logic). The Windows workflow also builds the native Store helper and runs a real Electron smoke test.

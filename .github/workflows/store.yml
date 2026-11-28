@@ -18,6 +18,7 @@ jobs:
     defaults:
       run:
         shell: bash
+        working-directory: tabshark-desktop
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -27,41 +28,45 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Patch package.json with Store identity
-        working-directory: tabshark-desktop
-        run: |
-          cat > patch-appx.js <<'EOF'
-          const fs = require('fs');
-          const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-          p.build = p.build || {};
-          p.build.win = { target: ['appx'], icon: 'build/icon.ico' };
-          p.build.appx = {
-            applicationId: 'TabShark',
-            identityName: 'sarmad.eg.TabShark',
-            publisher: 'CN=CDF97DF2-E0EE-4A3C-A2C7-45354751C35D',
-            publisherDisplayName: 'sarmad.eg',
-            displayName: 'TabShark',
-            backgroundColor: '#000000',
-            languages: ['en-us'],
-            artifactName: 'TabShark-Store.${ext}'
-          };
-          fs.writeFileSync('package.json', JSON.stringify(p, null, 2) + '\n');
-          EOF
-          node patch-appx.js
-
       - name: Install dependencies
-        working-directory: tabshark-desktop
         run: npm install --no-audit --no-fund
 
-      - name: Build APPX
-        working-directory: tabshark-desktop
+      - name: Check source and run tests (Arabic, language choice, update gate)
+        run: |
+          node --check main.js
+          node --check preload.js
+          node --check store-update.js
+          node --check store-startup.js
+          node --check src/i18n.js
+          node --check gate/store-gate-renderer.js
+          npm test
+
+      - name: Prepare Microsoft Store package config
+        run: node scripts/prepare-store.js
+
+      - name: Build and smoke-test native Store helper
+        shell: pwsh
+        run: ./scripts/build-store-helper.ps1
+
+      - name: Real Electron sandbox and native-helper rejection smoke
+        run: npx electron tests/electron-store-gate-smoke.cjs
+
+      - name: Build unsigned package for Store signing only
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
-        run: npx electron-builder --win appx --publish never
+        run: npx electron-builder --win appx --x64 --publish never
 
       - name: Upload store package
         uses: actions/upload-artifact@v5
         with:
           name: store-package
-          path: tabshark-desktop/dist/
+          path: tabshark-desktop/dist/*.appx
           if-no-files-found: error
+
+      - name: Upload update screen screenshot
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: gate-screenshot
+          path: tabshark-desktop/build/validation/*.png
+          if-no-files-found: ignore

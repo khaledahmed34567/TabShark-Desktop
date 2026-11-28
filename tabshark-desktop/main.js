@@ -4,6 +4,8 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
+const fsSync = require('fs');
+const { enforceStoreStartup } = require('./store-startup');
 
 const CAPTURE_RE = /\.(pcap|pcapng|cap)$/i;
 const MAX_BYTES = 1.5 * 1024 * 1024 * 1024; /* the page reads the whole file into memory */
@@ -11,6 +13,23 @@ const MAX_BYTES = 1.5 * 1024 * 1024 * 1024; /* the page reads the whole file int
 let win = null;
 let pageReady = false;
 let pendingPath = null;
+let lang = 'en';
+
+/* the language the user chose in the app is kept in userData/lang.json so the menu and the update screen can use it */
+const LANG_FILE = () => path.join(app.getPath('userData'), 'lang.json');
+function loadLang() {
+  try { const v = JSON.parse(fsSync.readFileSync(LANG_FILE(), 'utf8')).lang; if (v === 'ar' || v === 'en') lang = v; } catch (_) { /* none yet */ }
+}
+function saveLang(v) {
+  try { fsSync.mkdirSync(app.getPath('userData'), { recursive: true }); fsSync.writeFileSync(LANG_FILE(), JSON.stringify({ lang: v }), 'utf8'); } catch (_) { /* menu still follows this session */ }
+}
+const MENU_AR = {
+  file: 'ملف', open: 'فتح ملف التقاط...', sample: 'تحميل ملف تجريبي', close: 'إغلاق الملف', quit: 'خروج',
+  view: 'عرض', help: 'مساعدة', howto: 'كيفية استخدام TabShark', about: 'حول TabShark',
+  aboutDetail: 'محلل ملفات PCAP يعمل بالكامل على جهازك.\nلا يتم رفع أي شيء.\n\nتطوير خالد أحمد عبد الرازق.',
+  tooLargeTitle: 'الملف كبير جدًا', tooLarge: 'يحمّل TabShark الملف كاملًا في الذاكرة. هذا الملف أكبر من 1.5 جيجابايت.', openFail: 'تعذّر فتح الملف'
+};
+const tr = (key, en) => (lang === 'ar' && MENU_AR[key]) || en;
 
 app.enableSandbox();
 
@@ -25,20 +44,20 @@ async function sendFile(filePath) {
   try {
     const stat = await fs.stat(filePath);
     if (stat.size > MAX_BYTES) {
-      dialog.showErrorBox('File too large', 'TabShark loads the whole capture into memory. This file is larger than 1.5 GB.');
+      dialog.showErrorBox(tr('tooLargeTitle', 'File too large'), tr('tooLarge', 'TabShark loads the whole capture into memory. This file is larger than 1.5 GB.'));
       return;
     }
     const data = await fs.readFile(filePath);
     win.webContents.send('file-opened', { name: path.basename(filePath), data });
     app.addRecentDocument(filePath);
   } catch (err) {
-    dialog.showErrorBox('Could not open the file', String(err && err.message ? err.message : err));
+    dialog.showErrorBox(tr('openFail', 'Could not open the file'), String(err && err.message ? err.message : err));
   }
 }
 
 async function openDialog() {
   const res = await dialog.showOpenDialog(win, {
-    title: 'Open capture',
+    title: tr('open', 'Open capture').replace('...', ''),
     properties: ['openFile'],
     filters: [
       { name: 'Packet captures', extensions: ['pcap', 'pcapng', 'cap'] },
@@ -81,22 +100,22 @@ function buildMenu() {
   const send = (action) => { if (win) win.webContents.send('menu', action); };
   const template = [
     ...(isMac ? [{ role: 'appMenu' }] : []),
-    { label: 'File', submenu: [
-      { label: 'Open capture...', accelerator: 'CmdOrCtrl+O', click: () => openDialog() },
-      { label: 'Load sample capture', click: () => send('sample') },
-      { label: 'Close capture', accelerator: 'CmdOrCtrl+W', click: () => send('close') },
+    { label: tr('file', 'File'), submenu: [
+      { label: tr('open', 'Open capture...'), accelerator: 'CmdOrCtrl+O', click: () => openDialog() },
+      { label: tr('sample', 'Load sample capture'), click: () => send('sample') },
+      { label: tr('close', 'Close capture'), accelerator: 'CmdOrCtrl+W', click: () => send('close') },
       { type: 'separator' },
-      isMac ? { role: 'close' } : { role: 'quit' }
+      isMac ? { role: 'close' } : { role: 'quit', label: tr('quit', 'Quit') }
     ] },
-    { label: 'View', submenu: [
+    { label: tr('view', 'View'), submenu: [
       { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'togglefullscreen' },
       ...(app.isPackaged ? [] : [{ type: 'separator' }, { role: 'reload' }, { role: 'toggleDevTools' }])
     ] },
-    { label: 'Help', submenu: [
-      { label: 'How to use TabShark', accelerator: 'F1', click: () => send('help') },
-      { label: 'About TabShark', click: () => dialog.showMessageBox(win, {
-        type: 'info', title: 'About TabShark', message: 'TabShark ' + app.getVersion(),
-        detail: 'A PCAP dissector that runs entirely on your device.\nNothing is uploaded.\n\nBuilt by Khaled Ahmed Abdel Razek.'
+    { label: tr('help', 'Help'), submenu: [
+      { label: tr('howto', 'How to use TabShark'), accelerator: 'F1', click: () => send('help') },
+      { label: tr('about', 'About TabShark'), click: () => dialog.showMessageBox(win, {
+        type: 'info', title: tr('about', 'About TabShark'), message: 'TabShark ' + app.getVersion(),
+        detail: tr('aboutDetail', 'A PCAP dissector that runs entirely on your device.\nNothing is uploaded.\n\nBuilt by Khaled Ahmed Abdel Razek.')
       }) }
     ] }
   ];
@@ -117,8 +136,22 @@ if (!app.requestSingleInstanceLock()) {
   app.on('open-file', (e, p) => { e.preventDefault(); if (win && pageReady) sendFile(p); else pendingPath = p; });
 
   ipcMain.handle('open-dialog', () => openDialog());
+  /* the page tells us which language the user picked, so the menu and the update screen match */
+  ipcMain.on('set-language', (event, v) => {
+    if (!win || event.sender !== win.webContents || (v !== 'ar' && v !== 'en')) return;
+    lang = v; saveLang(v); buildMenu();
+  });
 
-  app.whenReady().then(() => {
+  app.whenReady().then(async () => {
+    /* Store builds: the app does not open until Microsoft Store confirms this is the latest version */
+    try {
+      if (!(await enforceStoreStartup({ app, BrowserWindow, ipcMain, shell }))) return;
+    } catch (_) {
+      dialog.showErrorBox('TabShark', 'Could not run the Microsoft Store update check. Please open the app again.\nتعذّر فحص التحديث. افتح التطبيق مرة أخرى.');
+      app.quit();
+      return;
+    }
+    loadLang();
     pendingPath = pendingPath || pathFromArgv(process.argv);
     buildMenu();
     createWindow();

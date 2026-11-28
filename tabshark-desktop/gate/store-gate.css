@@ -1,19 +1,21 @@
-:root{color-scheme:dark;font-family:'Segoe UI',Tahoma,Arial,sans-serif;color:#F3F4F6;background:#121212}
+@font-face { font-family: "Azer"; src: url("fonts/font0.otf"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Azer"; src: url("fonts/font1.otf"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Azer"; src: url("fonts/font2.otf"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Azal Display"; src: url("fonts/font3.ttf"); font-weight: 400 700; font-display: swap; }
+:root{color-scheme:dark;--ui:"Azer","Segoe UI",system-ui,sans-serif;--display:"Azal Display","Azer","Segoe UI",system-ui,sans-serif;font-family:var(--ui);color:#F3F4F6;background:#121212}
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 0%,#0f2a28 0,#121212 62%)}
 main{width:min(100%,600px);padding:30px 40px;text-align:center}
-.card{display:block;width:132px;height:132px;margin:0 auto;border-radius:28px;overflow:hidden;border:1px solid #2E2E2E;box-shadow:0 0 0 6px rgba(20,184,166,.08),0 18px 40px rgba(0,0,0,.5)}
-.card img{display:block;width:132px;height:132px}
-#symbol{display:flex;align-items:center;justify-content:center;margin:22px auto 0;width:52px;height:52px;border-radius:50%;background:rgba(20,184,166,.14);color:#14B8A6;font-size:28px;font-weight:700}
-h1{font-size:26px;margin:14px 0 10px;line-height:1.5;font-weight:700}
+#logo{display:block;width:280px;max-width:80%;height:auto;margin:0 auto}
+#symbol{display:flex;align-items:center;justify-content:center;margin:30px auto 0;width:52px;height:52px;border-radius:50%;background:rgba(20,184,166,.14);color:#14B8A6;font-size:28px;font-weight:700}
+h1{font-family:var(--display);font-size:28px;margin:16px 0 10px;line-height:1.5;font-weight:700}
 p{font-size:16px;line-height:1.8;margin:6px 0;color:#D1D5DB}
 #second{font-size:13px;color:#9CA3AF;min-height:22px}
 #second:empty{display:none}
 .actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px}
-button{background:#14B8A6;color:#04201D;border:1px solid #14B8A6;border-radius:10px;padding:11px 22px;font:700 15px 'Segoe UI',Tahoma,Arial;cursor:pointer;min-height:44px}
+button{font-family:var(--ui);background:#14B8A6;color:#062a26;border:1px solid #14B8A6;border-radius:8px;padding:11px 22px;font-size:15px;font-weight:700;cursor:pointer;min-height:44px}
 button.ghost{background:transparent;color:#14B8A6}
-button.quiet{background:transparent;color:#9CA3AF;border-color:#3A3A3A;font-weight:600}
+button.quiet{background:transparent;color:#9CA3AF;border-color:#3A3A3A;font-weight:500}
 button:disabled{opacity:.4;cursor:wait}
-button:focus-visible{outline:3px solid #38BDF8;outline-offset:3px}
+button:focus-visible{outline:2px solid #38BDF8;outline-offset:2px}
 .detail{font:11px Consolas,monospace;color:#6B7280;min-height:14px;margin-top:18px}
-html[dir=rtl] body{font-family:'Segoe UI','Segoe UI Arabic',Tahoma,Arial,sans-serif}

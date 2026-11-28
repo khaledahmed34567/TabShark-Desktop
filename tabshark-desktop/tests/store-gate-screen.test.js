@@ -28,7 +28,7 @@ test('Arabic: update required screen has the title, the message and the update b
   assert.match(txt(d, 'message'), /يجب تحديث التطبيق/);
   assert.equal(txt(d, 'store'), 'تحديث التطبيق');
   assert.equal(d.getElementById('store').disabled, false);
-  assert.ok(d.getElementById('logo').getAttribute('src').endsWith('logo.png'));
+  assert.ok(d.getElementById('logo').getAttribute('src').endsWith('wordmark.png'));
   assert.equal(txt(d, 'second'), '');
   d.getElementById('store').click(); d.getElementById('exit').click();
   assert.deepEqual(calls, ['store', 'exit']);

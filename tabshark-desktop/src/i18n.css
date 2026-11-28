@@ -1,15 +1,14 @@
 /* Language choice screen and Arabic (right-to-left) text. The panes stay left-to-right because they show packet data. */
 #langgate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(8, 8, 8, .94); backdrop-filter: blur(6px); }
 .lg-card { width: min(460px, 100%); text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 28px 28px 24px; box-shadow: 0 24px 80px rgba(0, 0, 0, .6); }
-.lg-logo { display: block; margin: 0 auto 14px; border-radius: 20px; border: 1px solid var(--border); }
-.lg-card h2 { margin: 0 0 18px; font-size: 20px; line-height: 1.6; }
+.lg-logo { display: block; margin: 4px auto 22px; width: 250px; max-width: 80%; height: auto; }
+.lg-card h2 { margin: 0 0 18px; font-family: var(--display); font-size: 20px; line-height: 1.6; }
 .lg-card h2 span { display: block; font-size: 22px; font-weight: 700; }
 .lg-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 .lg-btn { min-width: 150px; justify-content: center; font-size: 17px; padding: 12px 22px; height: auto; }
 .lg-note { margin: 18px 0 0; color: var(--text-2); font-size: 12.5px; line-height: 1.7; }
 .lg-note span { display: block; }
 
-html.ar body { font-family: "Segoe UI", "Segoe UI Variable", Tahoma, "Azer", system-ui, sans-serif; }
 html.ar .empty-inner .info, html.ar .empty-inner .detail, html.ar .drop-target,
 html.ar .splash-note, html.ar .pane-empty, html.ar .list-empty, html.ar .filter-msg,
 html.ar .dlg-head, html.ar .steps, html.ar #st-main, html.ar .toast, html.ar #dropveil p {
@@ -23,6 +22,4 @@ html.ar .info ul, html.ar .info ol, html.ar .dbody ul, html.ar .dbody ol { paddi
 html.ar .detail summary { text-align: right; }
 html.ar .pane-head h2 { margin-left: 0; }
 html.ar .kbd-hint { direction: rtl; }
-html.ar { --display: var(--ui); }
-html.ar h1, html.ar h2, html.ar h3 { font-family: "Segoe UI", "Segoe UI Variable", Tahoma, var(--ui); letter-spacing: 0; }
 html.ar .pane-head h2, html.ar #steps-nav span, html.ar .btn span, html.ar .dlg-head h2, html.ar .step h3 { unicode-bidi: plaintext; }

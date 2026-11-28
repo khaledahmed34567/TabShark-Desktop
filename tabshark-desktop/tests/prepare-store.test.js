@@ -33,8 +33,8 @@ test('Store preparation keeps the TabShark Store identity, adds Arabic and embed
 test('every file the app and the update screen need is packaged', () => {
   const files = prepareStore(pkg, 1, { errorPolicy: 'block' }).build.files;
   for (const f of ['main.js', 'preload.js', 'store-update.js', 'store-startup.js', 'gate/**/*', 'src/**/*']) assert.ok(files.includes(f), f);
-  for (const f of ['gate/store-gate.html', 'gate/store-gate.css', 'gate/store-gate-renderer.js', 'gate/preload.js', 'gate/logo.png',
-    'src/i18n.js', 'src/i18n.css', 'src/lang-logo.png', 'native/store-update-check.cpp', 'scripts/build-store-helper.ps1']) assert.ok(exists(f), f + ' exists');
+  for (const f of ['gate/store-gate.html', 'gate/store-gate.css', 'gate/store-gate-renderer.js', 'gate/preload.js', 'gate/wordmark.png', 'gate/fonts/font0.otf', 'gate/fonts/font3.ttf',
+    'src/i18n.js', 'src/i18n.css', 'src/wordmark.png', 'native/store-update-check.cpp', 'scripts/build-store-helper.ps1']) assert.ok(exists(f), f + ' exists');
 });
 
 test('store package family matches the identity the Store assigns (same publisher hash as the other app)', () => {

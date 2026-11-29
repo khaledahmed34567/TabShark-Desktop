@@ -23,6 +23,13 @@
       plist: 'قائمة الحزم', pprob: 'الحزم التي بها مشاكل', no: 'رقم', t: 'الوقت', src: 'المصدر', dst: 'الوجهة', len: 'الطول', info: 'التفاصيل', page: 'صفحة', of: 'من',
       foot: 'أُنشئ على هذا الجهاز بواسطة TabShark. لم يتم رفع أي شيء.', first: 'عرض أول', outof: 'من', pk: 'حزمة', nonames: 'لا توجد أسماء.', busy: 'جارٍ إنشاء تقرير PDF...', saved: 'تم حفظ التقرير:', empty: 'افتح ملف التقاط أولًا.', sec: 'ث', summary: 'الملخص' }
   };
+
+  Object.assign(S.en, { findings: 'Findings and recommendations', fsub: 'What the analysis found, why it matters and what to do', crit: 'Critical', high: 'High', med: 'Medium', low: 'Low', info: 'Info',
+    mean: 'What it means', evid: 'Evidence', todo: 'What to do', nofind: 'No security or health findings in this capture.', nf: 'findings', top: 'Top conversations', maxsev: 'Highest severity', fcont: 'Findings (continued)', ev: 'Occurrences' });
+  Object.assign(S.ar, { findings: 'النتائج والتوصيات', fsub: 'ما وجده التحليل، ولماذا يهم، وماذا تفعل', crit: 'حرج', high: 'عالٍ', med: 'متوسط', low: 'منخفض', info: 'معلومة',
+    mean: 'ماذا يعني', evid: 'الدليل', todo: 'ماذا تفعل', nofind: 'لا توجد نتائج أمنية أو أعطال في هذا الالتقاط.', nf: 'نتيجة', top: 'أكثر المحادثات نشاطًا', maxsev: 'أعلى خطورة', fcont: 'النتائج (تابع)', ev: 'عدد المرات' });
+  var SEV = { critical: '#FB7185', high: '#F87171', medium: '#FBBF24', low: '#38BDF8', info: '#9CA3AF' };
+  var SEVKEY = { critical: 'crit', high: 'high', medium: 'med', low: 'low', info: 'info' };
   var lang = function () { try { return localStorage.getItem('tabshark.lang') === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; } };
   var famColor = function (p) {
     p = String(p || '');
@@ -39,7 +46,9 @@
     pk.forEach(function (p) { var m = p.m; if (m.ipSrc && (m.l4 === 'tcp' || m.l4 === 'udp')) { var a = m.ipSrc + ':' + m.sp, c = m.ipDst + ':' + m.dp; conv[a < c ? a + c : c + a] = 1; } });
     var row = function (p) { return { no: p.no, t: p.rel_t.toFixed(6), src: p.m.src || '', dst: p.m.dst || '', proto: p.m.proto || '', len: p.origLen, info: p.m.info || '', err: !!p.m.error }; };
     var bad = pk.filter(function (p) { return p.m.error; });
-    return { lang: lg, name: state.name || 'capture', date: new Date(), s: s, conversations: Object.keys(conv).length, timeline: App.timeline(pk, 40),
+    var fl = App.findings ? App.findings(pk) : [], fcount = App.findingsCount ? App.findingsCount(fl) : {};
+    fl = fl.map(function (f) { return { sev: f.sev, count: f.count, title: f.t[lg] || f.t.en, what: f.what[lg] || f.what.en, rec: f.rec[lg] || f.rec.en, ev: f.ev(lg) }; });
+    return { lang: lg, f: fl, fc: fcount, name: state.name || 'capture', date: new Date(), s: s, conversations: Object.keys(conv).length, timeline: App.timeline(pk, 40),
       rows: pk.slice(0, MAX_ROWS).map(row), totalRows: pk.length, bad: bad.slice(0, MAX_PROB).map(row), totalBad: bad.length };
   }
 
@@ -114,6 +123,11 @@
       var x = M + i * (cw + 28); p.rect(x, 1060, cw, 190, C.surf, 22, C.border); p.rect(x, 1060, 8, 190, k[2], 4);
       p.text(k[0], x + 36, 1120, cw - 60, { size: 26, color: C.text2 }); p.text(k[1], x + 36, 1204, cw - 60, { size: 58, weight: 700, font: DISP });
     });
+    var cx = 0; ['critical', 'high', 'medium', 'low'].forEach(function (k) {
+      var n = m.fc[k] || 0; if (!n) return; var lab = L[SEVKEY[k]] + '  ' + n, w = p.measure(lab, { size: 22, weight: 700 }) + 48;
+      p.rect(M + cx, 1272, w, 44, SEV[k], 22); p.text(lab, M + cx, 1302, w, { size: 22, weight: 700, color: '#1a1a1a', align: 'center' }); cx += w + 14;
+    });
+    if (!cx) p.text(L.nofind, M, 1302, W - 2 * M, { size: 22, color: C.ok });
     p.rect(M, 1330, W - 2 * M, 2, C.border);
     var d = m.date.toLocaleString(m.lang === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');
     p.text(L.made + ': ' + d, M, 1390, W - 2 * M, { size: 26, color: C.text2 });
@@ -225,6 +239,41 @@
     table(p, y, cols, rows.map(function (r) { return { no: r.no, t: r.t, src: r.src, dst: r.dst, proto: r.proto, len: r.len, info: r.info, err: r.err, col: r.err ? C.err : famColor(r.proto) }; }), { rh: 40 });
   }
 
+
+  function wrap(p, s, w, o, max) {
+    var words = String(s).split(/\s+/), lines = [], cur = '';
+    words.forEach(function (wd) { var t = cur ? cur + ' ' + wd : wd; if (p.measure(t, o) <= w) cur = t; else { if (cur) lines.push(cur); cur = wd; } });
+    if (cur) lines.push(cur);
+    if (lines.length > max) { lines = lines.slice(0, max); lines[max - 1] += '\u2026'; }
+    return lines;
+  }
+  var FH = 454, FGAP = 14;
+  function fcard(p, f, y) {
+    var L = p.L, x = M, w = W - 2 * M, col = SEV[f.sev], iw = w - 64, ty = y + 22;
+    p.rect(x, y, w, FH, C.surf, 18, C.border); p.rect(x, y + 20, 8, FH - 40, col, 4);
+    var lab = L[SEVKEY[f.sev]], cw = p.measure(lab, { size: 20, weight: 700 }) + 36;
+    p.rect(x + 32, ty, cw, 34, col, 17); p.text(lab, x + 32, ty + 25, cw, { size: 20, weight: 700, color: '#1a1a1a', align: 'center' });
+    p.text(L.ev + ': ' + f.count, x + 32 + cw + 18, ty + 25, 300, { size: 20, color: C.text2 });
+    ty += 34 + 34;
+    wrap(p, f.title, iw, { size: 29, weight: 700 }, 2).forEach(function (ln) { p.text(ln, x + 32, ty, iw, { size: 29, weight: 700, fit: false }); ty += 36; });
+    ty += 8; p.text(L.mean, x + 32, ty, iw, { size: 18, weight: 700, color: C.acc2 }); ty += 26;
+    wrap(p, f.what, iw, { size: 21 }, 3).forEach(function (ln) { p.text(ln, x + 32, ty, iw, { size: 21, color: C.text, fit: false }); ty += 29; });
+    ty += 8; p.text(L.evid, x + 32, ty, iw, { size: 18, weight: 700, color: C.text2 }); ty += 26;
+    wrap(p, f.ev, iw, { size: 19, font: MONO }, 2).forEach(function (ln) { p.text(ln, x + 32, ty, iw, { size: 19, font: MONO, color: C.text2, fit: false }); ty += 26; });
+    ty += 8; p.text(L.todo, x + 32, ty, iw, { size: 18, weight: 700, color: C.acc }); ty += 26;
+    wrap(p, f.rec, iw, { size: 21 }, 3).forEach(function (ln) { p.text(ln, x + 32, ty, iw, { size: 21, color: '#CFF7F1', fit: false }); ty += 29; });
+  }
+  function findingsPage(p, m, n, total, idx, count, first) {
+    var L = p.L; head(p, n, total, first ? L.findings : L.fcont); var y = 250;
+    if (first) {
+      p.text(L.fsub, M, y, W - 2 * M, { size: 23, color: C.text2 }); y += 30;
+      var cw = (W - 2 * M - 3 * 20) / 4;
+      ['critical', 'high', 'medium', 'low'].forEach(function (k, i) { card(p, M + i * (cw + 20), y, cw, 128, L[SEVKEY[k]], String(m.fc[k] || 0), SEV[k]); });
+      y += 128 + 28;
+      if (!m.f.length) { p.rect(M, y, W - 2 * M, 100, 'rgba(52,211,153,.10)', 18, 'rgba(52,211,153,.45)'); p.text(L.nofind, M + 34, y + 62, W - 2 * M - 70, { size: 28, color: C.ok, weight: 500 }); return; }
+    }
+    for (var i = idx; i < idx + count && i < m.f.length; i++) { fcard(p, m.f[i], y); y += FH + FGAP; }
+  }
   /* ---------------------------------- PDF ---------------------------------- */
   var enc = new TextEncoder();
   function pdfString(s) {
@@ -270,8 +319,12 @@
     await loadFonts(); await loadLogo();
     var pages = [], mk = function (fn) { pages.push(fn); }, PER = 33;
     var plistPages = Math.max(1, Math.ceil(m.rows.length / PER)), badPages = m.bad.length ? Math.ceil(m.bad.length / PER) : 0;
-    var total = 1 + 1 + 1 + badPages + plistPages, pn = 1;
+    var first = 2, per = 3, fpages = [];
+    if (!m.f.length) fpages.push([0, 0, true]);
+    else { fpages.push([0, first, true]); for (var fi = first; fi < m.f.length; fi += per) fpages.push([fi, per, false]); }
+    var total = 1 + fpages.length + 1 + 1 + badPages + plistPages, pn = 1;
     mk(function (p) { cover(p, m); });
+    fpages.forEach(function (fp) { mk(function (p, n) { findingsPage(p, m, n, total, fp[0], fp[1], fp[2]); }); });
     mk(function (p, n) { overview(p, m, n, total); });
     mk(function (p, n) { details(p, m, n, total); });
     for (var b = 0; b < badPages; b++) (function (b) {

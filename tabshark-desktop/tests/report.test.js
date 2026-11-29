@@ -20,7 +20,7 @@ function boot(lang, net) {
     w.HTMLCanvasElement.prototype.toBlob = function (cb) { cb({ arrayBuffer: async () => new Uint8Array([0xff, 0xd8, 0xff, 0xd9]).buffer }); };
     w.Image = class { set src(v) { setTimeout(() => this.onload && this.onload(), 0); } get width() { return 100; } get height() { return 20; } };
   } });
-  const w = dom.window; for (const f of ['app.js', 'extras.js', 'report.js', 'i18n.js']) w.eval(read(f)); return { w, calls };
+  const w = dom.window; for (const f of ['app.js', 'extras.js', 'findings.js', 'report.js', 'i18n.js']) w.eval(read(f)); return { w, calls };
 }
 const asText = u8 => Buffer.from(u8).toString('latin1');
 

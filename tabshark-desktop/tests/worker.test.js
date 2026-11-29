@@ -318,3 +318,28 @@ test('reviewer account: only REVIEW_EMAIL skips the device code; capped per day;
   for (let i = 0; i < 300; i++) await cap.call('/device/status', { deviceId: DEV, deviceToken: 'none' }, '', true);
   assert.equal((await cap.call('/device/status', { deviceId: DEV, deviceToken: 'none' }, '', true)).j.trusted, false, 'daily cap reached');
 });
+
+test('admin reply: designed mail to the ticket owner, escaped, reply-to contact@, stored, audited, status answered; admin only; rate limited', async () => {
+  const a = setupAuth(true, { adminEmails: 'khaled@example.com' });
+  a.fsDocs['/support/s1abcdefgh'] = doc({ subject: 'Help <b>me</b>', message: 'm', status: 'open', email: 'user@example.com' });
+  a.fsDocs['/contact/c1abcdefgh'] = doc({ name: 'Sara', email: 's@example.com', message: 'hello', status: 'open' });
+  const r = await a.call('/admin/reply', { kind: 'support', id: 's1abcdefgh', message: 'Hi <script>alert(1)</script>\nSecond line & more' }, '', true); assert.equal(r.j.ok, true);
+  const m = a.mails[a.mails.length - 1];
+  assert.equal(m.to[0].email, 'user@example.com'); assert.equal(m.sender.email, 'contact@tabshark.qd.je'); assert.equal(m.replyTo.email, 'contact@tabshark.qd.je');
+  assert.equal(m.subject.includes('Help <b>me</b>'), true, 'subject header is plain text'); assert.match(m.subject, /TabShark/); assert.match(m.subject, /دعم TabShark/);
+  assert.ok(!m.htmlContent.includes('<script>') && m.htmlContent.includes('&lt;script&gt;alert(1)&lt;/script&gt;') && m.htmlContent.includes('Second line &amp; more') && !m.htmlContent.includes('Help <b>me</b>'), 'body and subject are escaped in the HTML');
+  assert.match(m.htmlContent, /dir="rtl"/);
+  const d = a.fsDocs['/support/s1abcdefgh']; assert.equal(d.status.stringValue, 'answered'); assert.match(d.reply.stringValue, /Second line/); assert.equal(d.repliedBy.stringValue, 'khaled@example.com'); assert.ok(d.repliedAt);
+  assert.ok(a.audits.some(x => x.type.stringValue === 'admin_reply'));
+  assert.equal((await a.call('/admin/reply', { kind: 'contact', id: 'c1abcdefgh', message: 'thanks' }, '', true)).j.ok, true); assert.equal(a.mails[a.mails.length - 1].to[0].email, 's@example.com');
+  assert.equal((await a.call('/admin/reply', { kind: 'support', id: 's1abcdefgh', message: '   ' }, '', true)).s, 400);
+  assert.equal((await a.call('/admin/reply', { kind: 'support', id: 's1abcdefgh', message: 'x'.repeat(3001) }, '', true)).s, 400);
+  assert.equal((await a.call('/admin/reply', { kind: 'support', id: 'nopenope1', message: 'x' }, '', true)).s, 404);
+  const n = setupAuth(true, { adminEmails: 'boss@example.com' }); n.fsDocs['/support/s1abcdefgh'] = doc({ subject: 's', email: 'user@example.com' });
+  assert.equal((await n.call('/admin/reply', { kind: 'support', id: 's1abcdefgh', message: 'x' }, '', true)).s, 403); assert.equal(n.mails.length, 0, 'non-admin sends nothing');
+  const rl = setupAuth(true, { adminEmails: 'khaled@example.com' }); rl.fsDocs['/support/s1abcdefgh'] = doc({ subject: 's', email: 'user@example.com' });
+  for (let i = 0; i < 5; i++) assert.equal((await rl.call('/admin/reply', { kind: 'support', id: 's1abcdefgh', message: 'x' }, '', true)).j.ok, true);
+  assert.equal((await rl.call('/admin/reply', { kind: 'support', id: 's1abcdefgh', message: 'x' }, '', true)).s, 429, 'max 5 replies per recipient per day');
+  const noMail = setupAuth(true, { adminEmails: 'khaled@example.com' }); noMail.fsDocs['/support/s2abcdefgh'] = doc({ subject: 's' });
+  assert.equal((await noMail.call('/admin/reply', { kind: 'support', id: 's2abcdefgh', message: 'x' }, '', true)).s, 422);
+});

@@ -11,6 +11,7 @@
        needs the SERVICE_ACCOUNT secret, otherwise answers 501 not_configured and the site falls back to Firebase's link mail).
      SMS is not used: Firebase phone auth needs a billing account. sendSms() is a hook for a free provider (SMS_WEBHOOK_URL).
      /contact {name,email,message,lang,hp} (public) -> {ok,receipt}: mails the team (reply-to the sender) and sends the automatic receipt; honeypot hp, 3/IP/hour, 2/email/day, 80/day
+     /admin/reply {kind,id,message} (designed reply mail, stored on the ticket, status answered)
      /admin/users|user|status|revoke|audit|support|contact|ticket (admin panel API; ADMIN_EMAILS allowlist + verified email, via the service account)
      /verify/send (signed in) -> designed verification mail with a signed link; /verify/confirm {token} (public) marks the email verified (needs SERVICE_ACCOUNT)
      REVIEW_EMAIL (optional variable): that one account skips the device code (Store certification testers), max 300 checks a day, never for an admin address.
@@ -45,7 +46,7 @@ async function sendMail(env, to, code, kind, extra) {
   kind = kind || 'otp';
   const v = Object.assign({ device: '', time: '' }, extra || {}, { code, minutes: String(CODE_TTL / 60), logo_url: env.LOGO_URL || 'https://tabshark.qd.je/logo.png', email: to, action_url: (extra && extra.action_url) || env.SITE_URL || 'https://tabshark.qd.je/' });
   const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json' },
-    body: JSON.stringify({ sender: { name: 'TabShark', email: env.MAIL_FROM || 'contact@tabshark.qd.je' }, to: [{ email: to }], subject: fill(SUBJECTS[kind], v), htmlContent: fill(TEMPLATES[kind], v) }) });
+    body: JSON.stringify(Object.assign({ sender: { name: 'TabShark', email: env.MAIL_FROM || 'contact@tabshark.qd.je' }, to: [{ email: to }], subject: fill(SUBJECTS[kind], Object.assign({}, v, extra && extra.subject_raw != null ? { subject: extra.subject_raw } : {})), htmlContent: fill(TEMPLATES[kind], v) }, extra && extra.reply_to ? { replyTo: { email: extra.reply_to, name: 'TabShark Support' } } : {})) });
   return r.ok;
 }
 
@@ -213,6 +214,29 @@ async function fsList(env, path, extra) {
   const r = await fsAdmin(env, 'GET', path, null, '?pageSize=100' + (extra || ''));
   return r.ok ? (r.data.documents || []).map(plainDoc) : [];
 }
+/* Admin reply to a support ticket or contact message: a designed bilingual mail (reply-to contact@), stored on the document, audited, status 'answered'. */
+const escHtml = x => String(x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const REPLY_ADMIN_HOUR = 30, REPLY_USER_DAY = 5;
+async function adminReply(req, env, me, b) {
+  const coll = b.kind === 'contact' ? '/contact/' : '/support/', text = String(b.message == null ? '' : b.message).replace(/\r\n?/g, '\n').trim();
+  if (typeof b.id !== 'string' || !/^[A-Za-z0-9]{8,40}$/.test(b.id) || !text || text.length > 3000) return json({ ok: false, error: 'bad' }, 400);
+  const hk = 'ar:' + me.uid + ':' + new Date().toISOString().slice(0, 13), hn = Number(await env.OTP.get(hk)) || 0;
+  if (hn >= REPLY_ADMIN_HOUR) return json({ ok: false, error: 'rate', wait: 3600 }, 429);
+  const g = await fsAdmin(env, 'GET', coll + b.id);
+  if (!g.ok) return json({ ok: false, error: 'notfound' }, 404);
+  const d = plainDoc(g.data), to = String(d.email || '').trim();
+  if (!/^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/.test(to) || to.length > 200) return json({ ok: false, error: 'no_email' }, 422);
+  const uk = 'au:' + (await sha(to.toLowerCase())) + ':' + new Date().toISOString().slice(0, 10), un = Number(await env.OTP.get(uk)) || 0;
+  if (un >= REPLY_USER_DAY) return json({ ok: false, error: 'rate_user', wait: 86400 }, 429);
+  await env.OTP.put(hk, String(hn + 1), { expirationTtl: 7200 }); await env.OTP.put(uk, String(un + 1), { expirationTtl: 172800 });
+  const subj = String(d.subject || (b.kind === 'contact' ? 'Your message' : 'Your support request')).replace(/[\r\n]+/g, ' ').slice(0, 100);
+  const ok = await sendMail(env, to, '', 'support', { reply_text: escHtml(text), subject: escHtml(subj), subject_raw: subj, reply_to: env.MAIL_FROM || 'contact@tabshark.qd.je' });
+  if (!ok) return json({ ok: false, error: 'mail_failed' }, 502);
+  const now = new Date();
+  await fsAdmin(env, 'PATCH', coll + b.id, { fields: { reply: FSV(text), repliedAt: FSV(now), repliedBy: FSV(me.email), status: FSV('answered') } }, '?updateMask.fieldPaths=reply&updateMask.fieldPaths=repliedAt&updateMask.fieldPaths=repliedBy&updateMask.fieldPaths=status&currentDocument.exists=true');
+  await audit(env, req, 'admin_reply', { uid: me.uid });
+  return json({ ok: true });
+}
 async function adminRoutes(path, req, env, me) {
   if (!env.SERVICE_ACCOUNT) return json({ ok: false, error: 'not_configured' }, 501);
   if (!isAdminUser(env, me)) { await audit(env, req, 'admin_denied', { uid: me.uid }); return json({ ok: false, error: 'forbidden' }, 403); }
@@ -254,8 +278,9 @@ async function adminRoutes(path, req, env, me) {
   if (path === '/admin/support' || path === '/admin/contact') {
     const coll = path === '/admin/support' ? '/support' : '/contact', ord = path === '/admin/support' ? 'createdAt' : 'at';
     const list = await fsList(env, coll, '&orderBy=' + ord + '%20desc');
-    return json({ ok: true, items: list.map(e => pick(e, ['id', 'name', 'email', 'subject', 'message', 'status', 'lang', 'createdAt', 'at'])) });
+    return json({ ok: true, items: list.map(e => pick(e, ['id', 'name', 'email', 'subject', 'message', 'status', 'lang', 'createdAt', 'at', 'reply', 'repliedAt'])) });
   }
+  if (path === '/admin/reply') return adminReply(req, env, me, b);
   if (path === '/admin/ticket') {
     const coll = b.kind === 'contact' ? '/contact/' : '/support/';
     if (typeof b.id !== 'string' || !/^[A-Za-z0-9]{8,40}$/.test(b.id) || !['open', 'closed'].includes(b.status)) return json({ ok: false, error: 'bad' }, 400);

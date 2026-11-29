@@ -105,7 +105,7 @@ function setupAuth(withSA, opts) {
   const env = { FIREBASE_API_KEY: 'K', BREVO_KEY: 'bk', HMAC_SECRET: 'h'.repeat(32),
     OTP: { get: async k => store.get(k) || null, put: async (k, v) => { store.set(k, v); }, delete: async k => { store.delete(k); } } };
   if (opts.adminEmails) env.ADMIN_EMAILS = opts.adminEmails;
-  const disabled = [];
+  const disabled = []; const verifiedUids = new Set();
   if (withSA) env.SERVICE_ACCOUNT = JSON.stringify({ client_email: 'sa@x.iam', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) });
   const f = async (url, o) => {
     url = String(url);
@@ -116,10 +116,10 @@ function setupAuth(withSA, opts) {
     }
     if (url.includes('oauth2.googleapis.com')) { assert.match(o.body, /assertion=[\w-]+\.[\w-]+\.[\w-]+/); return new Response(JSON.stringify({ access_token: 'AT', expires_in: 3600 })); }
     if (url.includes('/accounts:lookup') && url.includes('/projects/')) {
-      adminCalls.push('lookup'); const e = JSON.parse(o.body).email[0]; const u = users[e];
+      adminCalls.push('lookup'); const lb = JSON.parse(o.body); if (lb.localId) { const ue = Object.keys(users).find(k => users[k].localId === lb.localId) || 'khaled@example.com'; return new Response(JSON.stringify({ users: [{ localId: lb.localId, email: ue, emailVerified: verifiedUids.has(lb.localId) }] })); } const e = lb.email[0]; const u = users[e];
       return new Response(JSON.stringify(u ? { users: [{ localId: u.localId }] } : {}));
     }
-    if (url.includes('/accounts:update')) { const b = JSON.parse(o.body); adminCalls.push('update'); if (b.password) Object.values(users).find(u => u.localId === b.localId).password = b.password; if ('disableUser' in b) disabled.push([b.localId, b.disableUser]); return new Response('{}'); }
+    if (url.includes('/accounts:update')) { const b = JSON.parse(o.body); adminCalls.push('update'); if (b.password) Object.values(users).find(u => u.localId === b.localId).password = b.password; if ('disableUser' in b) disabled.push([b.localId, b.disableUser]); if (b.emailVerified) verifiedUids.add(b.localId); return new Response('{}'); }
     if (url.includes('/accounts:lookup')) return new Response(JSON.stringify({ users: [{ localId: 'u1', email: 'khaled@example.com', emailVerified: opts.verified !== false }] }));
     if (url.includes('firestore.googleapis.com')) {
       const p = url.split('/documents')[1].split('?')[0], m = (o && o.method) || 'GET';
@@ -137,7 +137,7 @@ function setupAuth(withSA, opts) {
   const mod = { exports: {} };
   new Function('module', 'fetch', code.replace('export default worker;', ''))(mod, f);
   const call = (p, body, ip, tok) => mod.exports.handle(new Request('https://w.test' + p, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, ip ? { 'cf-connecting-ip': ip } : {}, tok ? { authorization: 'Bearer good' } : {}), body: JSON.stringify(body) }), env).then(async r => ({ s: r.status, j: await r.json() }));
-  return { call, mails, store, users, adminCalls, audits, fsDocs, disabled };
+  return { env, call, mails, store, users, adminCalls, audits, fsDocs, disabled, verifiedUids };
 }
 test('login proxy: 4 wrong passwords lock, correct password before that resets the count', async () => {
   const { call } = setupAuth(false);
@@ -283,4 +283,38 @@ test('contact messages are also stored for the admin panel (needs the service ac
   const { call, audits } = setupAuth(true);
   await call('/contact', { name: 'Sara', email: 's@example.com', message: 'hello team', lang: 'en' }, null);
   const stored = audits.find(a => a.message); assert.equal(stored.message.stringValue, 'hello team'); assert.equal(stored.status.stringValue, 'open'); assert.equal(stored.email.stringValue, 's@example.com');
+});
+
+test('verification mail: designed bilingual activation mail through Brevo with a signed link; confirming marks the account verified', async () => {
+  const a = setupAuth(true, { verified: false });
+  const r = await a.call('/verify/send', {}, '', true); assert.equal(r.j.ok, true);
+  const m = a.mails[a.mails.length - 1];
+  assert.equal(m.sender.email, 'contact@tabshark.qd.je'); assert.match(m.subject, /Activate your TabShark account \| فعّل حسابك/); assert.match(m.htmlContent, /dir="rtl"/); assert.ok(!/firebaseapp/.test(m.htmlContent));
+  const link = m.htmlContent.match(/https:\/\/tabshark\.qd\.je\/#\/verify\?t=([\w.-]+)/); assert.ok(link, 'link to the site verify page');
+  assert.equal((await a.call('/verify/confirm', { token: link[1] + 'x' }, null)).s, 400, 'tampered token');
+  assert.equal((await a.call('/verify/confirm', { token: link[1].split('.')[0] + '.' + '0'.repeat(64) }, null)).s, 400);
+  assert.equal((await a.call('/verify/confirm', { token: link[1] }, null)).j.ok, true);
+  assert.ok(a.verifiedUids.has('u1'));
+  assert.equal((await a.call('/verify/confirm', { token: 'junk' }, null)).s, 400);
+});
+test('verification mail: rate limit, already verified, and no service account', async () => {
+  const a = setupAuth(true, { verified: false });
+  for (let i = 0; i < 3; i++) assert.equal((await a.call('/verify/send', {}, '', true)).j.ok, true);
+  assert.equal((await a.call('/verify/send', {}, '', true)).s, 429);
+  const v = setupAuth(true); assert.equal((await v.call('/verify/send', {}, '', true)).j.already, true); assert.equal(v.mails.length, 0);
+  const n = setupAuth(false, { verified: false }); await n.call('/verify/send', {}, '', true);
+  const tok = n.mails[0].htmlContent.match(/verify\?t=([\w.-]+)/)[1]; assert.equal((await n.call('/verify/confirm', { token: tok }, null)).s, 501);
+});
+
+test('reviewer account: only REVIEW_EMAIL skips the device code; capped per day; never an admin; off when unset', async () => {
+  const on = setupAuth(true, { adminEmails: 'boss@example.com' }); on.env.REVIEW_EMAIL = 'Khaled@Example.com';
+  const r = await on.call('/device/status', { deviceId: DEV, deviceToken: 'none' }, '', true); assert.equal(r.j.trusted, true); assert.equal(r.j.review, true);
+  assert.ok(on.audits.some(a => a.type.stringValue === 'review_signin'));
+  assert.equal((await on.call('/admin/users', {}, '', true)).s, 403, 'review account has no admin rights');
+  const off = setupAuth(true, { adminEmails: 'boss@example.com' }); assert.equal((await off.call('/device/status', { deviceId: DEV, deviceToken: 'none' }, '', true)).j.trusted, false, 'off when REVIEW_EMAIL is unset');
+  const other = setupAuth(true); other.env.REVIEW_EMAIL = 'someone.else@example.com'; assert.equal((await other.call('/device/status', { deviceId: DEV, deviceToken: 'none' }, '', true)).j.trusted, false, 'a different account is not skipped');
+  const adm = setupAuth(true, { adminEmails: 'khaled@example.com' }); adm.env.REVIEW_EMAIL = 'khaled@example.com'; assert.equal((await adm.call('/device/status', { deviceId: DEV, deviceToken: 'none' }, '', true)).j.trusted, false, 'an admin address is never a review account');
+  const cap = setupAuth(true); cap.env.REVIEW_EMAIL = 'khaled@example.com';
+  for (let i = 0; i < 300; i++) await cap.call('/device/status', { deviceId: DEV, deviceToken: 'none' }, '', true);
+  assert.equal((await cap.call('/device/status', { deviceId: DEV, deviceToken: 'none' }, '', true)).j.trusted, false, 'daily cap reached');
 });

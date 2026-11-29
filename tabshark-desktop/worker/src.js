@@ -12,6 +12,8 @@
      SMS is not used: Firebase phone auth needs a billing account. sendSms() is a hook for a free provider (SMS_WEBHOOK_URL).
      /contact {name,email,message,lang,hp} (public) -> {ok,receipt}: mails the team (reply-to the sender) and sends the automatic receipt; honeypot hp, 3/IP/hour, 2/email/day, 80/day
      /admin/users|user|status|revoke|audit|support|contact|ticket (admin panel API; ADMIN_EMAILS allowlist + verified email, via the service account)
+     /verify/send (signed in) -> designed verification mail with a signed link; /verify/confirm {token} (public) marks the email verified (needs SERVICE_ACCOUNT)
+     REVIEW_EMAIL (optional variable): that one account skips the device code (Store certification testers), max 300 checks a day, never for an admin address.
      /mail/welcome  {deviceId, deviceToken}  -> {ok} (once per user, only from a verified device)
      /device/revoke {deviceId, deviceToken, target} -> {ok} (a trusted device signs another device out; the target must verify a code again)
    With SERVICE_ACCOUNT set, the Worker also writes audit/{id} (type, time, IP cut to /24 or /48, uid or email hash), sets users/{uid}.status,
@@ -41,7 +43,7 @@ const mask = e => { const [n, d] = e.split('@'); return n.slice(0, 2) + '***@' +
 function fill(s, v) { return s.replace(/\{\{(\w+)\}\}/g, (_, k) => (v[k] != null ? v[k] : '')); }
 async function sendMail(env, to, code, kind, extra) {
   kind = kind || 'otp';
-  const v = Object.assign({ device: '', time: '' }, extra || {}, { code, minutes: String(CODE_TTL / 60), logo_url: env.LOGO_URL || 'https://tabshark.qd.je/logo.png', email: to, action_url: env.SITE_URL || 'https://tabshark.qd.je/' });
+  const v = Object.assign({ device: '', time: '' }, extra || {}, { code, minutes: String(CODE_TTL / 60), logo_url: env.LOGO_URL || 'https://tabshark.qd.je/logo.png', email: to, action_url: (extra && extra.action_url) || env.SITE_URL || 'https://tabshark.qd.je/' });
   const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json' },
     body: JSON.stringify({ sender: { name: 'TabShark', email: env.MAIL_FROM || 'contact@tabshark.qd.je' }, to: [{ email: to }], subject: fill(SUBJECTS[kind], v), htmlContent: fill(TEMPLATES[kind], v) }) });
   return r.ok;
@@ -262,20 +264,61 @@ async function adminRoutes(path, req, env, me) {
   }
   return json({ ok: false, error: 'route' }, 404);
 }
+
+/* Designed verification mail. The link carries a signed token (uid, email hash, expiry); /verify/confirm checks it and marks the Firebase
+   account verified through the service account. Firebase's own plain verification mail is not used. */
+const VERIFY_TTL = 86400, VERIFY_SENDS = 3;
+async function verifyToken(env, uid, email) {
+  const payload = b64us(JSON.stringify({ u: uid, h: (await sha(String(email).toLowerCase())).slice(0, 16), x: Math.floor(Date.now() / 1000) + VERIFY_TTL }));
+  return payload + '.' + (await hmac(env.HMAC_SECRET, 'verify|' + payload));
+}
+async function verifyConfirm(req, env) {
+  let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
+  const parts = String(b.token || '').split('.');
+  if (parts.length !== 2 || !/^[\w-]+$/.test(parts[0]) || !same(parts[1], await hmac(env.HMAC_SECRET, 'verify|' + parts[0]))) return json({ ok: false, error: 'bad' }, 400);
+  let p; try { p = JSON.parse(atob(parts[0].replace(/-/g, '+').replace(/_/g, '/'))); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
+  if (!p || typeof p.u !== 'string' || !(p.x > Math.floor(Date.now() / 1000))) return json({ ok: false, error: 'expired' }, 410);
+  if (!env.SERVICE_ACCOUNT) return json({ ok: false, error: 'not_configured' }, 501);
+  const u = await admin(env, 'accounts:lookup', { localId: [p.u] }), user = u.ok && u.data.users && u.data.users[0];
+  if (!user || (await sha(String(user.email || '').toLowerCase())).slice(0, 16) !== p.h) return json({ ok: false, error: 'bad' }, 400);
+  if (!user.emailVerified) await admin(env, 'accounts:update', { localId: p.u, emailVerified: true });
+  await audit(env, req, 'email_verified', { uid: p.u });
+  return json({ ok: true });
+}
+async function verifySend(req, env, me) {
+  if (me.verified) return json({ ok: true, already: true });
+  const k = 'vs:' + me.uid, n = Number(await env.OTP.get(k)) || 0;
+  if (n >= VERIFY_SENDS) return json({ ok: false, error: 'rate', wait: WINDOW }, 429);
+  await env.OTP.put(k, String(n + 1), { expirationTtl: WINDOW });
+  const link = (env.SITE_URL || 'https://tabshark.qd.je/').replace(/#.*$/, '').replace(/\/?$/, '/') + '#/verify?t=' + await verifyToken(env, me.uid, me.email);
+  if (!(await sendMail(env, me.email, '', 'activation', { action_url: link }))) return json({ ok: false, error: 'mail_failed' }, 502);
+  return json({ ok: true, mailed: ['activation'] });
+}
+const REVIEW_DAILY = 300;
+const isReviewUser = (env, me) => { const r = String(env.REVIEW_EMAIL || '').trim().toLowerCase(), e = me.email.toLowerCase(); return !!r && e === r && !String(env.ADMIN_EMAILS || 'contact@tabshark.qd.je').toLowerCase().split(',').map(x => x.trim()).includes(e); };
 async function handle(req, env) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return json({ ok: false, error: 'method' }, 405);
   const path = new URL(req.url).pathname;
   if (path === '/contact') return contactRoute(req, env);
+  if (path === '/verify/confirm') return verifyConfirm(req, env);
   if (path === '/login' || path === '/reset/send' || path === '/reset/confirm') return publicRoutes(path, req, env);
   const me = await who(req, env);
   if (!me) return json({ ok: false, error: 'auth' }, 401);
   if (path.startsWith('/admin/')) return adminRoutes(path, req, env, me);
+  if (path === '/verify/send') return verifySend(req, env, me);
   let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
   if (!okDevice(b.deviceId)) return json({ ok: false, error: 'bad' }, 400);
   const trust = await hmac(env.HMAC_SECRET, 'dev|' + me.uid + '|' + b.deviceId);
   if (await isBlocked(env, me.uid)) { await audit(env, req, 'blocked_call', { uid: me.uid }); return json({ ok: false, error: 'blocked' }, 403); }
   const revoked = !!(await env.OTP.get('rev:' + me.uid + ':' + b.deviceId));
+  /* Store reviewer account: ONE email in REVIEW_EMAIL skips the emailed device code so certification testers can sign in. It never applies to an admin
+     address, is capped per day, is audited, and is switched off by deleting REVIEW_EMAIL. */
+  const review = isReviewUser(env, me);
+  if (review && (path === '/device/status' || path === '/device/send')) {
+    const dk = 'rv:' + new Date().toISOString().slice(0, 10), dn = Number(await env.OTP.get(dk)) || 0;
+    if (dn < REVIEW_DAILY) { await env.OTP.put(dk, String(dn + 1), { expirationTtl: 172800 }); if (dn === 0) await audit(env, req, 'review_signin', { uid: me.uid }); if (path === '/device/status') return json({ ok: true, trusted: true, review: true }); }
+  }
   if (path === '/device/status') return json({ ok: true, trusted: !revoked && same(String(b.deviceToken || ''), trust) });
   if (path === '/device/revoke') {
     if (revoked || !same(String(b.deviceToken || ''), trust)) return json({ ok: false, error: 'device' }, 403);

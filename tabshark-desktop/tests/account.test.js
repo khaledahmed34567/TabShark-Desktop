@@ -85,8 +85,7 @@ test('sign up stores a session, sends the verification email, and sign out clear
   const { fb, A, w } = boot();
   const s = await A.signUp(' me@example.com ', 'password123');
   assert.equal(s.email, 'me@example.com');
-  const oob = fb.log.find(r => r.url.includes('sendOobCode'));
-  assert.equal(oob.body.requestType, 'VERIFY_EMAIL'); assert.equal(oob.body.idToken, 'ID1');
+  assert.ok(!fb.log.some(r => r.url.includes('sendOobCode')), 'Firebase default mail is never triggered');
   assert.equal(JSON.parse(w.localStorage.getItem('tabshark.session')).refreshToken, 'RT1');
   A.signOut(); assert.equal(A.session(), null);
 });
@@ -111,11 +110,14 @@ test('offline gives a calm message and keeps the app usable', async () => {
   await assert.rejects(A.signIn('me@example.com', 'password123'), e => e.code === 'offline' && /works offline/.test(e.message));
 });
 
-test('password reset sends a PASSWORD_RESET request for that email', async () => {
-  const { fb, A } = boot();
-  await A.resetPassword('me@example.com');
-  const r = fb.log.find(x => x.url.includes('sendOobCode'));
-  assert.equal(r.body.requestType, 'PASSWORD_RESET'); assert.equal(r.body.email, 'me@example.com');
+test('password reset and verification use the Worker designed mails, never Firebase default mail', async () => {
+  const { w, fb, A } = boot();
+  const calls = []; A.cfg.otpUrl = 'https://x.example.workers.dev'; w.fetch = async (u, o) => { calls.push({ u: String(u), b: JSON.parse(o.body) }); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+  await A.resetPassword('me@example.com'); await A.confirmReset('me@example.com', '12 34 56', 'newpassword1');
+  assert.equal(calls[0].u, 'https://x.example.workers.dev/reset/send'); assert.equal(calls[0].b.email, 'me@example.com');
+  assert.equal(calls[1].u, 'https://x.example.workers.dev/reset/confirm'); assert.equal(calls[1].b.code, '123456');
+  assert.ok(!calls.some(c => c.u.includes('googleapis')), 'Firebase default mail is never triggered');
+  A.cfg.otpUrl = ''; await assert.rejects(() => A.resetPassword('me@example.com'), e => e.code === 'nomail');
 });
 
 test('verification check reflects the account state', async () => {
@@ -292,4 +294,10 @@ test('gate: Arabic wording and no gate when accounts are off', async () => {
   const { w } = boot({ gate: true, lang: 'ar' }); await tick(40);
   assert.match($(w, 'xgate').textContent, /سجّل الدخول لاستخدام TabShark/);
   const o = boot({ gate: true, key: '' }); await tick(40); assert.equal($(o.w, 'xgate'), null);
+});
+
+test('verification mail request goes to the Worker with the user token', async () => {
+  const { w, A } = boot(); await A.signUp('v@example.com', 'password123');
+  const calls = []; A.cfg.otpUrl = 'https://x.example.workers.dev'; w.fetch = async (u, o) => { calls.push({ u: String(u), a: o.headers.Authorization }); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+  await A.sendVerification(); assert.equal(calls[0].u, 'https://x.example.workers.dev/verify/send'); assert.match(calls[0].a, /^Bearer /);
 });

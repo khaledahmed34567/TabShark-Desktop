@@ -13,7 +13,7 @@
   var AR = {
     'Account': 'الحساب', 'Sign in': 'تسجيل الدخول', 'Create account': 'إنشاء حساب', 'Sign out': 'تسجيل الخروج',
     'Email': 'البريد الإلكتروني', 'Password': 'كلمة المرور', 'At least 8 characters': '8 أحرف على الأقل',
-    'Forgot password?': 'نسيت كلمة المرور؟', 'Reset email sent. Check your inbox.': 'تم إرسال رابط إعادة التعيين. افحص بريدك.',
+    'Forgot password?': 'نسيت كلمة المرور؟', 'Reset email sent. Check your inbox.': 'تم إرسال رمز إعادة التعيين. افحص بريدك.',
     'Enter your email first.': 'اكتب بريدك الإلكتروني أولاً.',
     'Signed in as': 'مسجّل الدخول باسم', 'Email verified': 'البريد مفعّل', 'Email not verified yet': 'البريد غير مفعّل بعد',
     'Send verification email': 'إرسال رسالة التفعيل', 'Check again': 'تحقق مرة أخرى',
@@ -42,7 +42,7 @@
     'Name': 'الاسم', 'Phone number (optional)': 'رقم الهاتف (اختياري)', 'I agree to join the TabShark app channel (news and updates). You can change this later.': 'أوافق على الانضمام إلى قناة تطبيق TabShark (أخبار وتحديثات). يمكنك تغيير ذلك لاحقاً.',
     'Enter your name.': 'اكتب اسمك.', 'Enter a valid phone number or leave it empty.': 'اكتب رقم هاتف صحيحاً أو اتركه فارغاً.',
     'Connect to the internet to sign in the first time.': 'اتصل بالإنترنت لتسجيل الدخول أول مرة.', 'This account is blocked. Contact the team.': 'هذا الحساب محظور. تواصل مع الفريق.',
-    'Continue': 'متابعة',
+    'Continue': 'متابعة', 'Reset password': 'إعادة تعيين كلمة المرور', 'We emailed a 6-digit code to': 'أرسلنا رمزاً من 6 أرقام إلى', 'New password': 'كلمة المرور الجديدة', 'Change password': 'تغيير كلمة المرور', 'Back': 'رجوع', 'Password changed. Sign in with the new password.': 'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.',
     'Please wait...': 'يرجى الانتظار...', 'Close': 'إغلاق', 'Cancel': 'إلغاء', 'Yes, delete': 'نعم، احذف'
   };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
@@ -96,7 +96,7 @@
     email = String(email || '').trim(); validate(email, pw, true);
     var d = await post('signUp', { email: email, password: pw, returnSecureToken: true });
     adopt(d, email);
-    try { await post('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: idToken }); } catch (e) { /* the user can resend */ }
+    try { await sendVerification(); } catch (e) { /* the user can resend */ }
     return session();
   }
   async function signIn(email, pw) {
@@ -107,9 +107,28 @@
   function signOut() { idToken = ''; idExp = 0; setSession(null); }
   async function resetPassword(email) {
     email = String(email || '').trim(); validate(email, '', false);
-    await post('sendOobCode', { requestType: 'PASSWORD_RESET', email: email });
+    await publicCall('/reset/send', { email: email });
   }
-  async function sendVerification() { await post('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token() }); }
+  async function confirmReset(email, code, pw) {
+    email = String(email || '').trim(); validate(email, pw, true);
+    await publicCall('/reset/confirm', { email: email, code: String(code || '').replace(/\D/g, '').slice(0, 6), password: pw });
+  }
+  /* Verification and reset mails are sent by the TabShark Worker in the TabShark design (never Firebase's plain default mail). */
+  async function sendVerification() {
+    if (!cfg.otpUrl) throw fail('Could not send the email. Try again later.', 'nomail');
+    await deviceCall('/verify/send', {});
+  }
+  async function publicCall(path, body) {
+    if (!cfg.otpUrl) throw fail('Could not send the email. Try again later.', 'nomail');
+    var res, data = {};
+    try { res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
+    try { data = await res.json(); } catch (e) { /* empty */ }
+    if (!res.ok || !data.ok) {
+      var m = { rate: 'Wait a minute before sending another code.', wrong: 'Wrong code.', expired: 'Code expired. Send a new one.', locked: 'Too many wrong codes. Send a new one.', weak: 'Password must be at least 8 characters.', not_configured: 'Could not send the email. Try again later.' };
+      throw fail(m[data.error] || 'Something went wrong. Try again.', data.error || 'http');
+    }
+    return data;
+  }
   async function isVerified() {
     var d = await post('lookup', { idToken: await token() });
     return !!(d.users && d.users[0] && d.users[0].emailVerified);
@@ -331,8 +350,16 @@
     });
     el.querySelector('#xg-forgot').addEventListener('click', function () {
       if (!email.value.trim()) { msg(el, t('Enter your email first.'), false); return; }
-      run(el, el.querySelector('#xg-forgot'), function () { return resetPassword(email.value); }, 'Reset email sent. Check your inbox.').catch(function () {});
+      run(el, el.querySelector('#xg-forgot'), function () { return resetPassword(email.value); }).then(function () { gateReset(email.value.trim()); }, function () {});
     });
+  }
+  function gateReset(email) {
+    var el = gateShell('<h3>' + esc(t('Reset password')) + '</h3><p>' + esc(t('We emailed a 6-digit code to')) + ' <b dir="ltr">' + esc(email) + '</b></p>' +
+      '<label>' + esc(t('6-digit code')) + '<input id="xg-rcode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
+      '<label>' + esc(t('New password')) + '<input id="xg-rpass" type="password" autocomplete="new-password" dir="ltr" placeholder="' + esc(t('At least 8 characters')) + '"></label>' +
+      '<div class="xrow"><button class="btn" id="xg-rok" type="button">' + esc(t('Change password')) + '</button><button class="btn ghost sm" id="xg-rback" type="button">' + esc(t('Back')) + '</button></div><div class="xmsg" role="status"></div>');
+    el.querySelector('#xg-rback').addEventListener('click', function () { gateLogin(false); });
+    el.querySelector('#xg-rok').addEventListener('click', function () { run(el, el.querySelector('#xg-rok'), function () { return confirmReset(email, el.querySelector('#xg-rcode').value, el.querySelector('#xg-rpass').value); }).then(function () { gateLogin(false); msg($('xgate'), t('Password changed. Sign in with the new password.'), true); }, function () {}); });
   }
   function gateDevice() {
     var el = gateShell('<h3>' + esc(t('Verify this device')) + '</h3><p>' + esc(t('This is a new device. We will email a 6-digit code to confirm it is you.')) + '</p>' +
@@ -364,6 +391,6 @@
   }
   addButton();
   if (enabled() && cfg.requireAccount !== false) { lock(true); }
-  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();

@@ -54,7 +54,7 @@ const section = (c, lang) => {
 <h1 style="margin:14px 0 8px;font:700 21px/1.4 ${FONT};color:#ffffff">${c.title}</h1>
 <p style="margin:0;font:400 15px/1.8 ${FONT};color:#b9c6c6">${c.body}</p>${c.steps ? `<ol style="margin:12px 0 0;padding-${rtl ? 'right' : 'left'}:22px;font:400 15px/1.8 ${FONT};color:#e7eeee">${c.steps.map(x => `<li style="margin:0 0 6px">${x}</li>`).join('')}</ol>` : ''}${c.after ? `<p style="margin:14px 0 0;font:400 14px/1.8 ${FONT};color:#b9c6c6">${c.after}</p>` : ''}</div>`;
 };
-const note = (c, lang) => `<p dir="${lang === 'ar' ? 'rtl' : 'ltr'}" lang="${lang}" style="margin:0 0 6px;text-align:${lang === 'ar' ? 'right' : 'left'};font:400 12.5px/1.7 ${FONT};color:#8a9a9a">${c.note}</p>`;
+const note = (c, lang) => `<p dir="${lang === 'ar' ? 'rtl' : 'ltr'}" lang="${lang}" style="margin:0 0 6px;text-align:${lang === 'ar' ? 'right' : 'left'};font:400 12.5px/1.7 ${FONT};color:#8a9a9a">${c.note.replace(/contact@tabshark\.qd\.je/g, '<a href="mailto:contact@tabshark.qd.je" style="color:#2dd4bf;text-decoration:none">contact@tabshark.qd.je</a>')}</p>`;
 function render(kind) {
   const en = T[kind].en, ar = T[kind].ar;
   const raq = /_raqeem$/.test(kind);

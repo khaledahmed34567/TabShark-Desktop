@@ -8,7 +8,7 @@ const DIR = path.join(__dirname, '..', 'emails');
 
 test('one bilingual email per kind, files match the generator', () => {
   for (const kind of Object.keys(T)) {
-    assert.equal(fs.readFileSync(path.join(DIR, `${kind}.html`), 'utf8'), render(kind), `${kind} is stale, run scripts/build-emails.js`);
+    assert.equal(fs.readFileSync(path.join(DIR, `${kind}.html`), 'utf8').replace(/\r\n/g, '\n'), render(kind), `${kind} is stale, run scripts/build-emails.js`);
     assert.ok(!fs.existsSync(path.join(DIR, `${kind}.en.html`)), 'no separate per-language files');
     assert.equal(JSON.parse(fs.readFileSync(path.join(DIR, 'subjects.json'), 'utf8'))[kind], subjectOf(kind));
   }

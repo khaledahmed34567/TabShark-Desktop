@@ -22,6 +22,7 @@ test('each email has the right placeholder and nothing that runs or loads from e
   for (const lang of ['en', 'ar']) {
     assert.ok(render('activation', lang).includes('{{action_url}}'));
     assert.ok(render('reset', lang).includes('{{action_url}}'));
+    assert.ok(render('support', lang).includes('{{reply_text}}') && T.support[lang].subject.includes('{{subject}}'));
     assert.ok(render('welcome', lang).includes('{{action_url}}'));
     assert.ok(render('otp', lang).includes('{{code}}') && render('otp', lang).includes('{{minutes}}'));
     assert.ok(T.otp[lang].subject.includes('{{code}}'));

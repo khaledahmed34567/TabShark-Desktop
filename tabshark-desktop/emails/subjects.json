@@ -11,6 +11,10 @@
     "en": "Welcome to TabShark",
     "ar": "أهلاً بك في TabShark"
   },
+  "support": {
+    "en": "TabShark Support: {{subject}}",
+    "ar": "دعم TabShark: {{subject}}"
+  },
   "reset": {
     "en": "Reset your TabShark password",
     "ar": "إعادة تعيين كلمة مرور TabShark"

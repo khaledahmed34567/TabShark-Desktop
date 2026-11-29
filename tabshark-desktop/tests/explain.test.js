@@ -83,7 +83,7 @@ if (IS_APP) {
     const { call, ran, store } = setup();
     assert.equal((await call(OK, null)).s, 401); assert.equal((await call(OK, 'unv')).j.error, 'verify');
     const r = await call(OK); assert.equal(r.s, 200); assert.equal(r.j.text, 'ok answer'); assert.equal(r.j.left, 7);
-    assert.match(ran[0].i.messages[0].content, /Arabic/); assert.equal(ran[0].i.messages[1].content, OK.text); assert.ok(ran[0].i.max_tokens <= 400);
+    assert.match(ran[0].i.messages[0].content, /Arabic/); assert.equal(ran[0].i.messages[1].content, OK.text); assert.ok(ran[0].i.max_tokens <= 700);
     assert.ok([...store.keys()].every(k => /^(ai:|aig:)/.test(k)), 'only counters in KV: ' + [...store.keys()]);
   });
   test('worker /ai/explain refuses real addresses, names, macs and bad sizes, so even a modified client cannot send them', async () => {

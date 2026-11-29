@@ -1,22 +1,7 @@
 {
-  "activation": {
-    "en": "Activate your TabShark account",
-    "ar": "فعّل حسابك في TabShark"
-  },
-  "otp": {
-    "en": "Your TabShark code: {{code}}",
-    "ar": "رمز TabShark الخاص بك: {{code}}"
-  },
-  "welcome": {
-    "en": "Welcome to TabShark",
-    "ar": "أهلاً بك في TabShark"
-  },
-  "support": {
-    "en": "TabShark Support: {{subject}}",
-    "ar": "دعم TabShark: {{subject}}"
-  },
-  "reset": {
-    "en": "Reset your TabShark password",
-    "ar": "إعادة تعيين كلمة مرور TabShark"
-  }
+  "activation": "Activate your TabShark account | فعّل حسابك في TabShark",
+  "otp": "Your TabShark code: {{code}} | رمز TabShark الخاص بك: {{code}}",
+  "welcome": "Welcome to TabShark | أهلاً بك في TabShark",
+  "support": "TabShark Support: {{subject}} | دعم TabShark: {{subject}}",
+  "reset": "Reset your TabShark password | إعادة تعيين كلمة مرور TabShark"
 }

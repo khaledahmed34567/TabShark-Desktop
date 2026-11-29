@@ -29,10 +29,10 @@ async function who(req, env) {
 const okDevice = d => typeof d === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(d);
 const mask = e => { const [n, d] = e.split('@'); return n.slice(0, 2) + '***@' + d; };
 function fill(s, v) { return s.replace(/\{\{(\w+)\}\}/g, (_, k) => (v[k] != null ? v[k] : '')); }
-async function sendMail(env, to, lang, code) {
-  const l = lang === 'ar' ? 'ar' : 'en', v = { code, minutes: String(CODE_TTL / 60), logo_url: env.LOGO_URL || 'https://tabshark.qd.je/logo.png', email: to, action_url: '' };
+async function sendMail(env, to, code) {
+  const v = { code, minutes: String(CODE_TTL / 60), logo_url: env.LOGO_URL || 'https://tabshark.qd.je/logo.png', email: to, action_url: '' };
   const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json' },
-    body: JSON.stringify({ sender: { name: 'TabShark', email: env.MAIL_FROM || 'contact@tabshark.qd.je' }, to: [{ email: to }], subject: fill(SUBJECTS.otp[l], v), htmlContent: fill(TEMPLATES['otp.' + l], v) }) });
+    body: JSON.stringify({ sender: { name: 'TabShark', email: env.MAIL_FROM || 'contact@tabshark.qd.je' }, to: [{ email: to }], subject: fill(SUBJECTS.otp, v), htmlContent: fill(TEMPLATES.otp, v) }) });
   return r.ok;
 }
 async function handle(req, env) {
@@ -52,7 +52,7 @@ async function handle(req, env) {
     const n = new Uint32Array(1); crypto.getRandomValues(n);
     const code = String(n[0] % 1000000).padStart(6, '0');
     await env.OTP.put('otp:' + me.uid + ':' + b.deviceId, JSON.stringify({ h: await hmac(env.HMAC_SECRET, 'otp|' + me.uid + '|' + b.deviceId + '|' + code), tries: 0 }), { expirationTtl: CODE_TTL });
-    if (!(await sendMail(env, me.email, b.lang, code))) return json({ ok: false, error: 'mail_failed' }, 502);
+    if (!(await sendMail(env, me.email, code))) return json({ ok: false, error: 'mail_failed' }, 502);
     return json({ ok: true, masked: mask(me.email), wait: WAIT });
   }
   if (path === '/device/check') {

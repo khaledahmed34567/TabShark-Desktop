@@ -1,6 +1,6 @@
 'use strict';
 /* Builds the TabShark email templates (activation, sign-in code, welcome, password reset) in Arabic and
-   English into emails/*.html and emails/subjects.json. Plain table layout with inline styles so mail apps
+   English into emails/<kind>.html (one bilingual email each) and emails/subjects.json. Plain table layout with inline styles so mail apps
    render it. Placeholders: {{reply_text}} {{subject}} {{logo_url}} {{action_url}} {{code}} {{email}} {{minutes}} */
 const fs = require('fs'), path = require('path');
 const OUT = path.join(__dirname, '..', 'emails');
@@ -27,38 +27,49 @@ const T = {
   }
 };
 const FOOT = { en: 'TabShark, a packet analyzer that runs on your device.', ar: 'TabShark، محلل حزم يعمل على جهازك.' };
-function render(kind, lang) {
-  const c = T[kind][lang], rtl = lang === 'ar', dir = rtl ? 'rtl' : 'ltr', align = rtl ? 'right' : 'left';
-  const font = "'Segoe UI',Tahoma,Arial,sans-serif";
-  const quote = c.quote ? `<div style="margin:18px 0 0;padding:14px 16px;background:#0e1415;border:1px solid #1f2a2c;border-${rtl ? 'right' : 'left'}:3px solid #1fa595;border-radius:8px;font:400 15px/1.7 ${font};color:#e7eeee;white-space:pre-wrap">{{reply_text}}</div>` : '';
-  const action = c.code
+/* One email per kind, English then Arabic in the same message. Font: Alexandria through a Google Fonts <link>.
+   Gmail and some other mail apps ignore web fonts and use the next font in the stack, so the fallback is kept close
+   (Segoe UI/Tahoma both cover Arabic). Apple Mail, iOS Mail and many others do load Alexandria. */
+const FONT = "'Alexandria','Segoe UI',Tahoma,Arial,sans-serif";
+const FONT_LINK = 'https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap';
+const section = (c, lang) => {
+  const rtl = lang === 'ar', dir = rtl ? 'rtl' : 'ltr', align = rtl ? 'right' : 'left';
+  return `<div dir="${dir}" lang="${lang}" style="text-align:${align};font-family:${FONT};color:#e7eeee">
+<h1 style="margin:14px 0 8px;font:700 21px/1.4 ${FONT};color:#ffffff">${c.title}</h1>
+<p style="margin:0;font:400 15px/1.8 ${FONT};color:#b9c6c6">${c.body}</p></div>`;
+};
+const note = (c, lang) => `<p dir="${lang === 'ar' ? 'rtl' : 'ltr'}" lang="${lang}" style="margin:0 0 6px;text-align:${lang === 'ar' ? 'right' : 'left'};font:400 12.5px/1.7 ${FONT};color:#8a9a9a">${c.note}</p>`;
+function render(kind) {
+  const en = T[kind].en, ar = T[kind].ar;
+  const quote = en.quote ? `<div dir="auto" style="margin:20px 0 0;padding:14px 16px;background:#0e1415;border:1px solid #1f2a2c;border-left:3px solid #1fa595;border-radius:8px;font:400 15px/1.8 ${FONT};color:#e7eeee;white-space:pre-wrap">{{reply_text}}</div>` : '';
+  const action = en.code
     ? `<div dir="ltr" style="margin:22px 0;padding:16px 0;text-align:center;font:700 34px/1 Consolas,Menlo,monospace;letter-spacing:10px;color:#3ecf9c;background:#0e1415;border:1px solid #1f2a2c;border-radius:10px">{{code}}</div>`
-    : `<p style="margin:26px 0;text-align:center"><a href="{{action_url}}" style="display:inline-block;padding:13px 28px;background:#1fa595;color:#ffffff;text-decoration:none;font:600 15px ${font};border-radius:8px">${c.button}</a></p>`;
+    : `<p style="margin:26px 0;text-align:center"><a href="{{action_url}}" style="display:inline-block;padding:13px 28px;background:#1fa595;color:#ffffff;text-decoration:none;font:600 15px ${FONT};border-radius:8px">${en.button} &nbsp;|&nbsp; ${ar.button}</a></p>`;
   return `<!doctype html>
-<html lang="${lang}" dir="${dir}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${c.subject}</title></head>
-<body style="margin:0;padding:0;background:#0b0f10">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="${FONT_LINK}"><title>${en.subject} | ${ar.subject}</title></head>
+<body style="margin:0;padding:0;background:#0b0f10;font-family:${FONT}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0f10"><tr><td align="center" style="padding:28px 12px">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;background:#151b1c;border:1px solid #232d2f;border-radius:14px">
-<tr><td style="padding:26px 30px 8px;text-align:${align}"><img src="{{logo_url}}" alt="TabShark" height="30" style="display:block;height:30px;border:0"></td></tr>
-<tr><td dir="${dir}" style="padding:10px 30px 8px;text-align:${align};font-family:${font};color:#e7eeee">
-<h1 style="margin:10px 0 12px;font:700 22px/1.3 ${font};color:#ffffff">${c.title}</h1>
-<p style="margin:0;font:400 15px/1.7 ${font};color:#b9c6c6">${c.body}</p>
+<tr><td style="padding:26px 30px 6px;text-align:left"><img src="{{logo_url}}" alt="TabShark" height="30" style="display:block;height:30px;border:0"></td></tr>
+<tr><td style="padding:4px 30px 8px">
+${section(en, 'en')}
+<div style="height:1px;background:#232d2f;margin:18px 0 6px"></div>
+${section(ar, 'ar')}
 ${quote}${action}
-<p style="margin:0 0 6px;font:400 12.5px/1.6 ${font};color:#8a9a9a">${c.note}</p>
+${note(en, 'en')}${note(ar, 'ar')}
 </td></tr>
-<tr><td dir="${dir}" style="padding:16px 30px 24px;text-align:${align};border-top:1px solid #232d2f;font:400 12px ${font};color:#6f7f7f">${FOOT[lang]}</td></tr>
+<tr><td style="padding:16px 30px 22px;border-top:1px solid #232d2f;font:400 12px/1.7 ${FONT};color:#6f7f7f"><div dir="ltr" lang="en" style="text-align:left">${FOOT.en}</div><div dir="rtl" lang="ar" style="text-align:right">${FOOT.ar}</div></td></tr>
 </table></td></tr></table></body></html>
 `;
 }
+const subjectOf = kind => `${T[kind].en.subject} | ${T[kind].ar.subject}`;
 function build() {
   fs.mkdirSync(OUT, { recursive: true });
+  for (const f of fs.readdirSync(OUT)) if (/\.(html|json)$/.test(f)) fs.unlinkSync(path.join(OUT, f));
   const subjects = {};
-  for (const kind of Object.keys(T)) for (const lang of ['en', 'ar']) {
-    fs.writeFileSync(path.join(OUT, `${kind}.${lang}.html`), render(kind, lang));
-    (subjects[kind] = subjects[kind] || {})[lang] = T[kind][lang].subject;
-  }
+  for (const kind of Object.keys(T)) { fs.writeFileSync(path.join(OUT, `${kind}.html`), render(kind)); subjects[kind] = subjectOf(kind); }
   fs.writeFileSync(path.join(OUT, 'subjects.json'), JSON.stringify(subjects, null, 2) + '\n');
   return subjects;
 }
 if (require.main === module) build();
-module.exports = { render, build, T };
+module.exports = { render, build, T, subjectOf };

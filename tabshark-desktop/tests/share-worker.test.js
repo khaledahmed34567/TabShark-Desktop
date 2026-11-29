@@ -94,3 +94,11 @@ test('kill switch: sw:ai makes /ai/explain answer off', async () => {
   const r = await S.call('/ai/explain', { text: 'Host A sent many resets to Host B', lang: 'en' }, 'good');
   assert.ok(r.j.error === 'off' || r.j.error === 'not_configured');
 });
+
+test('optional full link by email: key only in the mail when withKey is sent, never stored', async () => {
+  const S = setup(), KEY = 'k'.repeat(43);
+  const a = await mk(S, { withKey: true, key: KEY }); assert.equal(a.s, 200);
+  const m = S.mails[S.mails.length - 1].htmlContent; assert.ok(m.includes('#/r/' + a.j.id + '~' + KEY)); assert.ok(![...S.store.values()].some(v => v.includes(KEY)), 'key never stored');
+  const b = await mk(S); const m2 = S.mails[S.mails.length - 1].htmlContent; assert.ok(!m2.includes('~' + KEY)); assert.ok(m2.includes('#/r/' + b.j.id));
+  const c = await mk(S, { withKey: true, key: 'short' }); assert.ok(!S.mails[S.mails.length - 1].htmlContent.includes('~short'));
+});

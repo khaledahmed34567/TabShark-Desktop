@@ -345,7 +345,7 @@ const isReviewUser = (env, me) => { const r = String(env.REVIEW_EMAIL || '').tri
 /* ---- AI "Explain" (optional, free plan). Needs the Workers AI binding named AI. Off when AI_OFF is set.
    Receives ONE short anonymised finding (Host A / Host B, never an IP, MAC or domain) and returns a short explanation. Nothing is stored or logged:
    only counters (per user per day, and one global per day) are kept in KV. No AI Gateway, so no response caching. ---- */
-const AI_USER = 8, AI_GLOBAL = 120, AI_MODEL = '@cf/meta/llama-3.1-8b-instruct';
+const AI_USER = 8, AI_GLOBAL = 120, AI_MODEL = '@cf/google/gemma-4-26b-a4b-it';
 const AI_BAD = /\b(?:\d{1,3}\.){3}\d{1,3}\b|\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b|(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])|@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b/i;
 const swOff = async (env, k) => !!env.OTP && (await env.OTP.get('sw:' + k)) === '1';
 async function aiExplain(req, env, me) {
@@ -363,7 +363,7 @@ async function aiExplain(req, env, me) {
   await env.OTP.put(uk, String(uc + 1), { expirationTtl: 172800 }); await env.OTP.put(gk, String(gc + 1), { expirationTtl: 172800 });
   const sys = 'You help people understand network problems found in a packet capture. You get one short finding. Hosts are anonymised as Host A, Host B and so on. Explain in plain words what it most likely means, how serious it is, and give 2 to 4 concrete next steps. Say clearly when you are unsure. Do not invent facts, names or addresses. Do not ask for private data. Keep it under 150 words. Write the whole answer in ' + (lg === 'ar' ? 'Arabic' : 'English') + '.';
   let out = '';
-  try { const r = await env.AI.run(AI_MODEL, { messages: [{ role: 'system', content: sys }, { role: 'user', content: text }], max_tokens: 380 }); out = String(r && r.response || '').trim().slice(0, 2000); } catch (e) { return json({ ok: false, error: 'ai_failed' }, 502); }
+  try { const r = await env.AI.run(AI_MODEL, { messages: [{ role: 'system', content: sys }, { role: 'user', content: text }], max_tokens: 380 }); out = String(r && (r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content)) || '').trim().slice(0, 2000); } catch (e) { return json({ ok: false, error: 'ai_failed' }, 502); }
   if (!out) return json({ ok: false, error: 'ai_failed' }, 502);
   await audit(env, req, 'ai_explain', { uid: me.uid });
   return json({ ok: true, text: out, left: Math.max(0, AI_USER - uc - 1) });
@@ -414,8 +414,10 @@ async function shareOwner(path, req, env, me, b) {
   /* designed invite to each allowed recipient: who shared it, the report page (NO key in it) and when it expires. The private link with the key is sent by the owner. */
   const site = (env.SITE_URL || 'https://tabshark.qd.je/').replace(/\/?$/, '/'), when = new Date(exp).toISOString().replace('T', ' ').slice(0, 16);
   let invited = 0;
+  /* optional (owner ticked the box): the invite carries the full link WITH the key. The key is only passed to the mail provider, never stored or logged. */
+  const withKey = b.withKey === true && typeof b.key === 'string' && /^[A-Za-z0-9_-]{40,50}$/.test(b.key);
   const who = (ownerName ? ownerName + ' (' + me.email + ')' : me.email);
-  for (const x of rc) { if (await sendMail(env, x.e, '', 'shareinvite', { owner: who, name: x.n, expires: when, action_url: site + '#/r/' + id })) invited++; }
+  for (const x of rc) { if (await sendMail(env, x.e, '', withKey ? 'sharelink' : 'shareinvite', { owner: who, name: x.n, expires: when, action_url: site + '#/r/' + id + (withKey ? '~' + b.key : '') })) invited++; }
   await audit(env, req, 'share_created', { uid: me.uid });
   return json({ ok: true, id, exp, invited });
 }

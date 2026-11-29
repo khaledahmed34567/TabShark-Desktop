@@ -62,3 +62,14 @@ test('signed-out users see a sign-in note instead of the share form; no account 
   const a = await load('en', 'out'); click(a.w, a.w.document.getElementById('btn-secreport')); const d = a.w.document.getElementById('sec-dlg'); assert.ok(!d.querySelector('#sh-make')); assert.match(d.textContent, /Sign in to your TabShark account/);
   const b = await load('en', false); click(b.w, b.w.document.getElementById('btn-secreport')); assert.ok(!b.w.document.getElementById('sec-dlg').querySelector('.shs')); assert.equal(b.w.document.getElementById('sec-dlg').querySelectorAll('.credtbl tbody tr').length, 7);
 });
+
+test('share dialog: the "email the full link" box is off by default with a warning; only when ticked does the upload carry the key', async () => {
+  const { w, calls } = await load('en', 'in'); const doc = w.document; click(w, doc.getElementById('btn-secreport')); const d = doc.getElementById('sec-dlg');
+  const cb = d.querySelector('#sh-mailkey'); assert.ok(cb && cb.checked === false); assert.match(d.querySelector('#sh-mailwarn').textContent, /mail provider and the TabShark server/);
+  set(w, d.querySelector('#sh-oname'), 'Ahmed'); set(w, d.querySelector('[data-rn="0"]'), 'Sara'); set(w, d.querySelector('[data-re="0"]'), 'sara@corp.test');
+  click(w, d.querySelector('#sh-make')); await tick(80);
+  let cr = calls.filter(c => c.p === '/share/create').pop(); assert.ok(cr && !cr.b.withKey && cr.b.key === undefined);
+  d.querySelector('#sh-make').disabled = false; set(w, d.querySelector('[data-rn="0"]'), 'Sara'); set(w, d.querySelector('[data-re="0"]'), 'sara@corp.test'); d.querySelector('#sh-mailkey').checked = true; click(w, d.querySelector('#sh-make')); await tick(300); 
+  cr = calls.filter(c => c.p === '/share/create').pop(); assert.equal(cr.b.withKey, true); assert.match(cr.b.key, /^[A-Za-z0-9_-]{43}$/);
+  assert.ok(d.querySelector('#sh-link').value.endsWith('~' + cr.b.key), 'Copy link still works');
+});

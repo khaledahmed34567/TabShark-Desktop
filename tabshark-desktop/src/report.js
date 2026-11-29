@@ -69,11 +69,11 @@
   Pen.prototype.text = function (s, x, y, w, o) {
     o = o || {}; var c = this.c; s = String(s == null ? '' : s);
     c.font = (o.weight || 400) + ' ' + (o.size || 24) + 'px ' + (o.font || UI); c.fillStyle = o.color || C.text; c.textBaseline = o.base || 'alphabetic';
-    c.direction = hasAr(s) ? 'rtl' : 'ltr';
+    c.direction = o.ltr ? 'ltr' : hasAr(s) ? 'rtl' : 'ltr';
     if (o.fit !== false && w) s = this.fit(s, w);
     var bx = this.x(x, w || 0), al = o.align || 'start';
     if (al === 'center') { c.textAlign = 'center'; c.fillText(s, bx + w / 2, y); return; }
-    var left = (al === 'start') !== this.rtl;
+    var left = o.ltr ? true : (al === 'start') !== this.rtl;
     c.textAlign = left ? 'left' : 'right'; c.fillText(s, left ? bx : bx + w, y);
   };
   Pen.prototype.measure = function (s, o) { var c = this.c; c.font = ((o && o.weight) || 400) + ' ' + ((o && o.size) || 24) + 'px ' + ((o && o.font) || UI); return c.measureText(String(s)).width; };
@@ -259,7 +259,7 @@
     ty += 8; p.text(L.mean, x + 32, ty, iw, { size: 18, weight: 700, color: C.acc2 }); ty += 26;
     wrap(p, f.what, iw, { size: 21 }, 3).forEach(function (ln) { p.text(ln, x + 32, ty, iw, { size: 21, color: C.text, fit: false }); ty += 29; });
     ty += 8; p.text(L.evid, x + 32, ty, iw, { size: 18, weight: 700, color: C.text2 }); ty += 26;
-    wrap(p, f.ev, iw, { size: 19, font: MONO }, 2).forEach(function (ln) { p.text(ln, x + 32, ty, iw, { size: 19, font: MONO, color: C.text2, fit: false }); ty += 26; });
+    wrap(p, f.ev, iw, { size: 19, font: MONO }, 2).forEach(function (ln) { p.text(ln, x + 32, ty, iw, { size: 19, font: MONO, color: C.text2, fit: false, ltr: true }); ty += 26; });
     ty += 8; p.text(L.todo, x + 32, ty, iw, { size: 18, weight: 700, color: C.acc }); ty += 26;
     wrap(p, f.rec, iw, { size: 21 }, 3).forEach(function (ln) { p.text(ln, x + 32, ty, iw, { size: 21, color: '#CFF7F1', fit: false }); ty += 29; });
   }

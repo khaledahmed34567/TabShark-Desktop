@@ -2,4 +2,4 @@
 /* Public Firebase web settings for TabShark accounts (project tabshark-c535b). These values are
    meant to be public. Security comes from Firebase Auth and the Firestore rules, not from hiding them.
    Leave apiKey empty to turn accounts off: the analyzer then works exactly as before. */
-window.TABSHARK_CLOUD = { apiKey: '', projectId: 'tabshark-c535b' };
+window.TABSHARK_CLOUD = { apiKey: 'AIzaSyA7BnDl8Vo_S4Mduvlf0o7H_yfzsDAY3Z8', projectId: 'tabshark-c535b' };

@@ -57,7 +57,7 @@ function boot(opts = {}) {
   const w = dom.window;
   w.eval(read('app.js')); w.eval(read('extras.js'));
   w.eval(read('cloud-config.js'));
-  if (opts.key !== '') w.TABSHARK_CLOUD.apiKey = opts.key || 'TESTKEY';
+  w.TABSHARK_CLOUD.apiKey = opts.key === '' ? '' : (opts.key || 'TESTKEY');
   w.eval(read('account.js')); w.eval(read('i18n.js'));
   return { w, fb, A: w.TabSharkAccount };
 }

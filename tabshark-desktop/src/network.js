@@ -12,7 +12,7 @@
     'Fastest': 'الأسرع', 'Median': 'الوسيط', 'Slowest': 'الأبطأ',
     'No TCP handshakes in this capture.': 'لا توجد مصافحات TCP في هذا الالتقاط.',
     'Slowest connections': 'أبطأ الاتصالات', 'Connection': 'الاتصال', 'Filter to host': 'فلتر لهذا الجهاز',
-    'Packet sizes': 'أحجام الحزم', 'DNS insights': 'تحليل DNS', 'Queries': 'الاستعلامات', 'Answered': 'تم الرد', 'Unanswered': 'بدون رد', 'Failed replies': 'ردود فاشلة', 'Slowest reply': 'أبطأ رد', 'Query types': 'أنواع الاستعلام', 'Reply codes': 'رموز الرد', 'Unanswered queries': 'استعلامات بدون رد', 'Name': 'الاسم', 'Time': 'الزمن', 'No DNS traffic in this capture.': 'لا توجد حركة DNS في هذا الالتقاط.', 'Nothing to show.': 'لا يوجد ما يُعرض.'
+    'Packet sizes': 'أحجام الحزم', 'DNS insights': 'تحليل DNS', 'HTTP insights': 'تحليل HTTP', 'Requests': 'الطلبات', 'Responses': 'الردود', 'Client errors (4xx)': 'أخطاء العميل (4xx)', 'Server errors (5xx)': 'أخطاء الخادم (5xx)', 'Request': 'الطلب', 'Status': 'الحالة', 'Response time': 'زمن الرد', 'Methods': 'الطرق', 'Status codes': 'رموز الحالة', 'Unencrypted HTTP': 'HTTP غير مشفر', 'No HTTP traffic in this capture.': 'لا توجد حركة HTTP في هذا الالتقاط.', 'Queries': 'الاستعلامات', 'Answered': 'تم الرد', 'Unanswered': 'بدون رد', 'Failed replies': 'ردود فاشلة', 'Slowest reply': 'أبطأ رد', 'Query types': 'أنواع الاستعلام', 'Reply codes': 'رموز الرد', 'Unanswered queries': 'استعلامات بدون رد', 'Name': 'الاسم', 'Time': 'الزمن', 'No DNS traffic in this capture.': 'لا توجد حركة DNS في هذا الالتقاط.', 'Nothing to show.': 'لا يوجد ما يُعرض.'
   };
   var lang = function () { try { return localStorage.getItem('tabshark.lang') === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; } };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
@@ -92,6 +92,29 @@
       types: list(types), codes: list(codes), pairs: pairs };
   }
 
+  /* pair each HTTP request with the next response on the same connection */
+  function httpInsights(packets) {
+    var open = {}, rows = [], methods = {}, codes = {}, req = 0, res = 0;
+    var bump = function (o, k) { o[k] = (o[k] || 0) + 1; };
+    packets.forEach(function (p) {
+      var m = p.m; if (!m || !m.ipSrc || !m.tcp) return;
+      if (m.method) {
+        req++; bump(methods, m.method);
+        var parts = String(m.info || '').split(' ');
+        var k = m.ipSrc + ':' + m.sp + '|' + m.ipDst + ':' + m.dp;
+        (open[k] = open[k] || []).push({ pkt: p, method: m.method, host: m.host || m.ipDst, path: parts[1] || '/', t: p.rel_t });
+      } else if (m.status) {
+        res++; bump(codes, String(m.status));
+        var rk = m.ipDst + ':' + m.dp + '|' + m.ipSrc + ':' + m.sp, q = open[rk] && open[rk].shift();
+        if (q) rows.push({ method: q.method, host: q.host, path: q.path, status: m.status, ms: Math.max(0, p.rel_t - q.t), request: q.pkt.no, response: p.no });
+      }
+    });
+    var list = function (o) { return Object.keys(o).map(function (k) { return { name: k, count: o[k] }; }).sort(function (a, b) { return b.count - a.count || (a.name < b.name ? -1 : 1); }); };
+    var cls = function (lo, hi) { return rows.filter(function (r) { return r.status >= lo && r.status < hi; }).length; };
+    return { requests: req, responses: res, paired: rows, methods: list(methods), codes: list(codes), client: cls(400, 500), server: cls(500, 600),
+      slowest: rows.slice().sort(function (a, b) { return b.ms - a.ms; })[0] || null };
+  }
+
   function dialog(title, body) {
     var old = $('xnet'); if (old) old.remove();
     var el = document.createElement('div');
@@ -147,6 +170,18 @@
     dialog(t('DNS insights'), body);
   }
 
+  function showHttp() {
+    var r = httpInsights(App.state.packets);
+    if (!r.requests && !r.responses) { App.toast(t('No HTTP traffic in this capture.'), true); return; }
+    var tbl = function (rows) { return '<table class="xtable"><tbody>' + rows.map(function (x) { return '<tr><td class="mono" dir="ltr">' + esc(x.name) + '</td><td class="num" dir="ltr">' + esc(x.v) + '</td></tr>'; }).join('') + '</tbody></table>'; };
+    var cards = [['Requests', r.requests], ['Responses', r.responses], ['Client errors (4xx)', r.client], ['Server errors (5xx)', r.server]];
+    var body = '<p class="note">' + t('Unencrypted HTTP') + '</p><div class="xsummary">' + cards.map(function (c) { return '<div><span>' + t(c[0]) + '</span><b dir="ltr">' + c[1] + '</b></div>'; }).join('') + '</div>' +
+      '<h3>' + t('Methods') + '</h3>' + tbl(r.methods.map(function (x) { return { name: x.name, v: x.count }; })) +
+      '<h3>' + t('Status codes') + '</h3>' + tbl(r.codes.map(function (x) { return { name: x.name, v: x.count }; })) +
+      (r.paired.length ? '<h3>' + t('Request') + '</h3>' + tbl(r.paired.slice(0, 15).map(function (x) { return { name: x.method + ' ' + x.host + x.path, v: x.status + ' / ' + fmtMs(x.ms) }; })) : '');
+    dialog(t('HTTP insights'), body);
+  }
+
   function addButton() {
     var wrap = $('xbtns'); if (!wrap || $('xb-net')) return;
     var btn = document.createElement('button');
@@ -157,7 +192,11 @@
     b2.className = 'btn ghost sm'; b2.type = 'button'; b2.id = 'xb-dns'; b2.textContent = t('DNS insights');
     b2.addEventListener('click', showDns);
     wrap.appendChild(b2);
+    var b3 = document.createElement('button');
+    b3.className = 'btn ghost sm'; b3.type = 'button'; b3.id = 'xb-http'; b3.textContent = t('HTTP insights');
+    b3.addEventListener('click', showHttp);
+    wrap.appendChild(b3);
   }
   addButton();
-  window.TabSharkNetwork = { hosts: hosts, handshakes: handshakes, summary: summary, sizes: sizes, dnsInsights: dnsInsights };
+  window.TabSharkNetwork = { hosts: hosts, handshakes: handshakes, summary: summary, sizes: sizes, dnsInsights: dnsInsights, httpInsights: httpInsights };
 })();

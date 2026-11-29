@@ -74,3 +74,15 @@ test('dns insights on a capture with no DNS says so', async () => {
   const w = await loaded();
   const r = w.TabSharkNetwork.dnsInsights([]); assert.equal(r.queries, 0); assert.equal(r.median, null);
 });
+test('http insights pair the sample GET with its 200 reply, in EN and AR', async () => {
+  for (const lang of ['en', 'ar']) {
+    const w = await loaded(lang); const pk = w.TabSharkInternals.state.packets;
+    const r = w.TabSharkNetwork.httpInsights(pk);
+    assert.ok(r.requests >= 1 && r.responses >= 1);
+    const g = r.paired.find(x => x.method === 'GET'); assert.ok(g); assert.equal(g.status, 200); assert.ok(g.ms > 0 && g.response > g.request);
+    assert.ok(r.paired.length <= Math.min(r.requests, r.responses));
+    w.document.getElementById('xb-http').click();
+    assert.ok(w.document.getElementById('xnet').textContent.includes('GET'));
+  }
+  const w = await loaded(); assert.equal(w.TabSharkNetwork.httpInsights([]).requests, 0);
+});

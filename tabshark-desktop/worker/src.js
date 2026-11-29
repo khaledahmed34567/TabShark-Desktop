@@ -12,7 +12,7 @@
      SMS is not used: Firebase phone auth needs a billing account. sendSms() is a hook for a free provider (SMS_WEBHOOK_URL).
      /contact {name,email,message,lang,hp} (public) -> {ok,receipt}: mails the team (reply-to the sender) and sends the automatic receipt; honeypot hp, 3/IP/hour, 2/email/day, 80/day
      /admin/reply {kind,id,message} (designed reply mail, stored on the ticket, status answered)
-     /admin/users|user|status|revoke|audit|support|contact|ticket (admin panel API; ADMIN_EMAILS allowlist + verified email, via the service account)
+     /admin/users|user|status|revoke|audit|support|contact|ticket|overview|switch (overview = metadata only: counts, AI usage, active shares with masked recipients, blocked list; switch = KV kill switch sw:ai / sw:share) (admin panel API; ADMIN_EMAILS allowlist + verified email, via the service account)
      /verify/send (signed in) -> designed verification mail with a signed link; /verify/confirm {token} (public) marks the email verified (needs SERVICE_ACCOUNT)
      REVIEW_EMAIL (optional variable): that one account skips the device code (Store certification testers), max 300 checks a day, never for an admin address.
      /mail/welcome  {deviceId, deviceToken}  -> {ok} (once per user, only from a verified device)
@@ -282,6 +282,25 @@ async function adminRoutes(path, req, env, me) {
     const list = await fsList(env, coll, '&orderBy=' + ord + '%20desc');
     return json({ ok: true, items: list.map(e => pick(e, ['id', 'name', 'email', 'subject', 'message', 'status', 'lang', 'createdAt', 'at', 'reply', 'repliedAt'])) });
   }
+  if (path === '/admin/overview') {
+    const day = new Date().toISOString().slice(0, 10), kv = env.OTP, num = async k => Number(await kv.get(k)) || 0;
+    const users = await fsList(env, '/users'), blocked = users.filter(u => u.status === 'blocked').map(u => pick(u, ['id', 'name', 'email']));
+    const byId = {}; users.forEach(u => { byId[u.id] = u.email; });
+    const ai = { today: await num('aig:' + day), globalLimit: AI_GLOBAL, userLimit: AI_USER, off: await swOff(env, 'ai'), top: [] };
+    const al = await kv.list({ prefix: 'ai:', limit: 200 });
+    for (const k of al.keys) { const m = /^ai:([A-Za-z0-9]+):(\d{4}-\d\d-\d\d)$/.exec(k.name); if (m && m[2] === day) ai.top.push({ email: byId[m[1]] || m[1], n: await num(k.name) }); }
+    ai.top.sort((a, b) => b.n - a.n); ai.top = ai.top.slice(0, 10);
+    const sl = await kv.list({ prefix: 'sh:', limit: 100 }), shares = [];
+    for (const k of sl.keys) { if (!/^sh:[A-Za-z0-9_-]{16,32}$/.test(k.name)) continue; let r = null; try { r = JSON.parse(await kv.get(k.name) || 'null'); } catch (e) { r = null; } if (r && r.e > Date.now()) shares.push({ id: k.name.slice(3, 11), owner: r.oe, ownerName: r.on, to: r.rm || [], created: r.c, expires: r.e, opens: r.n || 0 }); }
+    shares.sort((a, b) => b.created - a.created);
+    return json({ ok: true, users: { total: users.length, blocked }, ai, share: { off: await swOff(env, 'share'), today: await num('shg:' + day), globalLimit: SHARE_GLOBAL_DAY, userLimit: SHARE_USER_DAY, active: shares }, limits: { aiUser: AI_USER, aiGlobal: AI_GLOBAL, shareUser: SHARE_USER_DAY, shareGlobal: SHARE_GLOBAL_DAY, shareOpens: SHARE_OPENS, shareRecipients: SHARE_RCPT } });
+  }
+  if (path === '/admin/switch') {
+    if (!['ai', 'share'].includes(b.name) || typeof b.off !== 'boolean') return json({ ok: false, error: 'bad' }, 400);
+    if (b.off) await env.OTP.put('sw:' + b.name, '1'); else await env.OTP.delete('sw:' + b.name);
+    await audit(env, req, b.off ? 'admin_switch_off_' + b.name : 'admin_switch_on_' + b.name, { uid: me.uid });
+    return json({ ok: true });
+  }
   if (path === '/admin/reply') return adminReply(req, env, me, b);
   if (path === '/admin/ticket') {
     const coll = b.kind === 'contact' ? '/contact/' : '/support/';
@@ -328,9 +347,11 @@ const isReviewUser = (env, me) => { const r = String(env.REVIEW_EMAIL || '').tri
    only counters (per user per day, and one global per day) are kept in KV. No AI Gateway, so no response caching. ---- */
 const AI_USER = 8, AI_GLOBAL = 120, AI_MODEL = '@cf/meta/llama-3.1-8b-instruct';
 const AI_BAD = /\b(?:\d{1,3}\.){3}\d{1,3}\b|\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b|(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])|@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b/i;
+const swOff = async (env, k) => !!env.OTP && (await env.OTP.get('sw:' + k)) === '1';
 async function aiExplain(req, env, me) {
   let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
   if (env.AI_OFF || !env.AI) return json({ ok: false, error: 'not_configured' }, 501);
+  if (await swOff(env, 'ai')) return json({ ok: false, error: 'off' }, 503);
   if (!me.verified) return json({ ok: false, error: 'verify' }, 403);
   const text = String(b.text == null ? '' : b.text).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim(), lg = b.lang === 'ar' ? 'ar' : 'en';
   if (text.length < 10 || text.length > 800 || AI_BAD.test(text)) return json({ ok: false, error: 'bad' }, 400);
@@ -361,6 +382,7 @@ async function shareOwner(path, req, env, me, b) {
   if (!env.OTP) return json({ ok: false, error: 'server' }, 500);
   if (!me.verified) return json({ ok: false, error: 'verify' }, 403);
   if (await isBlocked(env, me.uid)) return json({ ok: false, error: 'blocked' }, 403);
+  if (path === '/share/create' && await swOff(env, 'share')) return json({ ok: false, error: 'off' }, 503);
   const ik = 'shu:' + me.uid, now = Date.now();
   let items = []; try { items = JSON.parse(await env.OTP.get(ik) || '[]'); } catch (e) { items = []; }
   items = items.filter(x => x.e > now);
@@ -386,7 +408,7 @@ async function shareOwner(path, req, env, me, b) {
   await env.OTP.put(uk, String(uc + 1), { expirationTtl: 172800 }); await env.OTP.put(gk, String(gc + 1), { expirationTtl: 172800 });
   const id = shareId(), exp = now + days * 86400000, rh = [];
   for (const e of emails) rh.push(await shareHash(env, e));
-  await env.OTP.put('sh:' + id, JSON.stringify({ o: me.uid, oe: me.email, on: ownerName, rh, ct: b.ct, iv: b.iv, c: now, e: exp, n: 0 }), { expirationTtl: days * 86400 + 3600 });
+  await env.OTP.put('sh:' + id, JSON.stringify({ o: me.uid, oe: me.email, on: ownerName, rh, rm: emails.map(maskMail), ct: b.ct, iv: b.iv, c: now, e: exp, n: 0 }), { expirationTtl: days * 86400 + 3600 });
   items.push({ id, c: now, e: exp, r: emails.map(maskMail) });
   await env.OTP.put(ik, JSON.stringify(items), { expirationTtl: 700000 });
   /* designed invite to each allowed recipient: who shared it, the report page (NO key in it) and when it expires. The private link with the key is sent by the owner. */
@@ -401,6 +423,7 @@ async function shareOpen(path, req, env) {
   let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
   const id = String(b.id || ''), email = String(b.email || '').trim().toLowerCase();
   if (!/^[A-Za-z0-9_-]{16,32}$/.test(id) || !env.OTP) return json({ ok: false, error: 'bad' }, 400);
+  if (path !== '/share/meta' && await swOff(env, 'share')) return json({ ok: false, error: 'off' }, 503);
   const raw = await env.OTP.get('sh:' + id); let rec = null; try { rec = raw ? JSON.parse(raw) : null; } catch (e) { rec = null; }
   const live = !!(rec && rec.e > Date.now());
   if (path === '/share/meta') return live ? json({ ok: true, exp: rec.e, now: Date.now() }) : json({ ok: false, error: 'gone' }, 404);

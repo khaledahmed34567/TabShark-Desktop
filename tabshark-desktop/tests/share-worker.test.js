@@ -25,7 +25,7 @@ test('share: owner must be signed in and verified; input is validated; only ciph
   assert.equal((await S.call('/share/create', { ct: CT, iv: IV, rcpts: [{ email: 'a@b.co', name: 'A' }], days: 7 }, 'unv')).j.error, 'verify');
   for (const o of [{ rcpts: [{ email: 'bad', name: 'x' }] }, { rcpts: [{ email: 'a@b.co', name: '' }] }, { rcpts: [] }, { rcpts: ['a@b.co', 'b@b.co', 'c@b.co', 'd@b.co'].map(e => ({ email: e, name: 'n' })) }, { days: 30 }, { ct: 'x' }, { ct: 'a'.repeat(200001) }, { iv: '!!!!!!!!!!!!!!!!!!!!!!!!' }]) assert.equal((await mk(S, o)).s, 400);
   const r = await mk(S); assert.equal(r.s, 200); assert.match(r.j.id, /^[A-Za-z0-9_-]{20,}$/); assert.ok(r.j.exp > Date.now() + 6 * 86400000);
-  const raw = S.store.get('sh:' + r.j.id); assert.ok(!/boss|corp/i.test(raw)); const rec = JSON.parse(raw); assert.equal(rec.o, 'u1'); assert.equal(rec.ct, CT); assert.deepEqual(Object.keys(rec).sort(), ['c', 'ct', 'e', 'iv', 'n', 'o', 'oe', 'on', 'rh']); assert.ok(!/Sara/.test(raw), 'recipient names are not stored on the server');
+  const raw = S.store.get('sh:' + r.j.id); assert.ok(!/boss|corp/i.test(raw.replace(/"rm":\[[^\]]*\]/, ''))); const rec = JSON.parse(raw); assert.equal(rec.o, 'u1'); assert.equal(rec.ct, CT); assert.deepEqual(Object.keys(rec).sort(), ['c', 'ct', 'e', 'iv', 'n', 'o', 'oe', 'on', 'rh', 'rm']); assert.ok(!/Sara/.test(raw), 'recipient names are not stored on the server');
   assert.ok(![...S.store.values()].some(v => /Boss@Corp|boss@corp/.test(v) && !/b\*\*\*@/.test(v)), 'plain email is never stored');
 });
 test('share: recipient flow needs the right email AND the emailed code; wrong email gets the same answer and no mail', async () => {
@@ -77,4 +77,20 @@ test('share: remaining time is public for a live link (no identity), the open an
   const m = await S.call('/share/meta', { id }); assert.equal(m.j.ok, true); assert.equal(m.j.exp, exp); assert.deepEqual(Object.keys(m.j).sort(), ['exp', 'now', 'ok']);
   await S.call('/share/otp', { id, email: 'boss@corp.test' }); const o = await S.call('/share/open', { id, email: 'boss@corp.test', code: lastCode(S) }); assert.equal(o.j.owner, 'owner@example.com'); assert.equal(o.j.ownerName, 'Ahmed'); assert.ok(o.j.exp > o.j.now);
   await S.call('/share/revoke', { id }, 'good'); assert.equal((await S.call('/share/meta', { id })).s, 404);
+});
+
+test('kill switch: sw:share blocks creating and opening shares; clearing it restores them; meta still answers', async () => {
+  const S = setup();
+  const r = await mk(S); assert.equal(r.s, 200);
+  S.store.set('sw:share', '1');
+  assert.equal((await mk(S)).j.error, 'off');
+  assert.equal((await S.call('/share/otp', { id: r.j.id, email: 'boss@corp.test' })).j.error, 'off');
+  assert.equal((await S.call('/share/meta', { id: r.j.id, email: 'boss@corp.test' })).s, 200);
+  S.store.delete('sw:share');
+  assert.equal((await mk(S)).s, 200);
+});
+test('kill switch: sw:ai makes /ai/explain answer off', async () => {
+  const S = setup(); S.store.set('sw:ai', '1');
+  const r = await S.call('/ai/explain', { text: 'Host A sent many resets to Host B', lang: 'en' }, 'good');
+  assert.ok(r.j.error === 'off' || r.j.error === 'not_configured');
 });

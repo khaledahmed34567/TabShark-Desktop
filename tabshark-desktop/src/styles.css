@@ -403,3 +403,5 @@ html.ar .xgate .xg-pw input { padding-inline-end: 10px; padding-inline-start: 64
 #xg-rcode, #xg-code { letter-spacing: .4em; text-align: center; font-size: 22px; font-weight: 700; font-family: ui-monospace, Consolas, monospace; }
 .xform .xrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 16px 0 6px; }
 .xform .xrow .btn.primary { flex: 1 1 auto; justify-content: center; height: 40px; }
+
+.xtabs{display:flex;gap:6px;margin:0 0 6px;flex-wrap:wrap}.xtab[aria-selected=true]{background:var(--accent,#14b8a6);color:#041311;border-color:transparent}

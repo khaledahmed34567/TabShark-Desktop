@@ -50,8 +50,8 @@ test('sizes add up to all packets', async () => {
 test('dialog opens in English and Arabic, and the host button filters', async () => {
   for (const lang of ['en', 'ar']) {
     const w = await loaded(lang);
-    w.document.getElementById('xb-net').click();
-    const d = w.document.getElementById('xnet'); assert.ok(d);
+    w.document.getElementById('xb-insights').click();
+    const d = w.document.getElementById('xnet'); assert.ok(d); assert.equal(d.querySelectorAll('[data-tab]').length, 3); assert.ok(!w.document.getElementById('xb-dns') && !w.document.getElementById('xb-http') && !w.document.getElementById('xb-net'));
     assert.ok(d.textContent.includes(lang === 'ar' ? 'الأجهزة' : 'Hosts'));
     const b = d.querySelector('[data-ip]'); assert.ok(b);
     b.click();
@@ -66,7 +66,7 @@ test('dns insights pair the sample query with its reply and show a dialog', asyn
     assert.ok(r.queries >= 1); assert.equal(r.answered + r.unanswered.length, r.queries);
     assert.ok(r.pairs.every(x => x.ms >= 0 && x.reply > x.query));
     const first = r.pairs[0]; assert.ok(first && first.name === 'example.com'); assert.ok(Math.abs(first.ms - 0.024317) < 1e-5);
-    w.document.getElementById('xb-dns').click();
+    w.document.getElementById('xb-insights').click(); w.document.getElementById('xnet').querySelector('[data-tab="dns"]').click();
     const d = w.document.getElementById('xnet'); assert.ok(d.textContent.includes('example.com') || d.textContent.length > 50);
   }
 });
@@ -81,7 +81,7 @@ test('http insights pair the sample GET with its 200 reply, in EN and AR', async
     assert.ok(r.requests >= 1 && r.responses >= 1);
     const g = r.paired.find(x => x.method === 'GET'); assert.ok(g); assert.equal(g.status, 200); assert.ok(g.ms > 0 && g.response > g.request);
     assert.ok(r.paired.length <= Math.min(r.requests, r.responses));
-    w.document.getElementById('xb-http').click();
+    w.document.getElementById('xb-insights').click(); w.document.getElementById('xnet').querySelector('[data-tab="http"]').click();
     assert.ok(w.document.getElementById('xnet').textContent.includes('GET'));
   }
   const w = await loaded(); assert.equal(w.TabSharkNetwork.httpInsights([]).requests, 0);

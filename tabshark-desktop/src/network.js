@@ -6,7 +6,7 @@
   if (!App) return;
   var $ = function (id) { return document.getElementById(id); };
   var AR = {
-    'Hosts and latency': 'الأجهزة وزمن الاستجابة', 'Hosts': 'الأجهزة', 'Host': 'الجهاز',
+    'Hosts and latency': 'الأجهزة وزمن الاستجابة', 'Insights': 'تحليلات', 'DNS': 'DNS', 'HTTP': 'HTTP', 'Hosts': 'الأجهزة', 'Host': 'الجهاز',
     'Sent': 'مُرسَل', 'Received': 'مُستقبَل', 'Packets': 'الحزم', 'Bytes': 'البايتات',
     'TCP handshake time': 'زمن مصافحة TCP', 'Handshakes measured': 'مصافحات تم قياسها',
     'Fastest': 'الأسرع', 'Median': 'الوسيط', 'Slowest': 'الأبطأ',
@@ -127,9 +127,8 @@
     return el;
   }
 
-  function show() {
+  function hostsBody() {
     var pk = App.state.packets;
-    if (!pk.length) { App.toast(t('Nothing to show.'), true); return; }
     var hs = hosts(pk).slice(0, 15), hk = handshakes(pk), sm = summary(hk);
     var rows = hs.map(function (r) {
       return '<tr><td class="mono" dir="ltr">' + esc(r.ip) + '</td><td class="num">' + r.sentPackets + ' / ' + fmtBytes(r.sentBytes) + '</td><td class="num">' +
@@ -148,18 +147,13 @@
     var szHtml = '<table class="xtable"><tbody>' + sz.map(function (s) {
       return '<tr><td dir="ltr">' + s.range + '</td><td class="num">' + s.count + '</td><td class="barcell"><span class="bar" style="width:' + (s.count / mx * 100).toFixed(1) + '%"></span></td></tr>';
     }).join('') + '</tbody></table>';
-    var el = dialog(t('Hosts and latency'),
-      '<h3>' + t('Hosts') + '</h3><table class="xtable"><thead><tr><th>' + t('Host') + '</th><th class="num">' + t('Sent') + '</th><th class="num">' + t('Received') + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    return ('<h3>' + t('Hosts') + '</h3><table class="xtable"><thead><tr><th>' + t('Host') + '</th><th class="num">' + t('Sent') + '</th><th class="num">' + t('Received') + '</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
       '<h3>' + t('TCP handshake time') + '</h3>' + lat + '<h3>' + t('Packet sizes') + '</h3>' + szHtml);
-    el.addEventListener('click', function (e) {
-      var b = e.target.closest('[data-ip]'); if (!b) return;
-      App.setFilter('ip.addr == ' + b.getAttribute('data-ip')); el.remove();
-    });
   }
 
-  function showDns() {
+  function dnsBody() {
     var pk = App.state.packets, r = dnsInsights(pk);
-    if (!r.queries && !r.replies) { App.toast(t('No DNS traffic in this capture.'), true); return; }
+    if (!r.queries && !r.replies) return '<p>' + t('No DNS traffic in this capture.') + '</p>';
     var tbl = function (rows) { return '<table class="xtable"><tbody>' + rows.map(function (x) { return '<tr><td class="mono" dir="ltr">' + esc(x.name) + '</td><td class="num" dir="ltr">' + x.v + '</td></tr>'; }).join('') + '</tbody></table>'; };
     var cards = [['Queries', r.queries], ['Answered', r.answered], ['Unanswered', r.unanswered.length], ['Failed replies', r.failed], ['Median', r.median == null ? '-' : fmtMs(r.median)]];
     var body = '<div class="xsummary">' + cards.map(function (c) { return '<div><span>' + t(c[0]) + '</span><b dir="ltr">' + c[1] + '</b></div>'; }).join('') + '</div>' +
@@ -167,36 +161,43 @@
       '<h3>' + t('Reply codes') + '</h3>' + tbl(r.codes.map(function (x) { return { name: x.name, v: x.count }; })) +
       (r.slowest ? '<h3>' + t('Slowest reply') + '</h3>' + tbl([{ name: r.slowest.name, v: fmtMs(r.slowest.ms) }]) : '') +
       (r.unanswered.length ? '<h3>' + t('Unanswered queries') + '</h3>' + tbl(r.unanswered.slice(0, 10).map(function (x) { return { name: x.name, v: '#' + x.query }; })) : '');
-    dialog(t('DNS insights'), body);
+    return body;
   }
 
-  function showHttp() {
+  function httpBody() {
     var r = httpInsights(App.state.packets);
-    if (!r.requests && !r.responses) { App.toast(t('No HTTP traffic in this capture.'), true); return; }
+    if (!r.requests && !r.responses) return '<p>' + t('No HTTP traffic in this capture.') + '</p>';
     var tbl = function (rows) { return '<table class="xtable"><tbody>' + rows.map(function (x) { return '<tr><td class="mono" dir="ltr">' + esc(x.name) + '</td><td class="num" dir="ltr">' + esc(x.v) + '</td></tr>'; }).join('') + '</tbody></table>'; };
     var cards = [['Requests', r.requests], ['Responses', r.responses], ['Client errors (4xx)', r.client], ['Server errors (5xx)', r.server]];
     var body = '<p class="note">' + t('Unencrypted HTTP') + '</p><div class="xsummary">' + cards.map(function (c) { return '<div><span>' + t(c[0]) + '</span><b dir="ltr">' + c[1] + '</b></div>'; }).join('') + '</div>' +
       '<h3>' + t('Methods') + '</h3>' + tbl(r.methods.map(function (x) { return { name: x.name, v: x.count }; })) +
       '<h3>' + t('Status codes') + '</h3>' + tbl(r.codes.map(function (x) { return { name: x.name, v: x.count }; })) +
       (r.paired.length ? '<h3>' + t('Request') + '</h3>' + tbl(r.paired.slice(0, 15).map(function (x) { return { name: x.method + ' ' + x.host + x.path, v: x.status + ' / ' + fmtMs(x.ms) }; })) : '');
-    dialog(t('HTTP insights'), body);
+    return body;
   }
 
+  var TABS = [['hosts', 'Hosts', hostsBody], ['dns', 'DNS', dnsBody], ['http', 'HTTP', httpBody]];
+  function showInsights(tab) {
+    if (!App.state.packets.length) { App.toast(t('Nothing to show.'), true); return; }
+    tab = tab || 'hosts';
+    var nav = '<div class="xtabs" role="tablist">' + TABS.map(function (x) {
+      return '<button type="button" role="tab" class="btn ghost sm xtab" data-tab="' + x[0] + '" aria-selected="' + (x[0] === tab) + '">' + esc(t(x[1])) + '</button>';
+    }).join('') + '</div>';
+    var cur = TABS.filter(function (x) { return x[0] === tab; })[0] || TABS[0];
+    var el = dialog(t('Insights'), nav + '<div class="xtabbody">' + cur[2]() + '</div>');
+    el.addEventListener('click', function (e) {
+      var tb = e.target.closest('[data-tab]'); if (tb) { showInsights(tb.getAttribute('data-tab')); return; }
+      var b = e.target.closest('[data-ip]'); if (!b) return;
+      App.setFilter('ip.addr == ' + b.getAttribute('data-ip')); el.remove();
+    });
+  }
   function addButton() {
-    var wrap = $('xbtns'); if (!wrap || $('xb-net')) return;
+    var wrap = $('xbtns'); if (!wrap || $('xb-insights')) return;
     var btn = document.createElement('button');
-    btn.className = 'btn ghost sm'; btn.type = 'button'; btn.id = 'xb-net'; btn.textContent = t('Hosts and latency');
-    btn.addEventListener('click', show);
+    btn.className = 'btn ghost sm'; btn.type = 'button'; btn.id = 'xb-insights'; btn.textContent = t('Insights');
+    btn.addEventListener('click', function () { showInsights('hosts'); });
     wrap.appendChild(btn);
-    var b2 = document.createElement('button');
-    b2.className = 'btn ghost sm'; b2.type = 'button'; b2.id = 'xb-dns'; b2.textContent = t('DNS insights');
-    b2.addEventListener('click', showDns);
-    wrap.appendChild(b2);
-    var b3 = document.createElement('button');
-    b3.className = 'btn ghost sm'; b3.type = 'button'; b3.id = 'xb-http'; b3.textContent = t('HTTP insights');
-    b3.addEventListener('click', showHttp);
-    wrap.appendChild(b3);
   }
   addButton();
-  window.TabSharkNetwork = { hosts: hosts, handshakes: handshakes, summary: summary, sizes: sizes, dnsInsights: dnsInsights, httpInsights: httpInsights };
+  window.TabSharkNetwork = { showInsights: showInsights, hosts: hosts, handshakes: handshakes, summary: summary, sizes: sizes, dnsInsights: dnsInsights, httpInsights: httpInsights };
 })();

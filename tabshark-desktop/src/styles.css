@@ -391,3 +391,4 @@ img { -webkit-user-drag: none; }
 .xform .xcheck input { width: auto; margin-top: 3px; }
 .xform .xcheck { display: flex; } .xg-brand .xlogo { height: 38px; width: auto; max-width: 280px; align-self: flex-start; } .xg-minilogo { height: 26px; width: auto; }
 .xg-wrap, .xg-card { min-width: 0; max-width: 100%; box-sizing: border-box; }
+html.ar .xgate { direction: rtl; } html.ar .xgate input[type=email], html.ar .xgate input[type=password], html.ar .xgate input[type=tel] { direction: ltr; text-align: left; }

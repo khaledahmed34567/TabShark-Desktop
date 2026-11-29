@@ -59,3 +59,18 @@ test('dialog opens in English and Arabic, and the host button filters', async ()
     assert.ok(w.TabSharkInternals.state.view.length > 0);
   }
 });
+test('dns insights pair the sample query with its reply and show a dialog', async () => {
+  for (const lang of ['en', 'ar']) {
+    const w = await loaded(lang); const pk = w.TabSharkInternals.state.packets;
+    const r = w.TabSharkNetwork.dnsInsights(pk);
+    assert.ok(r.queries >= 1); assert.equal(r.answered + r.unanswered.length, r.queries);
+    assert.ok(r.pairs.every(x => x.ms >= 0 && x.reply > x.query));
+    const first = r.pairs[0]; assert.ok(first && first.name === 'example.com'); assert.ok(Math.abs(first.ms - 0.024317) < 1e-5);
+    w.document.getElementById('xb-dns').click();
+    const d = w.document.getElementById('xnet'); assert.ok(d.textContent.includes('example.com') || d.textContent.length > 50);
+  }
+});
+test('dns insights on a capture with no DNS says so', async () => {
+  const w = await loaded();
+  const r = w.TabSharkNetwork.dnsInsights([]); assert.equal(r.queries, 0); assert.equal(r.median, null);
+});

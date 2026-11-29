@@ -107,7 +107,7 @@
       protos: ['frame'], proto: '', info: '', src: '', dst: '', error: false, errKind: '',
       ipv: 0, ipSrc: '', ipDst: '', ttl: 0, l4: '', sp: 0, dp: 0, flags: 0, tcp: null,
       ethSrc: '', ethDst: '', dnsNames: [], host: '', method: '', status: 0, sni: '',
-      retrans: false, appInfo: false, opts: ''
+      retrans: false, appInfo: false, opts: '', dns: null
     };
   }
 
@@ -772,6 +772,7 @@
     m.proto = (m.sp === 5353 || m.dp === 5353) ? 'MDNS' : 'DNS'; m.protos.push('dns');
     const opn = DNS_OP[op] || 'Opcode ' + op;
     const rcn = DNS_RC[rc] || 'Rcode ' + rc;
+    m.dns = { id, qr, rc, rcn, qtype: '' };
     const root = c.root.add('Domain Name System (' + (qr ? 'response' : 'query') + ')', '', o, end - o);
     root.add('Transaction ID', hex(id, 4), o, 2);
     const fn = root.add('Flags: ' + hex(fl, 4) + ' ' + opn + (qr ? ' response' : '') + ', ' + rcn, '', o + 2, 2);
@@ -805,7 +806,7 @@
         q.add('Type', (DNS_T[t] || 'Unknown') + ' (' + t + ')', nm.next, 2);
         q.add('Class', (cl === 1 ? 'IN' : 'Class ' + cl) + ' (' + hex(cl, 4) + ')', nm.next + 2, 2);
         m.dnsNames.push(nm.name);
-        if (!qinfo) qinfo = (DNS_T[t] || t) + ' ' + nm.name;
+        if (!qinfo) { qinfo = (DNS_T[t] || t) + ' ' + nm.name; m.dns.qtype = String(DNS_T[t] || t); }
         p = nm.next + 4;
       }
       qn.end = p;

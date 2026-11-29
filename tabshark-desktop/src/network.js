@@ -12,7 +12,7 @@
     'Fastest': 'الأسرع', 'Median': 'الوسيط', 'Slowest': 'الأبطأ',
     'No TCP handshakes in this capture.': 'لا توجد مصافحات TCP في هذا الالتقاط.',
     'Slowest connections': 'أبطأ الاتصالات', 'Connection': 'الاتصال', 'Filter to host': 'فلتر لهذا الجهاز',
-    'Packet sizes': 'أحجام الحزم', 'Nothing to show.': 'لا يوجد ما يُعرض.'
+    'Packet sizes': 'أحجام الحزم', 'DNS insights': 'تحليل DNS', 'Queries': 'الاستعلامات', 'Answered': 'تم الرد', 'Unanswered': 'بدون رد', 'Failed replies': 'ردود فاشلة', 'Slowest reply': 'أبطأ رد', 'Query types': 'أنواع الاستعلام', 'Reply codes': 'رموز الرد', 'Unanswered queries': 'استعلامات بدون رد', 'Name': 'الاسم', 'Time': 'الزمن', 'No DNS traffic in this capture.': 'لا توجد حركة DNS في هذا الالتقاط.', 'Nothing to show.': 'لا يوجد ما يُعرض.'
   };
   var lang = function () { try { return localStorage.getItem('tabshark.lang') === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; } };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
@@ -66,6 +66,32 @@
     return names.map(function (n, i) { return { range: n, count: c[i] }; });
   }
 
+  /* pair each DNS query with its reply (same client, port and transaction id) */
+  function dnsInsights(packets) {
+    var open = {}, pairs = [], types = {}, codes = {}, queries = 0, replies = 0;
+    var bump = function (o, k) { o[k] = (o[k] || 0) + 1; };
+    packets.forEach(function (p) {
+      var m = p.m; if (!m || !m.dns || !m.ipSrc) return;
+      var d = m.dns;
+      if (!d.qr) {
+        queries++; if (d.qtype) bump(types, d.qtype);
+        var k = m.ipSrc + ':' + m.sp + '|' + m.ipDst + ':' + m.dp + '|' + d.id;
+        if (!open[k]) open[k] = { pkt: p, name: m.dnsNames[0] || '', t: p.rel_t };
+      } else {
+        replies++; bump(codes, d.rcn);
+        var rk = m.ipDst + ':' + m.dp + '|' + m.ipSrc + ':' + m.sp + '|' + d.id;
+        var q = open[rk];
+        if (q) { delete open[rk]; pairs.push({ name: q.name, ms: Math.max(0, p.rel_t - q.t), rc: d.rc, rcn: d.rcn, query: q.pkt.no, reply: p.no }); }
+      }
+    });
+    var unanswered = Object.keys(open).map(function (k) { return { name: open[k].name, query: open[k].pkt.no }; });
+    var times = pairs.map(function (x) { return x.ms; }).sort(function (a, b) { return a - b; });
+    var list = function (o) { return Object.keys(o).map(function (k) { return { name: k, count: o[k] }; }).sort(function (a, b) { return b.count - a.count || (a.name < b.name ? -1 : 1); }); };
+    return { queries: queries, replies: replies, answered: pairs.length, unanswered: unanswered, failed: pairs.filter(function (x) { return x.rc !== 0; }).length,
+      slowest: pairs.slice().sort(function (a, b) { return b.ms - a.ms; })[0] || null, median: times.length ? (times.length % 2 ? times[(times.length - 1) / 2] : (times[times.length / 2 - 1] + times[times.length / 2]) / 2) : null,
+      types: list(types), codes: list(codes), pairs: pairs };
+  }
+
   function dialog(title, body) {
     var old = $('xnet'); if (old) old.remove();
     var el = document.createElement('div');
@@ -108,13 +134,30 @@
     });
   }
 
+  function showDns() {
+    var pk = App.state.packets, r = dnsInsights(pk);
+    if (!r.queries && !r.replies) { App.toast(t('No DNS traffic in this capture.'), true); return; }
+    var tbl = function (rows) { return '<table class="xtable"><tbody>' + rows.map(function (x) { return '<tr><td class="mono" dir="ltr">' + esc(x.name) + '</td><td class="num" dir="ltr">' + x.v + '</td></tr>'; }).join('') + '</tbody></table>'; };
+    var cards = [['Queries', r.queries], ['Answered', r.answered], ['Unanswered', r.unanswered.length], ['Failed replies', r.failed], ['Median', r.median == null ? '-' : fmtMs(r.median)]];
+    var body = '<div class="xsummary">' + cards.map(function (c) { return '<div><span>' + t(c[0]) + '</span><b dir="ltr">' + c[1] + '</b></div>'; }).join('') + '</div>' +
+      '<h3>' + t('Query types') + '</h3>' + tbl(r.types.map(function (x) { return { name: x.name, v: x.count }; })) +
+      '<h3>' + t('Reply codes') + '</h3>' + tbl(r.codes.map(function (x) { return { name: x.name, v: x.count }; })) +
+      (r.slowest ? '<h3>' + t('Slowest reply') + '</h3>' + tbl([{ name: r.slowest.name, v: fmtMs(r.slowest.ms) }]) : '') +
+      (r.unanswered.length ? '<h3>' + t('Unanswered queries') + '</h3>' + tbl(r.unanswered.slice(0, 10).map(function (x) { return { name: x.name, v: '#' + x.query }; })) : '');
+    dialog(t('DNS insights'), body);
+  }
+
   function addButton() {
     var wrap = $('xbtns'); if (!wrap || $('xb-net')) return;
     var btn = document.createElement('button');
     btn.className = 'btn ghost sm'; btn.type = 'button'; btn.id = 'xb-net'; btn.textContent = t('Hosts and latency');
     btn.addEventListener('click', show);
     wrap.appendChild(btn);
+    var b2 = document.createElement('button');
+    b2.className = 'btn ghost sm'; b2.type = 'button'; b2.id = 'xb-dns'; b2.textContent = t('DNS insights');
+    b2.addEventListener('click', showDns);
+    wrap.appendChild(b2);
   }
   addButton();
-  window.TabSharkNetwork = { hosts: hosts, handshakes: handshakes, summary: summary, sizes: sizes };
+  window.TabSharkNetwork = { hosts: hosts, handshakes: handshakes, summary: summary, sizes: sizes, dnsInsights: dnsInsights };
 })();

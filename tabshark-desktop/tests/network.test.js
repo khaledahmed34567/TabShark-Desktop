@@ -1,0 +1,61 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+const SRC = path.join(__dirname, '..', 'src');
+const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
+function boot(lang) {
+  const html = read('index.html').replace(/<script src="[^"]+"><\/script>/g, '');
+  const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true,
+    beforeParse(w) {
+      w.ResizeObserver = class { observe() {} disconnect() {} };
+      w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+      w.HTMLElement.prototype.scrollIntoView = function () {};
+      w.localStorage.setItem('tabshark.lang', lang || 'en');
+    } });
+  const w = dom.window;
+  w.eval(read('app.js')); w.eval(read('extras.js')); w.eval(read('network.js')); w.eval(read('i18n.js'));
+  return w;
+}
+const tick = ms => new Promise(r => setTimeout(r, ms));
+async function loaded(lang) {
+  const w = boot(lang);
+  w.document.getElementById('btn-sample').click();
+  for (let i = 0; i < 60 && !w.TabSharkInternals.state.packets.length; i++) await tick(50);
+  assert.ok(w.TabSharkInternals.state.packets.length > 20);
+  return w;
+}
+test('hosts: sent and received totals both equal the IP traffic', async () => {
+  const w = await loaded(); const pk = w.TabSharkInternals.state.packets;
+  const h = w.TabSharkNetwork.hosts(pk), ip = pk.filter(p => p.m.ipSrc);
+  const total = ip.reduce((a, p) => a + p.origLen, 0);
+  assert.equal(h.reduce((a, r) => a + r.sentBytes, 0), total);
+  assert.equal(h.reduce((a, r) => a + r.recvBytes, 0), total);
+});
+test('handshakes: each rtt is non-negative and paired with a SYN and SYN-ACK', async () => {
+  const w = await loaded(); const pk = w.TabSharkInternals.state.packets;
+  const hk = w.TabSharkNetwork.handshakes(pk);
+  assert.ok(hk.length >= 1);
+  hk.forEach(x => { assert.ok(x.rtt >= 0); assert.ok(x.synack > x.syn); });
+  const s = w.TabSharkNetwork.summary(hk);
+  assert.ok(s.min <= s.median && s.median <= s.max);
+  assert.equal(w.TabSharkNetwork.summary([]), null);
+});
+test('sizes add up to all packets', async () => {
+  const w = await loaded(); const pk = w.TabSharkInternals.state.packets;
+  assert.equal(w.TabSharkNetwork.sizes(pk).reduce((a, r) => a + r.count, 0), pk.length);
+});
+test('dialog opens in English and Arabic, and the host button filters', async () => {
+  for (const lang of ['en', 'ar']) {
+    const w = await loaded(lang);
+    w.document.getElementById('xb-net').click();
+    const d = w.document.getElementById('xnet'); assert.ok(d);
+    assert.ok(d.textContent.includes(lang === 'ar' ? 'الأجهزة' : 'Hosts'));
+    const b = d.querySelector('[data-ip]'); assert.ok(b);
+    b.click();
+    assert.equal(w.document.getElementById('xnet'), null);
+    assert.ok(w.TabSharkInternals.state.view.length > 0);
+  }
+});

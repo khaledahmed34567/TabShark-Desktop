@@ -362,6 +362,32 @@ img { -webkit-user-drag: none; }
 
 /* required-account gate: covers the whole app, below only the language chooser */
 .xgate { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; padding: 16px; background: var(--bg); overflow: auto; }
-.xgate .xdialog { width: min(460px, 100%); }
+/* sign-in / create account: brand panel + card */
+.xgate { background: radial-gradient(900px 600px at 15% 10%, rgba(20,184,166,.14), transparent 60%), radial-gradient(700px 500px at 90% 95%, rgba(56,189,248,.10), transparent 60%), var(--bg); }
+.xg-wrap { width: min(980px, 100%); display: grid; grid-template-columns: 1fr 440px; gap: 28px; align-items: stretch; }
+.xg-brand { display: flex; flex-direction: column; justify-content: center; gap: 22px; padding: 8px 8px; }
+.xg-radar { width: 150px; height: 150px; opacity: .9; }
+.xg-radar circle { fill: none; stroke: rgba(20,184,166,.28); stroke-width: 1.4; }
+.xg-radar .xg-sweep { fill: rgba(20,184,166,.22); stroke: none; transform-origin: 120px 120px; animation: xgspin 8s linear infinite; }
+.xg-radar .xg-dot { fill: #fff; stroke: none; } .xg-radar .xg-blip { fill: var(--accent); stroke: none; } .xg-radar .b2 { fill: var(--accent-2); }
+@keyframes xgspin { to { transform: rotate(360deg); } }
+.xg-points { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.xg-points li { display: grid; gap: 2px; padding-inline-start: 14px; border-inline-start: 3px solid var(--accent); }
+.xg-points li:nth-child(2) { border-color: var(--accent-2); } .xg-points li:nth-child(3) { border-color: #A78BFA; }
+.xg-points b { font-size: 15px; } .xg-points span { color: var(--text-2); font-size: 13px; line-height: 1.5; }
+.xg-card { width: 100%; align-self: center; padding: 26px 26px 20px; border-radius: 16px; box-shadow: 0 20px 60px rgba(0,0,0,.45); }
+.xg-card .xtitle { margin: 4px 0 4px; font-size: 24px; font-family: var(--display); } .xg-sub { margin: 0 0 16px; color: var(--text-2); font-size: 13.5px; }
+.xg-minilogo { display: none; margin-bottom: 8px; }
+.xg-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; margin-bottom: 14px; }
+.xg-tab { background: transparent; border: 0; color: var(--text-2); padding: 8px 10px; border-radius: 7px; font-weight: 600; font-size: 13.5px; }
+.xg-tab:hover { color: var(--text); } .xg-tab.on { background: var(--accent); color: #062a26; }
+.xg-go { width: 100%; justify-content: center; margin-top: 6px; height: 40px; font-size: 14.5px; }
+.xg-pw { position: relative; display: block; } .xg-pw input { padding-inline-end: 64px; }
+.xg-eye { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); background: transparent; border: 0; color: var(--accent-2); font-size: 12px; padding: 4px 8px; }
+@media (max-width: 860px) { .xg-wrap { grid-template-columns: 1fr; } .xg-brand { display: none; } .xg-minilogo { display: block; } }
+@media (prefers-reduced-motion: reduce) { .xg-radar .xg-sweep { animation: none; } }
+.xgate .xdialog { max-width: 100%; }
 .xcheck { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; }
 .xform .xcheck input { width: auto; margin-top: 3px; }
+.xform .xcheck { display: flex; } .xg-brand .xlogo { height: 38px; width: auto; max-width: 280px; align-self: flex-start; } .xg-minilogo { height: 26px; width: auto; }
+.xg-wrap, .xg-card { min-width: 0; max-width: 100%; box-sizing: border-box; }

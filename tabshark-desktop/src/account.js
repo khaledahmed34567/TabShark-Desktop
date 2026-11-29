@@ -43,6 +43,13 @@
     'Enter your name.': 'اكتب اسمك.', 'Enter a valid phone number or leave it empty.': 'اكتب رقم هاتف صحيحاً أو اتركه فارغاً.',
     'Connect to the internet to sign in the first time.': 'اتصل بالإنترنت لتسجيل الدخول أول مرة.', 'This account is blocked. Contact the team.': 'هذا الحساب محظور. تواصل مع الفريق.',
     'Continue': 'متابعة', 'Reset password': 'إعادة تعيين كلمة المرور', 'We emailed a 6-digit code to': 'أرسلنا رمزاً من 6 أرقام إلى', 'New password': 'كلمة المرور الجديدة', 'Change password': 'تغيير كلمة المرور', 'Back': 'رجوع', 'Password changed. Sign in with the new password.': 'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.',
+    'Welcome back': 'أهلاً بعودتك', 'Sign in to your TabShark account.': 'سجّل الدخول إلى حسابك في TabShark.', 'Create your free account': 'أنشئ حسابك المجاني', 'It takes a minute. Then open any capture.': 'تأخذ دقيقة. بعدها افتح أي ملف التقاط.',
+    'Enter the code and choose a new password.': 'اكتب الرمز واختر كلمة مرور جديدة.', 'Show': 'إظهار', 'Hide': 'إخفاء', 'Show password': 'إظهار كلمة المرور',
+    'Your captures never leave your device': 'ملفات الالتقاط لا تغادر جهازك أبداً', 'Packets are analysed on your computer. Only your account details are stored.': 'تُحلَّل الحزم على جهازك. نخزّن بيانات حسابك فقط.',
+    'Safe on every device': 'آمن على كل جهاز', 'A short emailed code confirms each new device.': 'رمز قصير بالبريد يؤكد كل جهاز جديد.',
+    'Arabic and English': 'عربي وإنجليزي', 'A full interface in both languages, including right-to-left.': 'واجهة كاملة باللغتين، بما فيها من اليمين لليسار.',
+    'Activate your email': 'فعّل بريدك الإلكتروني', 'We sent an activation email to': 'أرسلنا رسالة التفعيل إلى', 'Open the link in it, then press Continue.': 'افتح الرابط فيها ثم اضغط متابعة.',
+    'Email not activated yet. Open the link in the email.': 'لم يتم تفعيل البريد بعد. افتح الرابط في الرسالة.', 'Send again': 'إرسال مرة أخرى', 'Activation email sent.': 'تم إرسال رسالة التفعيل.',
     'Please wait...': 'يرجى الانتظار...', 'Close': 'إغلاق', 'Cancel': 'إلغاء', 'Yes, delete': 'نعم، احذف'
   };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
@@ -154,12 +161,15 @@
     }
     return data;
   }
+  var reviewAcct = false;
   async function deviceTrusted() {
     if (!cfg.otpUrl) return true;
     var s = session(); if (!s) return false;
     var tok = ''; try { tok = localStorage.getItem(devTokKey(s.uid)) || ''; } catch (e) { /* none */ }
-    if (!tok) return false;
-    return !!(await deviceCall('/device/status', { deviceId: deviceId(), deviceToken: tok })).trusted;
+    /* always ask the Worker, even without a saved token: the store-review account is trusted without a code */
+    var r = await deviceCall('/device/status', { deviceId: deviceId(), deviceToken: tok });
+    reviewAcct = !!r.review;
+    return !!r.trusted;
   }
   async function requireDevice() { if (!(await deviceTrusted())) throw fail('Verify this device first.', 'device'); }
   function sendDeviceCode() { return deviceCall('/device/send', { deviceId: deviceId(), lang: lang() }); }
@@ -320,66 +330,87 @@
     var s = session(); if (!s) return 'login';
     try { await token(); } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; signOut(); return 'login'; }
     try { if (!(await deviceTrusted())) return 'device'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; return 'device'; }
+    if (!reviewAcct) { try { if (!(await isVerified())) return 'activate'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; return 'activate'; } }
     markOk(); return 'ok';
   }
   function lock(on) { var a = $('app'); if (a) { if (on) a.setAttribute('inert', ''); else a.removeAttribute('inert'); } }
-  function gateShell(body) {
+  var BRAND = function () {
+    var pt = function (h, p) { return '<li><b>' + esc(t(h)) + '</b><span>' + esc(t(p)) + '</span></li>'; };
+    return '<aside class="xg-brand"><img class="xlogo" src="wordmark.png" alt="TabShark" height="38">' +
+      '<svg class="xg-radar" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="30"/><circle cx="120" cy="120" r="60"/><circle cx="120" cy="120" r="90"/><circle cx="120" cy="120" r="118"/><path d="M120 120 L120 2 A118 118 0 0 1 203 37 Z" class="xg-sweep"/><circle cx="120" cy="120" r="5" class="xg-dot"/><circle cx="165" cy="72" r="5" class="xg-blip"/><circle cx="82" cy="52" r="4" class="xg-blip b2"/></svg>' +
+      '<ul class="xg-points">' + pt('Your captures never leave your device', 'Packets are analysed on your computer. Only your account details are stored.') + pt('Safe on every device', 'A short emailed code confirms each new device.') + pt('Arabic and English', 'A full interface in both languages, including right-to-left.') + '</ul></aside>';
+  };
+  function gateShell(body, title, sub) {
     var old = $('xgate'); if (old) old.remove();
     var el = document.createElement('div'); el.id = 'xgate'; el.className = 'xgate'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Sign in to use TabShark'));
-    el.innerHTML = '<div class="dialog xdialog xaccount"><img class="xlogo" src="wordmark.png" alt="TabShark" height="28"><h2 class="xtitle">' + esc(t('Sign in to use TabShark')) + '</h2>' +
-      '<p>' + esc(t('An account is required to use the app. Packet captures still stay on your device.')) + '</p>' + body + '</div>';
+    el.innerHTML = '<div class="xg-wrap">' + BRAND() + '<section class="dialog xdialog xaccount xg-card"><img class="xlogo xg-minilogo" src="wordmark.png" alt="TabShark" height="26"><h2 class="xtitle">' + esc(t(title || 'Sign in to use TabShark')) + '</h2>' +
+      '<p class="xg-sub">' + esc(t(sub || 'An account is required to use the app. Packet captures still stay on your device.')) + '</p>' + body + '</section></div>';
     document.body.appendChild(el); lock(true); return el;
   }
   function gateDone() { var g = $('xgate'); if (g) g.remove(); lock(false); var ev; try { ev = new window.CustomEvent('tabshark:unlocked'); document.dispatchEvent(ev); } catch (e) { /* ok */ } }
   function gateLogin(up) {
-    var el = gateShell('<form class="xform" novalidate>' +
+    var tab = function (isUp) { var cur = isUp === up; return '<button type="button" class="xg-tab' + (cur ? ' on' : '') + '" id="' + (cur ? 'xg-tab-cur' : 'xg-toggle') + '"' + (cur ? ' aria-current="true"' : '') + '>' + esc(t(isUp ? 'Create account' : 'Sign in')) + '</button>'; };
+    var el = gateShell('<div class="xg-tabs" role="group">' + tab(false) + tab(true) + '</div><form class="xform" novalidate>' +
       '<label>' + esc(t('Email')) + '<input id="xg-email" type="email" autocomplete="email" dir="ltr"></label>' +
-      '<label>' + esc(t('Password')) + '<input id="xg-pass" type="password" autocomplete="current-password" dir="ltr" placeholder="' + esc(t('At least 8 characters')) + '"></label>' +
+      '<label>' + esc(t('Password')) + '<span class="xg-pw"><input id="xg-pass" type="password" autocomplete="' + (up ? 'new-password' : 'current-password') + '" dir="ltr" placeholder="' + esc(t('At least 8 characters')) + '"><button type="button" class="xg-eye" id="xg-eye" aria-label="' + esc(t('Show password')) + '">' + esc(t('Show')) + '</button></span></label>' +
       '<div id="xg-extra"' + (up ? '' : ' hidden') + '>' +
       '<label>' + esc(t('Name')) + '<input id="xg-name" maxlength="80" autocomplete="name"></label>' +
       '<label>' + esc(t('Phone number (optional)')) + '<input id="xg-phone" type="tel" maxlength="20" autocomplete="tel" dir="ltr"></label>' +
       '<label class="xcheck"><input id="xg-consent" type="checkbox"> <span>' + esc(t('I agree to join the TabShark app channel (news and updates). You can change this later.')) + '</span></label></div>' +
-      '<div class="xrow"><button class="btn" id="xg-in" type="submit">' + esc(t(up ? 'Create account' : 'Sign in')) + '</button><button class="btn ghost" id="xg-toggle" type="button">' + esc(t(up ? 'Sign in' : 'Create account')) + '</button></div>' +
-      '<button class="mini" id="xg-forgot" type="button">' + esc(t('Forgot password?')) + '</button><div class="xmsg" role="status"></div></form>' + NOTE());
+      '<button class="btn primary xg-go" id="xg-in" type="submit">' + esc(t(up ? 'Create account' : 'Sign in')) + '</button>' +
+      (up ? '' : '<button class="mini" id="xg-forgot" type="button">' + esc(t('Forgot password?')) + '</button>') + '<div class="xmsg" role="status"></div></form>' + NOTE(),
+      up ? 'Create your free account' : 'Welcome back', up ? 'It takes a minute. Then open any capture.' : 'Sign in to your TabShark account.');
     var email = el.querySelector('#xg-email'), pass = el.querySelector('#xg-pass'), go = el.querySelector('#xg-in');
     el.querySelector('#xg-toggle').addEventListener('click', function () { gateLogin(!up); });
+    el.querySelector('#xg-eye').addEventListener('click', function (e) { var on = pass.type === 'password'; pass.type = on ? 'text' : 'password'; e.currentTarget.textContent = t(on ? 'Hide' : 'Show'); });
     el.querySelector('form').addEventListener('submit', function (e) {
       e.preventDefault();
       var job = up ? function () { return signUpFull(email.value, pass.value, { name: el.querySelector('#xg-name').value, phone: el.querySelector('#xg-phone').value, consent: el.querySelector('#xg-consent').checked }); } : function () { return signIn(email.value, pass.value); };
       run(el, go, job).then(function () { gate(); }, function () {});
     });
-    el.querySelector('#xg-forgot').addEventListener('click', function () {
+    var fg = el.querySelector('#xg-forgot');
+    if (fg) fg.addEventListener('click', function () {
       if (!email.value.trim()) { msg(el, t('Enter your email first.'), false); return; }
-      run(el, el.querySelector('#xg-forgot'), function () { return resetPassword(email.value); }).then(function () { gateReset(email.value.trim()); }, function () {});
+      run(el, fg, function () { return resetPassword(email.value); }).then(function () { gateReset(email.value.trim()); }, function () {});
     });
   }
   function gateReset(email) {
-    var el = gateShell('<h3>' + esc(t('Reset password')) + '</h3><p>' + esc(t('We emailed a 6-digit code to')) + ' <b dir="ltr">' + esc(email) + '</b></p>' +
+    var el = gateShell('<p>' + esc(t('We emailed a 6-digit code to')) + ' <b dir="ltr">' + esc(email) + '</b></p>' +
       '<label>' + esc(t('6-digit code')) + '<input id="xg-rcode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
       '<label>' + esc(t('New password')) + '<input id="xg-rpass" type="password" autocomplete="new-password" dir="ltr" placeholder="' + esc(t('At least 8 characters')) + '"></label>' +
-      '<div class="xrow"><button class="btn" id="xg-rok" type="button">' + esc(t('Change password')) + '</button><button class="btn ghost sm" id="xg-rback" type="button">' + esc(t('Back')) + '</button></div><div class="xmsg" role="status"></div>');
+      '<div class="xrow"><button class="btn primary" id="xg-rok" type="button">' + esc(t('Change password')) + '</button><button class="btn ghost sm" id="xg-rback" type="button">' + esc(t('Back')) + '</button></div><div class="xmsg" role="status"></div>', 'Reset password', 'Enter the code and choose a new password.');
     el.querySelector('#xg-rback').addEventListener('click', function () { gateLogin(false); });
     el.querySelector('#xg-rok').addEventListener('click', function () { run(el, el.querySelector('#xg-rok'), function () { return confirmReset(email, el.querySelector('#xg-rcode').value, el.querySelector('#xg-rpass').value); }).then(function () { gateLogin(false); msg($('xgate'), t('Password changed. Sign in with the new password.'), true); }, function () {}); });
   }
   function gateDevice() {
-    var el = gateShell('<h3>' + esc(t('Verify this device')) + '</h3><p>' + esc(t('This is a new device. We will email a 6-digit code to confirm it is you.')) + '</p>' +
+    var el = gateShell(
       '<div class="xrow"><button class="btn ghost sm" id="xg-dsend" type="button">' + esc(t('Send code')) + '</button></div>' +
       '<label>' + esc(t('6-digit code')) + '<input id="xg-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
-      '<div class="xrow"><button class="btn" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div>');
+      '<div class="xrow"><button class="btn primary" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div>', 'Verify this device', 'This is a new device. We will email a 6-digit code to confirm it is you.');
     var send = el.querySelector('#xg-dsend');
     send.addEventListener('click', function () { run(el, send, sendDeviceCode).then(function (r) { send.textContent = t('Resend code'); msg(el, t('Code sent to') + ' ' + r.masked, true); }, function () {}); });
     el.querySelector('#xg-dok').addEventListener('click', function () { run(el, el.querySelector('#xg-dok'), function () { return checkDeviceCode(el.querySelector('#xg-code').value); }).then(function () { gate(); }, function () {}); });
     el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });
   }
+  function gateActivate() {
+    var s0 = session(), em = s0 ? s0.email : '';
+    var el = gateShell('<p>' + esc(t('We sent an activation email to')) + ' <b dir="ltr">' + esc(em) + '</b>. ' + esc(t('Open the link in it, then press Continue.')) + '</p>' +
+      '<div class="xrow"><button class="btn primary" id="xg-act" type="button">' + esc(t('Continue')) + '</button><button class="btn ghost sm" id="xg-resend" type="button">' + esc(t('Send again')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div>', 'Activate your email', 'An account is required to use the app. Packet captures still stay on your device.');
+    el.querySelector('#xg-act').addEventListener('click', function () {
+      run(el, el.querySelector('#xg-act'), async function () { if (!(await isVerified())) throw fail('Email not activated yet. Open the link in the email.', 'unverified'); }).then(function () { gate(); }, function () {});
+    });
+    el.querySelector('#xg-resend').addEventListener('click', function () { run(el, el.querySelector('#xg-resend'), sendVerification, 'Activation email sent.').catch(function () {}); });
+    el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });
+  }
   function gateOffline() {
-    var el = gateShell('<p class="xmsg err">' + esc(t('Connect to the internet to sign in the first time.')) + '</p><div class="xrow"><button class="btn" id="xg-retry" type="button">' + esc(t('Continue')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div>');
+    var el = gateShell('<p class="xmsg err">' + esc(t('Connect to the internet to sign in the first time.')) + '</p><div class="xrow"><button class="btn primary" id="xg-retry" type="button">' + esc(t('Continue')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div>');
     el.querySelector('#xg-retry').addEventListener('click', function () { gate(); });
     el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });
   }
   async function gate() {
     if (!required()) { gateDone(); return 'ok'; }
     var st = await gateState();
-    if (st === 'ok') gateDone(); else if (st === 'device') gateDevice(); else if (st === 'offline') gateOffline(); else gateLogin(false);
+    if (st === 'ok') gateDone(); else if (st === 'activate') gateActivate(); else if (st === 'device') gateDevice(); else if (st === 'offline') gateOffline(); else gateLogin(false);
     return st;
   }
   function addButton() {

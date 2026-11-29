@@ -122,6 +122,6 @@
     new MutationObserver(label).observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'dir'] });
     if (fi) { var sync = function () { b.hidden = fi.hidden; }; sync(); new MutationObserver(sync).observe(fi, { attributes: true, attributeFilter: ['hidden'] }); }
   }
-  App.shareInternals = { encryptReport: encryptReport, reportData: reportData, open: open };
+  App.shareInternals = { encryptReport: encryptReport, reportData: reportData, open: open, css: css };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 })();

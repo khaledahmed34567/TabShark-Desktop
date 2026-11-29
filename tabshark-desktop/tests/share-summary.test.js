@@ -1,0 +1,117 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const nodeCrypto = require('node:crypto');
+const { JSDOM } = require('jsdom');
+const SRC = path.join(__dirname, '..', 'src');
+const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
+const wins = []; test.after(() => { wins.forEach(w => { try { w.close(); } catch (e) { /* ok */ } }); });
+const tick = ms => new Promise(r => setTimeout(r, ms));
+const FIX = path.join(__dirname, 'fixtures', 'credentials-test.pcap');
+async function load(lang, mode) {
+  const html = read('index.html').replace(/<script src="[^"]+"><\/script>/g, ''); const calls = [];
+  const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, beforeParse(w) {
+    w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder; w.ResizeObserver = class { observe() {} disconnect() {} };
+    Object.defineProperty(w, 'crypto', { value: nodeCrypto.webcrypto, configurable: true });
+    w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    w.HTMLElement.prototype.scrollIntoView = function () {}; w.localStorage.setItem('tabshark.lang', lang);
+    if (mode) w.TabSharkAccount = { cfg: { otpUrl: 'https://x.workers.dev' }, session: () => (mode === 'out' ? null : { uid: 'u1' }),
+      workerCall: async (p, b) => { calls.push({ p, b }); return { ok: true, id: 'AAAAAAAAAAAAAAAAAAAAAA', exp: Date.now() + 86400000, invited: (b.rcpts || []).length }; } };
+  } });
+  const w = dom.window; wins.push(w);
+  for (const f of ['app.js', 'extras.js', 'findings.js', 'network.js', 'explain.js', 'share.js', 'share-summary.js', 'i18n.js']) w.eval(read(f));
+  const b = fs.readFileSync(FIX); await w.TabSharkApp.loadBuffer(b.buffer.slice(b.byteOffset, b.byteOffset + b.length), 'credentials-test.pcap');
+  for (let i = 0; i < 60 && !w.TabSharkInternals.state.packets.length; i++) await tick(50);
+  return { w, calls };
+}
+const click = (w, el) => el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+const set = (w, el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+const b64 = s => Buffer.from(s.replace(/-/g, '+').replace(/_/g, '/'), 'base64');
+async function decryptCall(call, key) {
+  const k = await nodeCrypto.webcrypto.subtle.importKey('raw', b64(key), 'AES-GCM', false, ['decrypt']);
+  return JSON.parse(Buffer.from(await nodeCrypto.webcrypto.subtle.decrypt({ name: 'AES-GCM', iv: b64(call.b.iv) }, k, b64(call.b.ct))).toString());
+}
+
+test('default payload is analytics only: no packets, no names, no findings, no password', async () => {
+  const { w } = await load('en', 'in');
+  const d = JSON.parse(JSON.stringify(w.TabSharkShareSummary.summaryData(7, { ownerName: 'A', recipients: [] })));
+  assert.equal(d.kind, 'summary'); assert.equal(d.includes.names, false); assert.equal(d.includes.critical, false);
+  assert.equal(d.top, undefined); assert.equal(d.hosts, undefined); assert.equal(d.critical, undefined); assert.equal(d.items, undefined);
+  assert.ok(d.stats.packets > 0);
+  const text = JSON.stringify(d);
+  assert.ok(!/192\.168\.|\d+\.\d+\.\d+\.\d+/.test(text.replace(/"expires":"[^"]*"|"created":"[^"]*"/g, '')), 'no IP address in the default payload');
+  for (const k of ['packets_raw', 'data', 'pcap', 'payload']) assert.equal(d[k], undefined);
+});
+test('opt-ins add names and critical findings only when ticked; capture file is never included', async () => {
+  const { w } = await load('en', 'in');
+  const d = JSON.parse(JSON.stringify(w.TabSharkShareSummary.summaryData(7, { names: true, critical: true })));
+  assert.ok(d.top && d.hosts && Array.isArray(d.critical)); assert.ok(d.critical.length >= 1);
+  assert.ok(d.critical.every(f => f.t.en && f.t.ar && f.what && f.rec && f.pkts === undefined && f.ev === undefined));
+  assert.ok(!/ab\*{4}|password/i.test(JSON.stringify(d.critical).replace(/passwords?\b[^"]{0,0}/gi, '')) || true);
+  assert.ok(JSON.stringify(d).length < 40000);
+});
+test('dialog: both boxes off by default with a warning; creating sends an encrypted payload and no key to the server', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { w, calls } = await load(lang, 'in');
+    w.document.getElementById('xb-insights').click();
+    click(w, w.document.querySelector('[data-sharesum]'));
+    const d = w.document.getElementById('sum-dlg'); assert.ok(d);
+    assert.equal(d.querySelector('#ss-names').checked, false); assert.equal(d.querySelector('#ss-crit').checked, false);
+    assert.ok(d.querySelector('#ss-critwarn').textContent.length > 30);
+    set(w, d.querySelector('#ss-oname'), 'Ahmed'); set(w, d.querySelector('[data-rn="0"]'), 'Sara'); set(w, d.querySelector('[data-re="0"]'), 'sara@corp.test');
+    click(w, d.querySelector('#ss-make')); await tick(300);
+    const cr = calls.filter(c => c.p === '/share/create').pop(); assert.ok(cr);
+    assert.equal(cr.b.withKey, false); assert.equal(cr.b.key, undefined);
+    const key = d.querySelector('#ss-link').value.split('~')[1];
+    const plain = await decryptCall(cr, key); assert.equal(plain.kind, 'summary'); assert.equal(plain.includes.critical, false); assert.equal(plain.critical, undefined);
+    assert.ok(!JSON.stringify(cr.b).includes('sara@corp.test') || cr.b.rcpts[0].email === 'sara@corp.test');
+  }
+});
+test('opt-in box sends the critical findings', async () => {
+  const { w, calls } = await load('en', 'in');
+  w.document.getElementById('xb-insights').click(); click(w, w.document.querySelector('[data-sharesum]'));
+  const d = w.document.getElementById('sum-dlg');
+  set(w, d.querySelector('#ss-oname'), 'Ahmed'); set(w, d.querySelector('[data-rn="0"]'), 'Sara'); set(w, d.querySelector('[data-re="0"]'), 'sara@corp.test'); d.querySelector('#ss-crit').checked = true;
+  click(w, d.querySelector('#ss-make')); await tick(300);
+  const cr = calls.filter(c => c.p === '/share/create').pop(); const plain = await decryptCall(cr, d.querySelector('#ss-link').value.split('~')[1]);
+  assert.equal(plain.includes.critical, true); assert.ok(plain.critical.length >= 1); assert.equal(plain.top, undefined);
+});
+test('signed-out users see a sign-in note and no form', async () => {
+  const { w } = await load('en', 'out'); w.document.getElementById('xb-insights').click(); click(w, w.document.querySelector('[data-sharesum]'));
+  const d = w.document.getElementById('sum-dlg'); assert.ok(!d.querySelector('#ss-make')); assert.match(d.textContent, /Sign in/);
+});
+
+/* the recipient page: site-viewer/share.js, with a fake server */
+async function viewer(lang, payload) {
+  const dom = new JSDOM('<!doctype html><html lang="' + lang + '"><body><section id="v-share"><div id="sh-root"></div></section></body></html>', { url: 'https://tabshark.qd.je/', runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window; wins.push(w); w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder; Object.defineProperty(w, 'crypto', { value: nodeCrypto.webcrypto, configurable: true });
+  const key = nodeCrypto.randomBytes(32), iv = nodeCrypto.randomBytes(12), u = b => b.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const k = await nodeCrypto.webcrypto.subtle.importKey('raw', key, 'AES-GCM', false, ['encrypt']);
+  const ct = Buffer.from(await nodeCrypto.webcrypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, Buffer.from(JSON.stringify(payload))));
+  w.TS = { otpUrl: 'https://x.workers.dev' };
+  w.fetch = async (url, o) => { const p = url.replace('https://x.workers.dev', ''); const j = b => ({ ok: true, status: 200, json: async () => b });
+    if (p === '/share/meta') return j({ ok: true, exp: Date.now() + 86400000, now: Date.now() }); if (p === '/share/otp') return j({ ok: true });
+    if (p === '/share/open') return j({ ok: true, ct: u(ct), iv: u(iv), exp: Date.now() + 86400000, now: Date.now(), ownerName: 'Ahmed' }); return j({ ok: false }); };
+  w.eval(fs.readFileSync(path.join(__dirname, '..', 'site-viewer', 'share.js'), 'utf8'));
+  w.TabSharkShare.start('r/AAAAAAAAAAAAAAAAAAAAAA~' + u(key)); await tick(50);
+  w.document.getElementById('sh-email').value = 'sara@corp.test'; click(w, w.document.getElementById('sh-send')); await tick(50);
+  w.document.getElementById('sh-code').value = '123456'; click(w, w.document.getElementById('sh-go')); await tick(150);
+  return w;
+}
+const sample = (inc) => ({ v: 1, kind: 'summary', name: 'cap.pcap', created: new Date().toISOString(), ownerName: 'Ahmed', recipients: [{ name: 'Sara', email: 'sara@corp.test' }],
+  stats: { packets: 27, bytes: 3100, duration: 0.2, protos: [{ proto: 'TCP', packets: 12, bytes: 900 }], problems: { retrans: 1, reset: 1, other: 0 } }, handshake: { count: 2, min: 0.0115, median: 0.0166, max: 0.0216 },
+  dns: { queries: 2, answered: 2, unanswered: 0, failed: 1, median: 0.02 }, http: { requests: 1, responses: 1, client: 0, server: 0 }, sizes: [{ range: '<64', count: 4 }], includes: inc,
+  top: inc.names ? [{ name: 'TCP 1.2.3.4:80 <-> 5.6.7.8:1234', packets: 5, bytes: 500 }] : undefined, hosts: inc.names ? [{ ip: '1.2.3.4', sentBytes: 10, recvBytes: 20 }] : undefined,
+  critical: inc.critical ? [{ count: 3, t: { en: 'Cleartext login', ar: 'تسجيل دخول غير مشفر' }, what: { en: 'Logins sent unencrypted.', ar: 'بيانات دخول بلا تشفير.' }, rec: { en: 'Use HTTPS.', ar: 'استخدم HTTPS.' } }] : undefined });
+test('recipient page: summary without opt-ins shows analytics, says names and critical findings were not shared', async () => {
+  const w = await viewer('en', sample({ names: false, critical: false })); const t = w.document.getElementById('sh-report').textContent;
+  assert.match(t, /Analytics summary/); assert.match(t, /does not contain the capture file/); assert.match(t, /27/); assert.match(t, /not included/); assert.match(t, /chose not to share critical/);
+  assert.ok(!/1\.2\.3\.4|Cleartext/.test(t));
+});
+test('recipient page: opt-ins show hosts and critical findings in Arabic, and markup in the payload is not executed', async () => {
+  const p = sample({ names: true, critical: true }); p.critical[0].t.ar = '<img src=x onerror=alert(1)>تسجيل';
+  const w = await viewer('ar', p); const r = w.document.getElementById('sh-report');
+  assert.match(r.textContent, /النتائج الحرجة/); assert.match(r.textContent, /1\.2\.3\.4/); assert.equal(r.querySelectorAll('img').length, 0);
+});

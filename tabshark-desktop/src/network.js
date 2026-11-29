@@ -6,7 +6,7 @@
   if (!App) return;
   var $ = function (id) { return document.getElementById(id); };
   var AR = {
-    'Hosts and latency': 'الأجهزة وزمن الاستجابة', 'Insights': 'تحليلات', 'DNS': 'DNS', 'HTTP': 'HTTP', 'Hosts': 'الأجهزة', 'Host': 'الجهاز',
+    'Hosts and latency': 'الأجهزة وزمن الاستجابة', 'Insights': 'تحليلات', 'Share analytics by email': 'مشاركة التحليلات بالبريد', 'DNS': 'DNS', 'HTTP': 'HTTP', 'Hosts': 'الأجهزة', 'Host': 'الجهاز',
     'Sent': 'مُرسَل', 'Received': 'مُستقبَل', 'Packets': 'الحزم', 'Bytes': 'البايتات',
     'TCP handshake time': 'زمن مصافحة TCP', 'Handshakes measured': 'مصافحات تم قياسها',
     'Fastest': 'الأسرع', 'Median': 'الوسيط', 'Slowest': 'الأبطأ',
@@ -184,8 +184,10 @@
       return '<button type="button" role="tab" class="btn ghost sm xtab" data-tab="' + x[0] + '" aria-selected="' + (x[0] === tab) + '">' + esc(t(x[1])) + '</button>';
     }).join('') + '</div>';
     var cur = TABS.filter(function (x) { return x[0] === tab; })[0] || TABS[0];
-    var el = dialog(t('Insights'), nav + '<div class="xtabbody">' + cur[2]() + '</div>');
+    var share = window.TabSharkShareSummary ? '<div class="xactions"><button class="btn ghost" type="button" data-sharesum>' + esc(t('Share analytics by email')) + '</button></div>' : '';
+    var el = dialog(t('Insights'), nav + '<div class="xtabbody">' + cur[2]() + '</div>' + share);
     el.addEventListener('click', function (e) {
+      if (e.target.closest('[data-sharesum]')) { el.remove(); window.TabSharkShareSummary.open(); return; }
       var tb = e.target.closest('[data-tab]'); if (tb) { showInsights(tb.getAttribute('data-tab')); return; }
       var b = e.target.closest('[data-ip]'); if (!b) return;
       App.setFilter('ip.addr == ' + b.getAttribute('data-ip')); el.remove();

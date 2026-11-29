@@ -33,6 +33,7 @@ test('placeholders and nothing that runs or loads except the font and logo', () 
   assert.ok(render('otp').includes('{{code}}') && render('otp').includes('{{minutes}}') && subjectOf('otp').includes('{{code}}'));
   assert.ok(render('resetcode').includes('{{code}}') && subjectOf('resetcode').includes('{{code}}'));
   assert.ok(render('newdevice').includes('{{device}}') && render('newdevice').includes('{{time}}'));
+  assert.ok(render('autoreply').includes('{{action_url}}') && !render('autoreply').includes('{{code}}'));
   assert.ok(render('support').includes('{{reply_text}}') && subjectOf('support').includes('{{subject}}'));
   for (const kind of Object.keys(T)) {
     const h = render(kind);

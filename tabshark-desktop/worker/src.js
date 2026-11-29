@@ -19,6 +19,7 @@
      /device/revoke {deviceId, deviceToken, target} -> {ok} (a trusted device signs another device out; the target must verify a code again)
    With SERVICE_ACCOUNT set, the Worker also writes audit/{id} (type, time, IP cut to /24 or /48, uid or email hash), sets users/{uid}.status,
    lastLoginAt and emailConfirmedAt, and refuses sign-in when users/{uid}.status is 'blocked'.
+     /ai/explain {text,lang} (signed in, verified) -> {ok,text,left}: optional Workers AI explanation of ONE anonymised finding (needs the AI binding; AI_OFF turns it off; 8/user/day, 120/day total)
    It never receives packet data. */
 const TEMPLATES = /*TEMPLATES*/ {};
 const SUBJECTS = /*SUBJECTS*/ {};
@@ -321,6 +322,30 @@ async function verifySend(req, env, me) {
 }
 const REVIEW_DAILY = 300;
 const isReviewUser = (env, me) => { const r = String(env.REVIEW_EMAIL || '').trim().toLowerCase(), e = me.email.toLowerCase(); return !!r && e === r && !String(env.ADMIN_EMAILS || 'contact@tabshark.qd.je').toLowerCase().split(',').map(x => x.trim()).includes(e); };
+/* ---- AI "Explain" (optional, free plan). Needs the Workers AI binding named AI. Off when AI_OFF is set.
+   Receives ONE short anonymised finding (Host A / Host B, never an IP, MAC or domain) and returns a short explanation. Nothing is stored or logged:
+   only counters (per user per day, and one global per day) are kept in KV. No AI Gateway, so no response caching. ---- */
+const AI_USER = 8, AI_GLOBAL = 120, AI_MODEL = '@cf/meta/llama-3.1-8b-instruct';
+const AI_BAD = /\b(?:\d{1,3}\.){3}\d{1,3}\b|\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b|(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])|@[A-Za-z0-9.-]+\.[A-Za-z]{2,}|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\b/i;
+async function aiExplain(req, env, me) {
+  let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
+  if (env.AI_OFF || !env.AI) return json({ ok: false, error: 'not_configured' }, 501);
+  if (!me.verified) return json({ ok: false, error: 'verify' }, 403);
+  const text = String(b.text == null ? '' : b.text).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim(), lg = b.lang === 'ar' ? 'ar' : 'en';
+  if (text.length < 10 || text.length > 800 || AI_BAD.test(text)) return json({ ok: false, error: 'bad' }, 400);
+  if (await isBlocked(env, me.uid)) return json({ ok: false, error: 'blocked' }, 403);
+  const day = new Date().toISOString().slice(0, 10), uk = 'ai:' + me.uid + ':' + day, gk = 'aig:' + day;
+  const uc = Number(await env.OTP.get(uk)) || 0, gc = Number(await env.OTP.get(gk)) || 0;
+  if (uc >= AI_USER) return json({ ok: false, error: 'rate' }, 429);
+  if (gc >= AI_GLOBAL) return json({ ok: false, error: 'busy' }, 429);
+  await env.OTP.put(uk, String(uc + 1), { expirationTtl: 172800 }); await env.OTP.put(gk, String(gc + 1), { expirationTtl: 172800 });
+  const sys = 'You help people understand network problems found in a packet capture. You get one short finding. Hosts are anonymised as Host A, Host B and so on. Explain in plain words what it most likely means, how serious it is, and give 2 to 4 concrete next steps. Say clearly when you are unsure. Do not invent facts, names or addresses. Do not ask for private data. Keep it under 150 words. Write the whole answer in ' + (lg === 'ar' ? 'Arabic' : 'English') + '.';
+  let out = '';
+  try { const r = await env.AI.run(AI_MODEL, { messages: [{ role: 'system', content: sys }, { role: 'user', content: text }], max_tokens: 380 }); out = String(r && r.response || '').trim().slice(0, 2000); } catch (e) { return json({ ok: false, error: 'ai_failed' }, 502); }
+  if (!out) return json({ ok: false, error: 'ai_failed' }, 502);
+  await audit(env, req, 'ai_explain', { uid: me.uid });
+  return json({ ok: true, text: out, left: Math.max(0, AI_USER - uc - 1) });
+}
 async function handle(req, env) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return json({ ok: false, error: 'method' }, 405);
@@ -332,6 +357,7 @@ async function handle(req, env) {
   if (!me) return json({ ok: false, error: 'auth' }, 401);
   if (path.startsWith('/admin/')) return adminRoutes(path, req, env, me);
   if (path === '/verify/send') return verifySend(req, env, me);
+  if (path === '/ai/explain') return aiExplain(req, env, me);
   let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
   if (!okDevice(b.deviceId)) return json({ ok: false, error: 'bad' }, 400);
   const trust = await hmac(env.HMAC_SECRET, 'dev|' + me.uid + '|' + b.deviceId);

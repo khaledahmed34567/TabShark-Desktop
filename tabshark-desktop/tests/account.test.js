@@ -65,7 +65,7 @@ function boot(opts = {}) {
 test('CSP allows only the three Google endpoints and the script files exist', () => {
   const html = read('index.html');
   const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
-  assert.match(csp, /connect-src https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/firestore\.googleapis\.com;/);
+  assert.match(csp, /connect-src https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/firestore\.googleapis\.com https:\/\/\*\.workers\.dev;/);
   assert.ok(!/unsafe-eval/.test(csp) && /script-src 'self';/.test(csp));
   assert.ok(html.includes('account.js') && html.includes('cloud-config.js'));
   assert.equal(JSON.stringify(read('cloud-config.js').match(/apiKey: '([^']*)'/)[1]).length >= 2, true);
@@ -182,4 +182,45 @@ test('dialog: sign in form, then account view; Arabic wording', async () => {
   assert.match(d.getElementById('xaccount').textContent, /البريد غير مفعّل بعد/);
   d.getElementById('xa-out').click();
   assert.ok(d.getElementById('xa-email'));
+});
+
+test('with the OTP Worker on, a new device must pass the emailed code before any sync', async () => {
+  const { w, fb, A } = boot();
+  A.cfg.otpUrl = 'https://tabshark-otp.example.workers.dev';
+  const workerCalls = []; let trusted = '';
+  const base = w.fetch;
+  w.fetch = async (url, o) => {
+    if (String(url).startsWith(A.cfg.otpUrl)) {
+      const p = String(url).slice(A.cfg.otpUrl.length), b = JSON.parse(o.body);
+      workerCalls.push({ p, b, auth: o.headers.Authorization });
+      const J = (j, s) => ({ ok: !s, status: s || 200, json: async () => j });
+      if (p === '/device/status') return J({ ok: true, trusted: !!trusted && b.deviceToken === trusted });
+      if (p === '/device/send') return J({ ok: true, masked: 'kh***@example.com', wait: 60 });
+      if (p === '/device/check') { if (b.code !== '123456') return J({ ok: false, error: 'wrong' }, 400); trusted = 'tok-' + b.deviceId; return J({ ok: true, deviceToken: trusted }); }
+    }
+    return base(url, o);
+  };
+  await A.signUp('a@example.com', 'password123');
+  assert.equal(await A.deviceTrusted(), false);
+  await assert.rejects(() => A.upload(), e => e.code === 'device');
+  await assert.rejects(() => A.download(), e => e.code === 'device');
+  const sent = await A.sendDeviceCode(); assert.equal(sent.masked, 'kh***@example.com');
+  await assert.rejects(() => A.checkDeviceCode('000000'), e => e.code === 'wrong');
+  assert.equal(await A.deviceTrusted(), false);
+  await A.checkDeviceCode('12 34 56');
+  assert.equal(await A.deviceTrusted(), true);
+  await A.upload();
+  assert.ok(workerCalls.every(c => /^Bearer .+/.test(c.auth)));
+  assert.ok(workerCalls.every(c => Object.keys(c.b).every(k => ['deviceId', 'deviceToken', 'lang', 'code'].includes(k))), 'only device fields go to the Worker');
+});
+test('without otpUrl the device check is skipped and the dialog shows the code form for a new device', async () => {
+  const { w, A } = boot();
+  await A.signUp('b@example.com', 'password123');
+  assert.equal(await A.deviceTrusted(), true);
+  A.cfg.otpUrl = 'https://x.example.workers.dev';
+  w.fetch = async () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: false }) });
+  w.localStorage.setItem('tabshark.devtok.' + A.session().uid, 'old');
+  A.show(); await tick(50);
+  const d = w.document.getElementById('xaccount');
+  assert.ok(d && d.querySelector('#xa-code') && d.querySelector('#xa-dsend'));
 });

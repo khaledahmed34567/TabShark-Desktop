@@ -32,6 +32,12 @@
     'Enter a valid email address.': 'اكتب بريداً إلكترونياً صحيحاً.',
     'Password must be at least 8 characters.': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل.',
     'Too many tries. Wait a few minutes.': 'محاولات كثيرة. انتظر بضع دقائق.',
+    'Verify this device': 'تأكيد هذا الجهاز', 'This is a new device. We will email a 6-digit code to confirm it is you.': 'هذا جهاز جديد. سنرسل رمزاً من 6 أرقام على بريدك للتأكد أنه أنت.',
+    'Send code': 'إرسال الرمز', 'Resend code': 'إعادة إرسال الرمز', 'Verify': 'تأكيد', '6-digit code': 'الرمز (6 أرقام)',
+    'Code sent to': 'تم إرسال الرمز إلى', 'Verify this device first.': 'أكّد هذا الجهاز أولاً.',
+    'Wrong code.': 'الرمز غير صحيح.', 'Code expired. Send a new one.': 'انتهت صلاحية الرمز. أرسل رمزاً جديداً.',
+    'Too many wrong codes. Send a new one.': 'محاولات خاطئة كثيرة. أرسل رمزاً جديداً.', 'Wait a minute before sending another code.': 'انتظر دقيقة قبل إرسال رمز آخر.',
+    'Could not send the email. Try again later.': 'تعذر إرسال الرسالة. حاول لاحقاً.', 'Device verified.': 'تم تأكيد الجهاز.',
     'Please wait...': 'يرجى الانتظار...', 'Close': 'إغلاق', 'Cancel': 'إلغاء', 'Yes, delete': 'نعم، احذف'
   };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
@@ -103,6 +109,42 @@
     var d = await post('lookup', { idToken: await token() });
     return !!(d.users && d.users[0] && d.users[0].emailVerified);
   }
+
+  /* New-device check: an emailed 6-digit code, handled by the TabShark Worker (cfg.otpUrl). The Worker holds
+     the mail secret; the app only keeps a per-device proof. Without cfg.otpUrl the check is skipped. */
+  var DKEY = 'tabshark.device';
+  function deviceId() {
+    try { var d = localStorage.getItem(DKEY); if (d && /^[A-Za-z0-9_-]{16,64}$/.test(d)) return d;
+      var a = new Uint8Array(18); window.crypto.getRandomValues(a); d = 'd' + Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
+      localStorage.setItem(DKEY, d); return d; } catch (e) { return 'dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'; }
+  }
+  function devTokKey(uid) { return 'tabshark.devtok.' + uid; }
+  async function deviceCall(path, body) {
+    var res, data = {};
+    try { res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(body) }); }
+    catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+    try { data = await res.json(); } catch (e) { /* empty */ }
+    if (!res.ok || !data.ok) {
+      var m = { rate: 'Wait a minute before sending another code.', wrong: 'Wrong code.', expired: 'Code expired. Send a new one.', locked: 'Too many wrong codes. Send a new one.', mail_failed: 'Could not send the email. Try again later.' };
+      throw fail(m[data.error] || 'Something went wrong. Try again.', data.error || 'http');
+    }
+    return data;
+  }
+  async function deviceTrusted() {
+    if (!cfg.otpUrl) return true;
+    var s = session(); if (!s) return false;
+    var tok = ''; try { tok = localStorage.getItem(devTokKey(s.uid)) || ''; } catch (e) { /* none */ }
+    if (!tok) return false;
+    return !!(await deviceCall('/device/status', { deviceId: deviceId(), deviceToken: tok })).trusted;
+  }
+  async function requireDevice() { if (!(await deviceTrusted())) throw fail('Verify this device first.', 'device'); }
+  function sendDeviceCode() { return deviceCall('/device/send', { deviceId: deviceId(), lang: lang() }); }
+  async function checkDeviceCode(code) {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    var d = await deviceCall('/device/check', { deviceId: deviceId(), code: String(code || '').replace(/\D/g, '').slice(0, 6) });
+    try { localStorage.setItem(devTokKey(s.uid), d.deviceToken); } catch (e) { /* session only */ }
+    return true;
+  }
   function docUrl(uid) { return FS + encodeURIComponent(cfg.projectId) + '/databases/(default)/documents/users/' + encodeURIComponent(uid); }
   /* only these two things are ever synced */
   function localPrefs() {
@@ -111,11 +153,13 @@
   }
   async function upload() {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    await requireDevice();
     var body = { fields: { prefs: { stringValue: JSON.stringify(localPrefs()) }, updatedAt: { stringValue: new Date().toISOString() } } };
     await call(docUrl(s.uid) + '?updateMask.fieldPaths=prefs&updateMask.fieldPaths=updatedAt', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(body) });
   }
   async function download() {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    await requireDevice();
     var res;
     try { res = await window.fetch(docUrl(s.uid), { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
     if (res.status === 404) return null;
@@ -179,8 +223,24 @@
       run(el, el.querySelector('#xa-forgot'), function () { return resetPassword(email.value); }, 'Reset email sent. Check your inbox.').catch(function () {});
     });
   }
+  function showDevice(justCreated) {
+    var el = dlg('<h3>' + esc(t('Verify this device')) + '</h3><p>' + esc(t('This is a new device. We will email a 6-digit code to confirm it is you.')) + '</p>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-dsend" type="button">' + esc(t('Send code')) + '</button></div>' +
+      '<label>' + esc(t('6-digit code')) + '<input id="xa-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
+      '<div class="xrow"><button class="btn" id="xa-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xa-out" type="button">' + esc(t('Sign out')) + '</button></div>' +
+      '<div class="xmsg" role="status"></div>');
+    var send = el.querySelector('#xa-dsend');
+    send.addEventListener('click', function () {
+      run(el, send, sendDeviceCode).then(function (r) { send.textContent = t('Resend code'); msg(el, t('Code sent to') + ' ' + r.masked, true); }, function () {});
+    });
+    el.querySelector('#xa-dok').addEventListener('click', function () {
+      run(el, el.querySelector('#xa-dok'), function () { return checkDeviceCode(el.querySelector('#xa-code').value); }).then(function () { showAccount(); msg($('xaccount'), t('Device verified.'), true); }, function () {});
+    });
+    el.querySelector('#xa-out').addEventListener('click', function () { signOut(); showForm(); });
+  }
   async function showAccount(justCreated) {
     var s = session(); if (!s) { showForm(); return; }
+    if (cfg.otpUrl) { var ok = true; try { ok = await deviceTrusted(); } catch (e) { ok = true; } if (!ok) { showDevice(justCreated); return; } }
     var el = dlg('<p>' + esc(t('Signed in as')) + ' <b dir="ltr">' + esc(s.email) + '</b></p>' +
       '<p id="xa-ver" class="xver"></p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-send" type="button">' + esc(t('Send verification email')) + '</button><button class="btn ghost sm" id="xa-check" type="button">' + esc(t('Check again')) + '</button></div>' +
@@ -213,5 +273,5 @@
     wrap.appendChild(b);
   }
   addButton();
-  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, show: show, localPrefs: localPrefs, cfg: cfg };
+  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, show: show, localPrefs: localPrefs, cfg: cfg };
 })();

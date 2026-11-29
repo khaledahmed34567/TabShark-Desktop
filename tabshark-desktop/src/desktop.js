@@ -40,3 +40,9 @@
     mo.observe(info, { attributes: true, attributeFilter: ['hidden'] });
   }
 })();
+
+/* v3.3: page text cannot be selected, copied, cut, dragged or opened in a context menu; form fields stay usable. */
+(function () {
+  function isField(el) { while (el && el.nodeType === 1) { var n = el.tagName; if (n === 'INPUT' || n === 'TEXTAREA' || n === 'SELECT' || el.isContentEditable) return true; el = el.parentNode; } return false; }
+  ['copy', 'cut', 'contextmenu', 'dragstart', 'selectstart'].forEach(function (ev) { document.addEventListener(ev, function (e) { if (!isField(e.target)) e.preventDefault(); }, true); });
+})();

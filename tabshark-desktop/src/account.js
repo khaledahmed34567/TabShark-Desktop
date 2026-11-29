@@ -344,7 +344,7 @@
     var old = $('xgate'); if (old) old.remove();
     var el = document.createElement('div'); el.id = 'xgate'; el.className = 'xgate'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Sign in to use TabShark'));
     el.innerHTML = '<div class="xg-wrap">' + BRAND() + '<section class="dialog xdialog xaccount xg-card"><img class="xlogo xg-minilogo" src="wordmark.png" alt="TabShark" height="26"><h2 class="xtitle">' + esc(t(title || 'Sign in to use TabShark')) + '</h2>' +
-      '<p class="xg-sub">' + esc(t(sub || 'An account is required to use the app. Packet captures still stay on your device.')) + '</p>' + body + '</section></div>';
+      '<p class="xg-sub">' + esc(t(sub || 'An account is required to use the app. Packet captures still stay on your device.')) + '</p>' + (body.indexOf('<form') < 0 ? '<div class="xform">' + body + '</div>' : body) + '</section></div>';
     document.body.appendChild(el); lock(true); return el;
   }
   function gateDone() { var g = $('xgate'); if (g) g.remove(); lock(false); var ev; try { ev = new window.CustomEvent('tabshark:unlocked'); document.dispatchEvent(ev); } catch (e) { /* ok */ } }

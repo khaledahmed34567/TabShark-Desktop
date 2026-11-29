@@ -29,6 +29,10 @@ const T = {
     en: { subject: 'We got your message | TabShark', title: 'Thanks, we got your message', body: 'This is an automatic reply to let you know your email reached TabShark Support. A real person will read it and answer as soon as possible.', after: 'You do not need to reply to this message. If you forgot something, just send another email with the details. For account problems, never send your password. For faster help you can also use the support form on our website.', button: 'Support page', note: 'This reply is automatic, and we send it once per day to the same sender.' },
     ar: { subject: 'وصلتنا رسالتك | TabShark', title: 'شكراً، وصلتنا رسالتك', body: 'هذا رد تلقائي ليخبرك أن رسالتك وصلت إلى دعم TabShark. سيقرؤها شخص حقيقي ويرد عليك في أقرب وقت.', after: 'لا حاجة للرد على هذه الرسالة. إذا نسيت شيئاً فأرسل رسالة جديدة بالتفاصيل. في مشاكل الحساب لا ترسل كلمة المرور أبداً. للمساعدة الأسرع يمكنك أيضاً استخدام نموذج الدعم في موقعنا.', button: 'صفحة الدعم', note: 'هذا الرد تلقائي، ونرسله مرة واحدة يومياً لنفس المرسل.' }
   },
+  autoreply_raqeem: {
+    en: { subject: 'We got your message | Raqeem', title: 'Thanks, we got your message', body: 'This is an automatic reply to let you know your email reached Raqeem Store support. A real person will read it and answer as soon as possible.', after: 'You do not need to reply to this message. If you forgot something, send another email with the details, and include your order number if it is about an order. Never send your password or payment card details by email.', button: 'Visit Raqeem Store', note: 'This reply is automatic, and we send it once per day to the same sender.' },
+    ar: { subject: 'وصلتنا رسالتك | رقيم', title: 'شكراً، وصلتنا رسالتك', body: 'هذا رد تلقائي ليخبرك أن رسالتك وصلت إلى دعم متجر رقيم. سيقرؤها شخص حقيقي ويرد عليك في أقرب وقت.', after: 'لا حاجة للرد على هذه الرسالة. إذا نسيت شيئاً فأرسل رسالة جديدة بالتفاصيل، واذكر رقم الطلب إذا كانت عن طلب. لا ترسل كلمة المرور أو بيانات بطاقة الدفع بالبريد أبداً.', button: 'زيارة متجر رقيم', note: 'هذا الرد تلقائي، ونرسله مرة واحدة يومياً لنفس المرسل.' }
+  },
   support: {
     en: { subject: 'TabShark Support: {{subject}}', title: 'A reply from TabShark Support', body: 'Hi, here is our reply to your message:', quote: true, button: 'Open TabShark', note: 'You can reply to this email to keep talking with us.' },
     ar: { subject: 'دعم TabShark: {{subject}}', title: 'رد من دعم TabShark', body: 'مرحباً، هذا ردنا على رسالتك:', quote: true, button: 'افتح TabShark', note: 'يمكنك الرد على هذه الرسالة لمتابعة المحادثة معنا.' }
@@ -53,11 +57,12 @@ const section = (c, lang) => {
 const note = (c, lang) => `<p dir="${lang === 'ar' ? 'rtl' : 'ltr'}" lang="${lang}" style="margin:0 0 6px;text-align:${lang === 'ar' ? 'right' : 'left'};font:400 12.5px/1.7 ${FONT};color:#8a9a9a">${c.note}</p>`;
 function render(kind) {
   const en = T[kind].en, ar = T[kind].ar;
+  const raq = /_raqeem$/.test(kind);
   const quote = en.quote ? `<div dir="auto" style="margin:20px 0 0;padding:14px 16px;background:#0e1415;border:1px solid #1f2a2c;border-left:3px solid #1fa595;border-radius:8px;font:400 15px/1.8 ${FONT};color:#e7eeee;white-space:pre-wrap">{{reply_text}}</div>` : '';
   const action = en.code
     ? `<div dir="ltr" style="margin:22px 0;padding:16px 0;text-align:center;font:700 34px/1 Consolas,Menlo,monospace;letter-spacing:10px;color:#3ecf9c;background:#0e1415;border:1px solid #1f2a2c;border-radius:10px">{{code}}</div>`
     : `<p style="margin:26px 0;text-align:center"><a href="{{action_url}}" style="display:inline-block;padding:13px 28px;background:#1fa595;color:#ffffff;text-decoration:none;font:600 15px ${FONT};border-radius:8px">${en.button} &nbsp;|&nbsp; ${ar.button}</a></p>`;
-  return `<!doctype html>
+  const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="${FONT_LINK}"><title>${en.subject} | ${ar.subject}</title></head>
 <body style="margin:0;padding:0;background:#0b0f10;font-family:${FONT}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#0b0f10"><tr><td align="center" style="padding:28px 12px">
@@ -73,7 +78,15 @@ ${note(en, 'en')}${note(ar, 'ar')}
 <tr><td style="padding:16px 30px 22px;border-top:1px solid #232d2f;font:400 12px/1.7 ${FONT};color:#6f7f7f"><div dir="ltr" lang="en" style="text-align:left">${FOOT.en}</div><div dir="rtl" lang="ar" style="text-align:right">${FOOT.ar}</div></td></tr>
 </table></td></tr></table></body></html>
 `;
+  return raq ? theme(html) : html;
 }
+const RAQEEM_FONT = "'Tajawal','Segoe UI',Tahoma,Arial,sans-serif";
+/* Raqeem Store look: warm dark palette, orange accent, Tajawal, bigger square logo */
+const theme = h => h.split(FONT).join(RAQEEM_FONT).split(FONT_LINK).join('https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700&display=swap')
+  .replace(/#0b0f10/g, '#0d0a09').replace(/#151b1c/g, '#1a1512').replace(/#232d2f/g, '#2c221d').replace(/#0e1415/g, '#241a15').replace(/#1f2a2c/g, '#2c221d')
+  .replace(/#1fa595/g, '#e8530e').replace(/#3ecf9c/g, '#e8530e').replace(/#b9c6c6/g, '#d9cfc8').replace(/#8a9a9a/g, '#a8998f').replace(/#6f7f7f/g, '#8a7b71')
+  .replace(/height="30" style="display:block;height:30px;border:0"/, 'height="96" style="display:block;height:96px;border:0"').replace(/alt="TabShark"/, 'alt="Raqeem"')
+  .split(FOOT.en).join('Raqeem Store, laptop accessories delivered in Egypt.').split(FOOT.ar).join('متجر رقيم، إكسسوارات اللابتوب مع التوصيل داخل مصر.');
 const subjectOf = kind => `${T[kind].en.subject} | ${T[kind].ar.subject}`;
 function build() {
   fs.mkdirSync(OUT, { recursive: true });

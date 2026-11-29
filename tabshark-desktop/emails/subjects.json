@@ -5,6 +5,7 @@
   "newdevice": "New device signed in to TabShark | تسجيل دخول من جهاز جديد في TabShark",
   "resetcode": "Your TabShark password reset code: {{code}} | رمز إعادة تعيين كلمة مرور TabShark: {{code}}",
   "autoreply": "We got your message | TabShark | وصلتنا رسالتك | TabShark",
+  "autoreply_raqeem": "We got your message | Raqeem | وصلتنا رسالتك | رقيم",
   "support": "TabShark Support: {{subject}} | دعم TabShark: {{subject}}",
   "reset": "Reset your TabShark password | إعادة تعيين كلمة مرور TabShark"
 }

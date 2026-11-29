@@ -22,11 +22,13 @@ test('each email has an English left-to-right part and an Arabic right-to-left p
   }
 });
 test('Alexandria font with a close fallback stack', () => {
-  for (const kind of Object.keys(T)) {
+  for (const kind of Object.keys(T).filter(k => !/_raqeem$/.test(k))) {
     const h = render(kind);
     assert.ok(h.includes('fonts.googleapis.com/css2?family=Alexandria'));
     assert.ok(h.includes("'Alexandria','Segoe UI',Tahoma,Arial,sans-serif"));
   }
+  const r = render('autoreply_raqeem');
+  assert.ok(r.includes("'Tajawal','Segoe UI',Tahoma,Arial,sans-serif") && r.includes('family=Tajawal') && !r.includes('Alexandria') && !/TabShark/.test(r) && r.includes('#e8530e'));
 });
 test('placeholders and nothing that runs or loads except the font and logo', () => {
   assert.ok(render('activation').includes('{{action_url}}') && render('reset').includes('{{action_url}}') && render('welcome').includes('{{action_url}}'));

@@ -57,6 +57,7 @@ function boot(opts = {}) {
   const w = dom.window;
   w.eval(read('app.js')); w.eval(read('extras.js'));
   w.eval(read('cloud-config.js'));
+  w.TABSHARK_CLOUD.otpUrl = '';
   w.TABSHARK_CLOUD.apiKey = opts.key === '' ? '' : (opts.key || 'TESTKEY');
   w.eval(read('account.js')); w.eval(read('i18n.js'));
   return { w, fb, A: w.TabSharkAccount };
@@ -223,4 +224,8 @@ test('without otpUrl the device check is skipped and the dialog shows the code f
   A.show(); await tick(50);
   const d = w.document.getElementById('xaccount');
   assert.ok(d && d.querySelector('#xa-code') && d.querySelector('#xa-dsend'));
+});
+test('shipped config: public web key, project and the live OTP Worker address are set; no secrets', () => {
+  const c = read('cloud-config.js');
+  assert.match(c, /otpUrl: 'https:\/\/tabshark-otp\.[a-z0-9-]+\.workers\.dev'/); assert.match(c, /AIza[\w-]{35}/); assert.ok(!/secret|private|brevo|service/i.test(c.replace(/not from hiding them/, '')));
 });

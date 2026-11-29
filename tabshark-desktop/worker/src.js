@@ -11,6 +11,9 @@
        needs the SERVICE_ACCOUNT secret, otherwise answers 501 not_configured and the site falls back to Firebase's link mail).
      SMS is not used: Firebase phone auth needs a billing account. sendSms() is a hook for a free provider (SMS_WEBHOOK_URL).
      /mail/welcome  {deviceId, deviceToken}  -> {ok} (once per user, only from a verified device)
+     /device/revoke {deviceId, deviceToken, target} -> {ok} (a trusted device signs another device out; the target must verify a code again)
+   With SERVICE_ACCOUNT set, the Worker also writes audit/{id} (type, time, IP cut to /24 or /48, uid or email hash), sets users/{uid}.status,
+   lastLoginAt and emailConfirmedAt, and refuses sign-in when users/{uid}.status is 'blocked'.
    It never receives packet data. */
 const TEMPLATES = /*TEMPLATES*/ {};
 const SUBJECTS = /*SUBJECTS*/ {};
@@ -45,18 +48,21 @@ async function sendMail(env, to, code, kind, extra) {
 const sha = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
 const b64u = b => btoa(String.fromCharCode.apply(null, new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const b64us = s => b64u(new TextEncoder().encode(s));
-let adminTok = { t: '', exp: 0 };
-async function adminToken(env) {
-  if (adminTok.t && Date.now() < adminTok.exp) return adminTok.t;
+const adminToks = {};
+const SCOPE_IDT = 'https://www.googleapis.com/auth/identitytoolkit', SCOPE_FS = 'https://www.googleapis.com/auth/datastore';
+async function adminToken(env, scope) {
+  scope = scope || SCOPE_IDT;
+  const cached = adminToks[scope];
+  if (cached && cached.t && Date.now() < cached.exp) return cached.t;
   const sa = JSON.parse(env.SERVICE_ACCOUNT), now = Math.floor(Date.now() / 1000);
-  const head = b64us(JSON.stringify({ alg: 'RS256', typ: 'JWT' })), claim = b64us(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/identitytoolkit', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));
+  const head = b64us(JSON.stringify({ alg: 'RS256', typ: 'JWT' })), claim = b64us(JSON.stringify({ iss: sa.client_email, scope: scope, aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));
   const der = Uint8Array.from(atob(sa.private_key.replace(/-----[A-Z ]+-----|\s/g, '')), c => c.charCodeAt(0));
   const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
   const sig = b64u(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(head + '.' + claim)));
   const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer') + '&assertion=' + head + '.' + claim + '.' + sig });
   if (!r.ok) throw new Error('admin_token');
-  const d = await r.json(); adminTok = { t: d.access_token, exp: Date.now() + (Number(d.expires_in) || 3000) * 1000 - 60000 };
-  return adminTok.t;
+  const d = await r.json(); adminToks[scope] = { t: d.access_token, exp: Date.now() + (Number(d.expires_in) || 3000) * 1000 - 60000 };
+  return adminToks[scope].t;
 }
 async function admin(env, method, body) {
   const r = await fetch('https://identitytoolkit.googleapis.com/v1/projects/' + encodeURIComponent(env.PROJECT_ID || 'tabshark-c535b') + '/' + method, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + await adminToken(env) }, body: JSON.stringify(body) });
@@ -68,6 +74,48 @@ async function sendSms(env, to, text) {
   const r = await fetch(env.SMS_WEBHOOK_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to, text }) });
   return r.ok;
 }
+/* Firestore through the service account (server side only). Used for the audit log, profile status and block check. */
+const FSV = v => v === true || v === false ? { booleanValue: v } : v instanceof Date ? { timestampValue: v.toISOString() } : { stringValue: String(v) };
+async function fsAdmin(env, method, path, body, query) {
+  const r = await fetch('https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(env.PROJECT_ID || 'tabshark-c535b') + '/databases/(default)/documents' + path + (query || ''), { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + await adminToken(env, SCOPE_FS) }, body: body ? JSON.stringify(body) : undefined });
+  return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
+}
+/* keep only the network part of an IP: IPv4 /24, IPv6 /48 */
+function truncIp(ip) {
+  ip = String(ip || '');
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)) return ip.split('.').slice(0, 3).join('.') + '.0/24';
+  if (ip.includes(':')) return ip.split(':').slice(0, 3).join(':') + '::/48';
+  return '';
+}
+/* audit/{auto}: type, time, truncated IP, uid or email hash. Never passwords, codes or packet data. Best effort, off without SERVICE_ACCOUNT. */
+async function audit(env, req, type, who) {
+  if (!env.SERVICE_ACCOUNT) return;
+  try {
+    const f = { type: FSV(type), at: FSV(new Date()), ip: FSV(truncIp(req.headers.get('cf-connecting-ip'))) };
+    if (who && who.uid) f.uid = FSV(who.uid);
+    if (who && who.eh) f.emailHash = FSV(who.eh.slice(0, 16));
+    await fsAdmin(env, 'POST', '/audit', { fields: f });
+  } catch (e) { /* the audit log never blocks a sign-in */ }
+}
+async function isBlocked(env, uid) {
+  if (!env.SERVICE_ACCOUNT) return false;
+  try { const r = await fsAdmin(env, 'GET', '/users/' + uid); return !!(r.ok && r.data.fields && r.data.fields.status && r.data.fields.status.stringValue === 'blocked'); } catch (e) { return false; }
+}
+/* On sign-in: record last login, set status=active once, and the first time we see the email confirmed. */
+async function syncProfile(env, uid, idToken) {
+  if (!env.SERVICE_ACCOUNT) return;
+  try {
+    const cur = await fsAdmin(env, 'GET', '/users/' + uid), have = (cur.ok && cur.data.fields) || {};
+    const f = { lastLoginAt: FSV(new Date()) }; const mask = ['lastLoginAt'];
+    if (!have.status) { f.status = FSV('active'); mask.push('status'); }
+    if (!have.emailConfirmedAt) {
+      const l = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(env.FIREBASE_API_KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken }) });
+      const u = l.ok && ((await l.json()).users || [])[0];
+      if (u && u.emailVerified) { f.emailConfirmedAt = FSV(new Date()); mask.push('emailConfirmedAt'); }
+    }
+    await fsAdmin(env, 'PATCH', '/users/' + uid, { fields: f }, '?' + mask.map(m => 'updateMask.fieldPaths=' + m).join('&'));
+  } catch (e) { /* best effort */ }
+}
 async function publicRoutes(path, req, env) {
   let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
   const email = String(b.email || '').trim().toLowerCase();
@@ -78,10 +126,16 @@ async function publicRoutes(path, req, env) {
     if (n >= MAX_TRIES) return json({ ok: false, error: 'locked', minutes: Math.ceil(LOCK / 60) }, 429);
     const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(env.FIREBASE_API_KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: String(b.password || ''), returnSecureToken: true }) });
     const d = await r.json().catch(() => ({}));
-    if (r.ok) { await env.OTP.delete(k); return json({ ok: true, auth: d }); }
+    if (r.ok) {
+      await env.OTP.delete(k);
+      if (await isBlocked(env, d.localId)) { await audit(env, req, 'login_blocked', { uid: d.localId }); return json({ ok: false, error: 'blocked' }, 403); }
+      await audit(env, req, 'login_ok', { uid: d.localId }); await syncProfile(env, d.localId, d.idToken);
+      return json({ ok: true, auth: d });
+    }
     const m = String((d.error && d.error.message) || '');
     if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(m)) {
       await env.OTP.put(k, String(n + 1), { expirationTtl: LOCK });
+      await audit(env, req, n + 1 >= MAX_TRIES ? 'login_locked' : 'login_fail', { eh });
       return json({ ok: false, error: n + 1 >= MAX_TRIES ? 'locked' : 'cred', left: Math.max(0, MAX_TRIES - n - 1), minutes: Math.ceil(LOCK / 60) }, n + 1 >= MAX_TRIES ? 429 : 400);
     }
     return json({ ok: false, error: 'auth', message: m }, 400);
@@ -101,6 +155,7 @@ async function publicRoutes(path, req, env) {
       const code = String(n[0] % 1000000).padStart(6, '0');
       await env.OTP.put('rc:' + eh, JSON.stringify({ h: await hmac(env.HMAC_SECRET, 'reset|' + eh + '|' + code), uid: user.localId, tries: 0 }), { expirationTtl: CODE_TTL });
       await sendMail(env, email, code, 'resetcode');
+      await audit(env, req, 'reset_sent', { uid: user.localId });
     }
     return json({ ok: true, left: RESET_SENDS - sent - 1 });
   }
@@ -115,6 +170,7 @@ async function publicRoutes(path, req, env) {
     const up = await admin(env, 'accounts:update', { localId: rec.uid, password: String(b.password) });
     if (!up.ok) return json({ ok: false, error: 'server' }, 502);
     await env.OTP.delete(key); await env.OTP.delete('lf:' + eh);
+    await audit(env, req, 'reset_done', { uid: rec.uid });
     return json({ ok: true });
   }
   return json({ ok: false, error: 'route' }, 404);
@@ -129,9 +185,18 @@ async function handle(req, env) {
   let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
   if (!okDevice(b.deviceId)) return json({ ok: false, error: 'bad' }, 400);
   const trust = await hmac(env.HMAC_SECRET, 'dev|' + me.uid + '|' + b.deviceId);
-  if (path === '/device/status') return json({ ok: true, trusted: same(String(b.deviceToken || ''), trust) });
+  if (await isBlocked(env, me.uid)) { await audit(env, req, 'blocked_call', { uid: me.uid }); return json({ ok: false, error: 'blocked' }, 403); }
+  const revoked = !!(await env.OTP.get('rev:' + me.uid + ':' + b.deviceId));
+  if (path === '/device/status') return json({ ok: true, trusted: !revoked && same(String(b.deviceToken || ''), trust) });
+  if (path === '/device/revoke') {
+    if (revoked || !same(String(b.deviceToken || ''), trust)) return json({ ok: false, error: 'device' }, 403);
+    if (!okDevice(b.target) || b.target === b.deviceId) return json({ ok: false, error: 'bad' }, 400);
+    await env.OTP.put('rev:' + me.uid + ':' + b.target, '1');
+    await audit(env, req, 'device_revoked', { uid: me.uid });
+    return json({ ok: true });
+  }
   if (path === '/mail/welcome') {
-    if (!same(String(b.deviceToken || ''), trust)) return json({ ok: false, error: 'device' }, 403);
+    if (revoked || !same(String(b.deviceToken || ''), trust)) return json({ ok: false, error: 'device' }, 403);
     if (await env.OTP.get('welcome:' + me.uid)) return json({ ok: true, already: true });
     await env.OTP.put('welcome:' + me.uid, '1');
     if (!(await sendMail(env, me.email, '', 'welcome'))) { await env.OTP.delete('welcome:' + me.uid); return json({ ok: false, error: 'mail_failed' }, 502); }
@@ -148,6 +213,7 @@ async function handle(req, env) {
     const code = String(n[0] % 1000000).padStart(6, '0');
     await env.OTP.put('otp:' + me.uid + ':' + b.deviceId, JSON.stringify({ h: await hmac(env.HMAC_SECRET, 'otp|' + me.uid + '|' + b.deviceId + '|' + code), tries: 0 }), { expirationTtl: CODE_TTL });
     if (!(await sendMail(env, me.email, code))) return json({ ok: false, error: 'mail_failed' }, 502);
+    await audit(env, req, 'otp_sent', { uid: me.uid });
     return json({ ok: true, masked: mask(me.email), wait: WAIT, mailed: ['otp'] });
   }
   if (path === '/device/check') {
@@ -156,8 +222,9 @@ async function handle(req, env) {
     const rec = JSON.parse(raw);
     if (rec.tries >= MAX_TRIES) { await env.OTP.delete(key); return json({ ok: false, error: 'locked' }, 429); }
     const h = await hmac(env.HMAC_SECRET, 'otp|' + me.uid + '|' + b.deviceId + '|' + String(b.code || ''));
-    if (!same(h, rec.h)) { rec.tries++; await env.OTP.put(key, JSON.stringify(rec), { expirationTtl: CODE_TTL }); return json({ ok: false, error: 'wrong', left: MAX_TRIES - rec.tries }, 400); }
-    await env.OTP.delete(key);
+    if (!same(h, rec.h)) { rec.tries++; await env.OTP.put(key, JSON.stringify(rec), { expirationTtl: CODE_TTL }); await audit(env, req, 'otp_fail', { uid: me.uid }); return json({ ok: false, error: 'wrong', left: MAX_TRIES - rec.tries }, 400); }
+    await env.OTP.delete(key); await env.OTP.delete('rev:' + me.uid + ':' + b.deviceId);
+    await audit(env, req, 'device_verified', { uid: me.uid });
     const mailed = ['otp'];
     if (await env.OTP.get('hasdev:' + me.uid)) {
       const label = String(b.label || 'Unknown device').replace(/[<>&"'\r\n]/g, ' ').slice(0, 60);

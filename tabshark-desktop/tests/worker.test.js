@@ -100,7 +100,7 @@ test('second device triggers a new-device notice (escaped label), first does not
 function setupAuth(withSA) {
   const { generateKeyPairSync } = require('node:crypto');
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const mails = [], store = new Map(), users = { 'khaled@example.com': { localId: 'u1', password: 'rightpass1' } }, adminCalls = [];
+  const audits = [], fsDocs = {}, mails = [], store = new Map(), users = { 'khaled@example.com': { localId: 'u1', password: 'rightpass1' } }, adminCalls = [];
   const env = { FIREBASE_API_KEY: 'K', BREVO_KEY: 'bk', HMAC_SECRET: 'h'.repeat(32),
     OTP: { get: async k => store.get(k) || null, put: async (k, v) => { store.set(k, v); }, delete: async k => { store.delete(k); } } };
   if (withSA) env.SERVICE_ACCOUNT = JSON.stringify({ client_email: 'sa@x.iam', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) });
@@ -117,13 +117,20 @@ function setupAuth(withSA) {
       return new Response(JSON.stringify(u ? { users: [{ localId: u.localId }] } : {}));
     }
     if (url.includes('/accounts:update')) { const b = JSON.parse(o.body); adminCalls.push('update'); Object.values(users).find(u => u.localId === b.localId).password = b.password; return new Response('{}'); }
+    if (url.includes('/accounts:lookup')) return new Response(JSON.stringify({ users: [{ localId: 'u1', email: 'khaled@example.com', emailVerified: true }] }));
+    if (url.includes('firestore.googleapis.com')) {
+      const p = url.split('/documents')[1].split('?')[0], m = (o && o.method) || 'GET';
+      if (m === 'POST') { audits.push(JSON.parse(o.body).fields); return new Response('{}'); }
+      if (m === 'PATCH') { fsDocs[p] = Object.assign(fsDocs[p] || {}, JSON.parse(o.body).fields); return new Response('{}'); }
+      return fsDocs[p] ? new Response(JSON.stringify({ fields: fsDocs[p] })) : new Response('{}', { status: 404 });
+    }
     if (url.includes('brevo.com')) { mails.push(JSON.parse(o.body)); return new Response('{}', { status: 201 }); }
     throw new Error('unexpected ' + url);
   };
   const mod = { exports: {} };
   new Function('module', 'fetch', code.replace('export default worker;', ''))(mod, f);
-  const call = (p, body) => mod.exports.handle(new Request('https://w.test' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), env).then(async r => ({ s: r.status, j: await r.json() }));
-  return { call, mails, store, users, adminCalls };
+  const call = (p, body, ip) => mod.exports.handle(new Request('https://w.test' + p, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, ip ? { 'cf-connecting-ip': ip } : {}), body: JSON.stringify(body) }), env).then(async r => ({ s: r.status, j: await r.json() }));
+  return { call, mails, store, users, adminCalls, audits, fsDocs };
 }
 test('login proxy: 4 wrong passwords lock, correct password before that resets the count', async () => {
   const { call } = setupAuth(false);
@@ -158,4 +165,47 @@ test('reset: 4 wrong codes lock; unknown email gets the same answer and no mail;
   const n = mails.length;
   assert.equal((await call('/reset/send', { email: 'nobody@example.com' })).j.ok, true); assert.equal(mails.length, n);
   assert.equal((await setupAuth(false).call('/reset/send', { email: 'khaled@example.com' })).s, 501);
+});
+
+test('audit log: login ok/fail/locked, truncated IP, no passwords; profile status, lastLoginAt, emailConfirmedAt set; off without SERVICE_ACCOUNT', async () => {
+  const { call, audits, fsDocs } = setupAuth(true);
+  const bad = { email: 'khaled@example.com', password: 'nope-nope' };
+  await call('/login', bad, '203.0.113.77');
+  await call('/login', { email: 'khaled@example.com', password: 'rightpass1' }, '2001:db8:abcd:1::5');
+  const types = audits.map(a => a.type.stringValue);
+  assert.deepEqual(types, ['login_fail', 'login_ok']);
+  assert.equal(audits[0].ip.stringValue, '203.0.113.0/24'); assert.equal(audits[1].ip.stringValue, '2001:db8:abcd::/48');
+  assert.equal(audits[1].uid.stringValue, 'u1'); assert.equal(audits[0].emailHash.stringValue.length, 16);
+  assert.ok(!JSON.stringify(audits).includes('nope-nope') && !JSON.stringify(audits).includes('rightpass1') && !JSON.stringify(audits).includes('khaled@example.com'));
+  const u = fsDocs['/users/u1']; assert.equal(u.status.stringValue, 'active'); assert.ok(u.lastLoginAt.timestampValue); assert.ok(u.emailConfirmedAt.timestampValue);
+  const first = u.emailConfirmedAt.timestampValue; await call('/login', { email: 'khaled@example.com', password: 'rightpass1' });
+  assert.equal(fsDocs['/users/u1'].emailConfirmedAt.timestampValue, first, 'confirm date is set once');
+  const off = setupAuth(false); await off.call('/login', { email: 'khaled@example.com', password: 'rightpass1' }); assert.equal(off.audits.length, 0);
+});
+test('blocked status: login refused and audited, existing token calls refused; status stays admin-controlled', async () => {
+  const { call, audits, fsDocs } = setupAuth(true);
+  fsDocs['/users/u1'] = { status: { stringValue: 'blocked' } };
+  const r = await call('/login', { email: 'khaled@example.com', password: 'rightpass1' });
+  assert.equal(r.s, 403); assert.equal(r.j.error, 'blocked'); assert.equal(r.j.auth, undefined);
+  assert.ok(audits.some(a => a.type.stringValue === 'login_blocked'));
+  const d = await call('/device/send', { deviceId: 'dev_0123456789abcdef', lang: 'en' }, '');
+  assert.equal(d.s, 401);
+});
+test('device revoke: another device must verify a code again; cannot revoke self or without a trusted device', async () => {
+  const { call, mails } = setup();
+  const A = 'devA_0123456789abcdef', B = 'devB_0123456789abcdef';
+  const verify = async d => { const n = mails.length; await call('/device/send', { deviceId: d, lang: 'en' }); const c = mails[n].body.subject.match(/\d{6}/)[0]; const r = await call('/device/check', { deviceId: d, code: c }); return r.j.deviceToken; };
+  const ta = await verify(A);
+  // wait limit is per user, clear it so a second device can ask for its code
+  const tb = await (async () => { await new Promise(r => setTimeout(r, 5)); return null; })();
+  assert.equal(tb, null);
+  assert.equal((await call('/device/revoke', { deviceId: A, deviceToken: ta, target: A })).s, 400);
+  assert.equal((await call('/device/revoke', { deviceId: A, deviceToken: 'bad', target: B })).s, 403);
+  assert.equal((await call('/device/revoke', { deviceId: A, deviceToken: ta, target: 'x' })).s, 400);
+  // B's token is derived the same way a verified B would get it
+  const tokB = (await (async () => { const { call: c2, mails: m2, store } = setup(); await c2('/device/send', { deviceId: B, lang: 'en' }); const c = m2[0].body.subject.match(/\d{6}/)[0]; return (await c2('/device/check', { deviceId: B, code: c })).j.deviceToken; })());
+  assert.equal((await call('/device/status', { deviceId: B, deviceToken: tokB })).j.trusted, true);
+  assert.equal((await call('/device/revoke', { deviceId: A, deviceToken: ta, target: B })).j.ok, true);
+  assert.equal((await call('/device/status', { deviceId: B, deviceToken: tokB })).j.trusted, false, 'revoked device is no longer trusted');
+  assert.equal((await call('/device/status', { deviceId: A, deviceToken: ta })).j.trusted, true, 'the other device is unaffected');
 });

@@ -436,7 +436,7 @@
     if (hl < 20 || o + hl > end) throw new Malformed('TCP');
     const plen = end - o - hl;
     m.l4 = 'tcp'; m.sp = sp; m.dp = dp; m.flags = fl; m.proto = 'TCP'; m.protos.push('tcp');
-    m.tcp = { seq, ack, win, len: plen, flags: fl };
+    m.tcp = { seq, ack, win, len: plen, flags: fl, ps: o + hl, pe: end };
     if (fl & 4) { m.error = true; m.errKind = 'TCP Reset'; }
     const rel = c.pkt.rel;
 
@@ -1194,10 +1194,11 @@
   const state = {
     cap: null, name: '', packets: [], view: [], sel: -1, selNode: null, tree: null,
     filterText: '', pred: null, matches: [], matchSet: new Set(), matchPos: -1, animate: false,
-    hexEls: [], ascEls: [], nodeEls: new Map(), range: { sel: null, hv: null }
+    hexEls: [], ascEls: [], nodeEls: new Map(), range: { sel: null, hv: null }, timeMode: 'rel'
   };
 
   const plist = $('plist'), vrows = $('vrows'), treeEl = $('tree'), hexEl = $('hex');
+  window.TabSharkInternals = { state, selectView, toast, setFilter, setTimeMode, timeCell, applyFilter, renderRows };
 
   /* ---------------------------- protocol style --------------------------- */
   function protoStyle(m) {
@@ -1295,7 +1296,7 @@
   const flag = (bit) => (p) => (p.m.tcp ? !!(p.m.flags & bit) : undefined);
   const v4 = (p) => p.m.ipv === 4, v6 = (p) => p.m.ipv === 6;
   const FIELDS = {
-    'frame.len': (p) => p.origLen, 'frame.cap_len': (p) => p.capLen, 'frame.number': (p) => p.no,
+    'frame.len': (p) => p.origLen, 'frame.cap_len': (p) => p.capLen, 'frame.number': (p) => p.no, 'frame.marked': (p) => !!p.marked,
     'frame.time_relative': (p) => p.rel_t,
     'eth.src': (p) => p.m.ethSrc || undefined, 'eth.dst': (p) => p.m.ethDst || undefined,
     'eth.addr': (p) => (p.m.ethSrc ? [p.m.ethSrc, p.m.ethDst] : undefined),
@@ -1468,6 +1469,20 @@
 
   /* ============================== packet list ============================= */
   let rafPending = false;
+  function utcClock(p) {
+    if (!p.sec) return 'n/a';
+    const dt = new Date(p.sec * 1000);
+    if (isNaN(dt)) return 'n/a';
+    return dt.toISOString().slice(11, 19) + '.' + String(Math.floor(p.nsec / 1000)).padStart(6, '0');
+  }
+  function timeCell(p) {
+    const mode = state.timeMode;
+    if (mode === 'delta') { const q = state.packets[p.no - 2]; return (q ? (p.rel_t - q.rel_t) : 0).toFixed(6); }
+    if (mode === 'utc') return utcClock(p);
+    return p.rel_t.toFixed(6);
+  }
+  function setTimeMode(m) { state.timeMode = m === 'delta' || m === 'utc' ? m : 'rel'; renderRows(); }
+
   function renderRows() {
     rafPending = false;
     const n = state.view.length;
@@ -1479,10 +1494,10 @@
     let html = '';
     for (let vi = first; vi <= last; vi++) {
       const idx = state.view[vi], p = state.packets[idx], m = p.m, st = protoStyle(m);
-      const cls = 'row p-' + (m.error ? 'err' : st.cls) + (idx === state.sel ? ' sel' : '') + (state.matchSet.has(idx) ? ' match' : '') + (anim ? ' enter' : '');
+      const cls = 'row p-' + (m.error ? 'err' : st.cls) + (idx === state.sel ? ' sel' : '') + (p.marked ? ' marked' : '') + (state.matchSet.has(idx) ? ' match' : '') + (anim ? ' enter' : '');
       const d = anim ? ' --d:' + Math.min(420, (vi - first) * 16) + 'ms;' : '';
       html += '<div class="' + cls + '" role="row" data-v="' + vi + '" style="top:' + vi * ROW + 'px;' + d + '">' +
-        '<div class="c-no">' + p.no + '</div><div class="c-time">' + p.rel_t.toFixed(6) + '</div>' +
+        '<div class="c-no">' + p.no + '</div><div class="c-time">' + timeCell(p) + '</div>' +
         '<div class="c-src" title="' + esc(m.src) + '">' + esc(m.src) + '</div><div class="c-dst" title="' + esc(m.dst) + '">' + esc(m.dst) + '</div>' +
         '<div><span class="badge b-' + st.cls + '">' + icon(st.icon) + esc(m.proto) + '</span></div>' +
         '<div class="c-len">' + p.origLen + '</div>' +

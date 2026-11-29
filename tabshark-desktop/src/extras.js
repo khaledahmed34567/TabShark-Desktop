@@ -73,7 +73,8 @@
     'Delete': 'حذف',
     'Time: relative': 'الوقت: نسبي',
     'Time: since previous': 'الوقت: منذ السابقة',
-    'Time: UTC clock': 'الوقت: ساعة UTC'
+    'Time: UTC clock': 'الوقت: ساعة UTC',
+    'PDF report': 'تقرير PDF'
   };
   var lang = function () { try { return localStorage.getItem('tabshark.lang') === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; } };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
@@ -244,6 +245,7 @@
     return '<h3>' + t('Traffic over time') + '</h3><svg class="xchart" viewBox="0 0 ' + w + ' ' + h + '" preserveAspectRatio="none" role="img" aria-label="' + esc(t('Traffic over time')) + '">' + bars + '</svg>' +
       '<div class="xaxis" dir="ltr"><span>0 s</span><span>' + (packets[packets.length - 1].rel_t - packets[0].rel_t).toFixed(3) + ' s</span></div>';
   }
+  App.stats = stats; App.timeline = timeline;
   function summaryText(packets, name) {
     var s = stats(packets), L = [];
     L.push('TabShark summary' + (name ? ': ' + name : ''));
@@ -525,7 +527,7 @@
     var bar = $('filterbar'); if (!bar || $('xbtns')) return;
     var wrap = document.createElement('div');
     wrap.id = 'xbtns'; wrap.className = 'xbtns';
-    [['xb-filters', 'Saved filters', showFilters], ['xb-time', 'Time: relative', cycleTime], ['xb-stats', 'Statistics', showStats], ['xb-follow', 'Follow stream', showFollow], ['xb-csv', 'Export CSV', exportCsv], ['xb-pcap', 'Save as pcap', savePcap], ['xb-goto', 'Go to packet', showGoto], ['xb-mark', 'Mark', toggleMark], ['xb-nextmark', 'Next mark', nextMark], ['xb-prob', 'Problems list', showProblems]].forEach(function (b) {
+    [['xb-filters', 'Saved filters', showFilters], ['xb-time', 'Time: relative', cycleTime], ['xb-stats', 'Statistics', showStats], ['xb-follow', 'Follow stream', showFollow], ['xb-csv', 'Export CSV', exportCsv], ['xb-pdf', 'PDF report', function () { if (App.report) App.report(); }], ['xb-pcap', 'Save as pcap', savePcap], ['xb-goto', 'Go to packet', showGoto], ['xb-mark', 'Mark', toggleMark], ['xb-nextmark', 'Next mark', nextMark], ['xb-prob', 'Problems list', showProblems]].forEach(function (b) {
       var btn = document.createElement('button');
       btn.className = 'btn ghost sm'; btn.type = 'button'; btn.id = b[0]; btn.textContent = t(b[1]);
       btn.addEventListener('click', b[2]);

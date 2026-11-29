@@ -15,6 +15,7 @@
     'Loading TabShark. Everything stays on this device.': 'جارٍ تحميل TabShark. كل شيء يبقى على جهازك.',
     'Open capture': 'فتح ملف التقاط',
     'Load Sample Capture': 'تحميل ملف تجريبي',
+    'PDF report': 'تقرير PDF',
     'Close': 'إغلاق',
     'How to use': 'طريقة الاستخدام',
     'Drop a capture to start': 'أفلت ملف التقاط للبدء',

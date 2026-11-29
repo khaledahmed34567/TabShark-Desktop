@@ -20,6 +20,7 @@
    With SERVICE_ACCOUNT set, the Worker also writes audit/{id} (type, time, IP cut to /24 or /48, uid or email hash), sets users/{uid}.status,
    lastLoginAt and emailConfirmedAt, and refuses sign-in when users/{uid}.status is 'blocked'.
      /ai/explain {text,lang} (signed in, verified) -> {ok,text,left}: optional Workers AI explanation of ONE anonymised finding (needs the AI binding; AI_OFF turns it off; 8/user/day, 120/day total)
+     /share/create|list|revoke (owner) and /share/otp|open (recipient): private end-to-end encrypted report share, see the block above shareOwner(); the Worker never has the key
    It never receives packet data. */
 const TEMPLATES = /*TEMPLATES*/ {};
 const SUBJECTS = /*SUBJECTS*/ {};
@@ -346,11 +347,98 @@ async function aiExplain(req, env, me) {
   await audit(env, req, 'ai_explain', { uid: me.uid });
   return json({ ok: true, text: out, left: Math.max(0, AI_USER - uc - 1) });
 }
+/* ---- Private shared security report. END-TO-END ENCRYPTED: the app encrypts the report with AES-GCM on the device; the key lives only in the link fragment (#...), which browsers never send.
+   This Worker stores ONLY the encrypted blob, the owner uid, the expiry and an HMAC of the recipient email (not the email). KV expiry deletes it; the owner can revoke it.
+   Owner routes (signed in, verified): /share/create {ct,iv,rcpts[1-3]:[{email,name}],ownerName,days,lang} (mails each allowed recipient a designed invite WITHOUT the key) -> {id,exp}; /share/list -> {items}; /share/revoke {id}.
+   Recipient routes (public, no account): /share/otp {id,email,lang} (always answers ok, mails a 6-digit code only when the email is the allowed one); /share/open {id,email,code} -> {ct,iv,created,exp}. ---- */
+const SHARE_MAX_B64 = 200000, SHARE_DAYS = [1, 3, 7], SHARE_USER_DAY = 5, SHARE_GLOBAL_DAY = 30, SHARE_OPENS = 20, SHARE_OTP_GLOBAL = 120, SHARE_RCPT = 3;
+const b64ok = (v, min) => typeof v === 'string' && v.length >= (min || 20) && v.length <= SHARE_MAX_B64 && /^[A-Za-z0-9_-]+={0,2}$/.test(v);
+const shareId = () => { const a = new Uint8Array(16); crypto.getRandomValues(a); return b64u(a); };
+const emailOk = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120;
+const maskMail = e => { const [n, d] = e.split('@'); return n.slice(0, 1) + '***@' + d; };
+const shareHash = (env, email) => hmac(env.HMAC_SECRET, 'share|' + email);
+async function shareOwner(path, req, env, me, b) {
+  if (!env.OTP) return json({ ok: false, error: 'server' }, 500);
+  if (!me.verified) return json({ ok: false, error: 'verify' }, 403);
+  if (await isBlocked(env, me.uid)) return json({ ok: false, error: 'blocked' }, 403);
+  const ik = 'shu:' + me.uid, now = Date.now();
+  let items = []; try { items = JSON.parse(await env.OTP.get(ik) || '[]'); } catch (e) { items = []; }
+  items = items.filter(x => x.e > now);
+  if (path === '/share/list') return json({ ok: true, items });
+  if (path === '/share/revoke') {
+    const id = String(b.id || ''); if (!/^[A-Za-z0-9_-]{16,32}$/.test(id)) return json({ ok: false, error: 'bad' }, 400);
+    if (!items.some(x => x.id === id)) return json({ ok: false, error: 'none' }, 404);
+    const rec = JSON.parse(await env.OTP.get('sh:' + id) || '{}');
+    await env.OTP.delete('sh:' + id); for (const h of rec.rh || []) await env.OTP.delete('shc:' + id + ':' + h.slice(0, 16));
+    await env.OTP.put(ik, JSON.stringify(items.filter(x => x.id !== id)), { expirationTtl: 700000 });
+    await audit(env, req, 'share_revoked', { uid: me.uid });
+    return json({ ok: true });
+  }
+  const nm = v => String(v == null ? '' : v).replace(/[<>&"'`\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60), seenE = {}, rc = [], days = Number(b.days);
+  (Array.isArray(b.rcpts) ? b.rcpts : []).forEach(x => { const e = String(x && x.email || '').trim().toLowerCase(), n = nm(x && x.name); if (!seenE[e]) { seenE[e] = 1; rc.push({ e, n }); } });
+  const ownerName = nm(b.ownerName), emails = rc.map(x => x.e);
+  if (!rc.length || rc.length > SHARE_RCPT || !rc.every(x => emailOk(x.e) && x.n) || !SHARE_DAYS.includes(days) || !b64ok(b.ct) || !b64ok(b.iv, 12) || b.iv.length > 40) return json({ ok: false, error: 'bad' }, 400);
+  if (items.length >= 20) return json({ ok: false, error: 'many' }, 429);
+  const day = new Date().toISOString().slice(0, 10), uk = 'shn:' + me.uid + ':' + day, gk = 'shg:' + day;
+  const uc = Number(await env.OTP.get(uk)) || 0, gc = Number(await env.OTP.get(gk)) || 0;
+  if (uc >= SHARE_USER_DAY) return json({ ok: false, error: 'rate' }, 429);
+  if (gc >= SHARE_GLOBAL_DAY) return json({ ok: false, error: 'busy' }, 429);
+  await env.OTP.put(uk, String(uc + 1), { expirationTtl: 172800 }); await env.OTP.put(gk, String(gc + 1), { expirationTtl: 172800 });
+  const id = shareId(), exp = now + days * 86400000, rh = [];
+  for (const e of emails) rh.push(await shareHash(env, e));
+  await env.OTP.put('sh:' + id, JSON.stringify({ o: me.uid, oe: me.email, on: ownerName, rh, ct: b.ct, iv: b.iv, c: now, e: exp, n: 0 }), { expirationTtl: days * 86400 + 3600 });
+  items.push({ id, c: now, e: exp, r: emails.map(maskMail) });
+  await env.OTP.put(ik, JSON.stringify(items), { expirationTtl: 700000 });
+  /* designed invite to each allowed recipient: who shared it, the report page (NO key in it) and when it expires. The private link with the key is sent by the owner. */
+  const site = (env.SITE_URL || 'https://tabshark.qd.je/').replace(/\/?$/, '/'), when = new Date(exp).toISOString().replace('T', ' ').slice(0, 16);
+  let invited = 0;
+  const who = (ownerName ? ownerName + ' (' + me.email + ')' : me.email);
+  for (const x of rc) { if (await sendMail(env, x.e, '', 'shareinvite', { owner: who, name: x.n, expires: when, action_url: site + '#/r/' + id })) invited++; }
+  await audit(env, req, 'share_created', { uid: me.uid });
+  return json({ ok: true, id, exp, invited });
+}
+async function shareOpen(path, req, env) {
+  let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
+  const id = String(b.id || ''), email = String(b.email || '').trim().toLowerCase();
+  if (!/^[A-Za-z0-9_-]{16,32}$/.test(id) || !env.OTP) return json({ ok: false, error: 'bad' }, 400);
+  const raw = await env.OTP.get('sh:' + id); let rec = null; try { rec = raw ? JSON.parse(raw) : null; } catch (e) { rec = null; }
+  const live = !!(rec && rec.e > Date.now());
+  if (path === '/share/meta') return live ? json({ ok: true, exp: rec.e, now: Date.now() }) : json({ ok: false, error: 'gone' }, 404);
+  if (!emailOk(email)) return json({ ok: false, error: 'bad' }, 400);
+  const eh = live ? await shareHash(env, email) : '', mine = live && (rec.rh || []).some(h => same(h, eh)), ck = 'shc:' + id + ':' + eh.slice(0, 16);
+  if (path === '/share/otp') {
+    const ip = req.headers.get('cf-connecting-ip') || 'x', ik = 'shi:' + (await sha(ip)), ic = Number(await env.OTP.get(ik)) || 0;
+    const dk = 'shd:' + new Date().toISOString().slice(0, 10), dc = Number(await env.OTP.get(dk)) || 0;
+    if (ic >= 6) return json({ ok: false, error: 'rate' }, 429);
+    if (dc >= SHARE_OTP_GLOBAL) return json({ ok: false, error: 'busy' }, 429);
+    await env.OTP.put(ik, String(ic + 1), { expirationTtl: 3600 });
+    if (mine) {
+      const sk = 'shs:' + id + ':' + eh.slice(0, 16), sent = Number(await env.OTP.get(sk)) || 0;
+      if (sent >= 5) return json({ ok: false, error: 'rate' }, 429);
+      await env.OTP.put(sk, String(sent + 1), { expirationTtl: 3600 }); await env.OTP.put(dk, String(dc + 1), { expirationTtl: 172800 });
+      const n = new Uint32Array(1); crypto.getRandomValues(n); const code = String(n[0] % 1000000).padStart(6, '0');
+      await env.OTP.put(ck, JSON.stringify({ h: await hmac(env.HMAC_SECRET, 'sharecode|' + id + '|' + eh + '|' + code), tries: 0 }), { expirationTtl: CODE_TTL });
+      await sendMail(env, email, code, 'sharecode');
+    }
+    return json({ ok: true });
+  }
+  const craw = await env.OTP.get(ck);
+  if (!craw || !mine) return json({ ok: false, error: craw ? 'wrong' : 'expired' }, craw ? 400 : 410);
+  const c = JSON.parse(craw);
+  if (c.tries >= MAX_TRIES) { await env.OTP.delete(ck); return json({ ok: false, error: 'locked' }, 429); }
+  if (!same(await hmac(env.HMAC_SECRET, 'sharecode|' + id + '|' + eh + '|' + String(b.code || '').replace(/\D/g, '')), c.h)) { c.tries++; await env.OTP.put(ck, JSON.stringify(c), { expirationTtl: CODE_TTL }); return json({ ok: false, error: 'wrong', left: MAX_TRIES - c.tries }, 400); }
+  await env.OTP.delete(ck);
+  if (rec.n >= SHARE_OPENS) return json({ ok: false, error: 'limit' }, 429);
+  rec.n++; await env.OTP.put('sh:' + id, JSON.stringify(rec), { expirationTtl: Math.max(60, Math.ceil((rec.e - Date.now()) / 1000) + 3600) });
+  await audit(env, req, 'share_opened', { eh: await sha(email) });
+  return json({ ok: true, ct: rec.ct, iv: rec.iv, created: rec.c, exp: rec.e, now: Date.now(), owner: rec.oe || '', ownerName: rec.on || '' });
+}
 async function handle(req, env) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return json({ ok: false, error: 'method' }, 405);
   const path = new URL(req.url).pathname;
   if (path === '/contact') return contactRoute(req, env);
+  if (path === '/share/otp' || path === '/share/open' || path === '/share/meta') return shareOpen(path, req, env);
   if (path === '/verify/confirm') return verifyConfirm(req, env);
   if (path === '/login' || path === '/reset/send' || path === '/reset/confirm') return publicRoutes(path, req, env);
   const me = await who(req, env);
@@ -358,6 +446,7 @@ async function handle(req, env) {
   if (path.startsWith('/admin/')) return adminRoutes(path, req, env, me);
   if (path === '/verify/send') return verifySend(req, env, me);
   if (path === '/ai/explain') return aiExplain(req, env, me);
+  if (path === '/share/create' || path === '/share/list' || path === '/share/revoke') { let sb = {}; try { sb = await req.json(); } catch (e) { sb = {}; } return shareOwner(path, req, env, me, sb); }
   let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
   if (!okDevice(b.deviceId)) return json({ ok: false, error: 'bad' }, 400);
   const trust = await hmac(env.HMAC_SECRET, 'dev|' + me.uid + '|' + b.deviceId);

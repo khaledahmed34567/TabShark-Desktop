@@ -178,11 +178,47 @@
     return out;
   }
 
+  /* ---------- exposed credentials: service, host, packet, username and a MASKED password. The full password is never stored or returned. ---------- */
+  function maskPw(v) { v = String(v == null ? '' : v); var n = v.length; if (!n) return ''; return (n >= 6 ? v.slice(0, 2) : n >= 3 ? v.slice(0, 1) : '') + '****'; }
+  function dec(v) { try { return decodeURIComponent(String(v).replace(/\+/g, ' ')); } catch (e) { return String(v); } }
+  var PWK = 'password|passwd|passphrase|pwd|pass', USK = 'username|user_?name|userid|user|login|email|uid';
+  function credentials(pk) {
+    var out = [], seen = {}, flowUser = {}, telnet = {};
+    var put = function (e) { var k = [e.service, e.host, e.user, e.pw, e.pkt].join('|'); if (!seen[k]) { seen[k] = 1; out.push(e); } };
+    pk.forEach(function (p) {
+      var m = p.m; if (!m.tcp || !m.tcp.len || !m.ipDst) return;
+      var s = txt(p), dp = m.dp, addr = m.ipDst + ':' + dp, fk = m.ipSrc + '>' + m.ipDst + ':' + m.sp, mm;
+      if (dp === 21 || dp === 110) {
+        var svc = dp === 21 ? 'FTP' : 'POP3';
+        if ((mm = /^USER ([^\r\n]*)/i.exec(s))) flowUser[fk] = mm[1];
+        else if ((mm = /^PASS ([^\r\n]*)/i.exec(s))) put({ service: svc, host: m.ipDst, addr: addr, pkt: p.no, user: flowUser[fk] || '', pw: maskPw(mm[1]) });
+      } else if (dp === 143) {
+        if ((mm = /^\S+\s+LOGIN\s+(?:"([^"]*)"|(\S+))\s+(?:"([^"]*)"|([^\s\r\n]+))/i.exec(s))) put({ service: 'IMAP', host: m.ipDst, addr: addr, pkt: p.no, user: mm[1] != null ? mm[1] : mm[2], pw: maskPw(mm[3] != null ? mm[3] : mm[4]) });
+      } else if (dp === 23) {
+        if (!telnet[fk]) { telnet[fk] = 1; put({ service: 'Telnet', host: m.ipDst, addr: addr, pkt: p.no, user: '', pw: '', typed: true }); }
+      } else if (/^(GET|POST|PUT|PATCH|DELETE|HEAD) /.test(s) || m.method) {
+        var h = (/^Host:\s*([^\r\n\s]+)/im.exec(s) || [])[1] || m.ipDst, ent = { service: 'HTTP', host: h, addr: addr, pkt: p.no, user: '', pw: '' };
+        if ((mm = /^Authorization:\s*Basic\s+([A-Za-z0-9+\/=]+)/im.exec(s))) {
+          var d = ''; try { d = atob(mm[1]); } catch (e) { d = ''; }
+          var i = d.indexOf(':'); if (i >= 0) { put({ service: 'HTTP Basic', host: h, addr: addr, pkt: p.no, user: d.slice(0, i), pw: maskPw(d.slice(i + 1)) }); return; }
+        }
+        var pw = new RegExp('(?:[?&\\s]|^)(?:' + PWK + ')=([^&\\s]*)', 'i').exec(s) || new RegExp('"(?:' + PWK + ')"\\s*:\\s*"([^"]*)"', 'i').exec(s);
+        if (pw) {
+          var us = new RegExp('(?:[?&\\s]|^)(?:' + USK + ')=([^&\\s]*)', 'i').exec(s) || new RegExp('"(?:' + USK + ')"\\s*:\\s*"([^"]*)"', 'i').exec(s);
+          ent.user = us ? dec(us[1]) : ''; ent.pw = maskPw(dec(pw[1])); put(ent); return;
+        }
+        var tk = /(?:[?&\s]|^)(?:api_?key|token|secret)=([^&\s]*)/i.exec(s);
+        if (tk) { ent.service = 'HTTP token'; ent.pw = maskPw(dec(tk[1])); put(ent); }
+      }
+    });
+    return out;
+  }
+
   function findings(packets) {
     var all = [].concat(cleartext(packets), portScan(packets), arpSpoof(packets), beacon(packets), dnsTunnel(packets), simple(packets));
     all.sort(function (a, b) { return ORDER[a.sev] - ORDER[b.sev] || b.count - a.count; });
     return all;
   }
   var count = function (list) { var c = { critical: 0, high: 0, medium: 0, low: 0, info: 0 }; list.forEach(function (f) { c[f.sev]++; }); return c; };
-  App.findings = findings; App.findingsCount = count; App.findingsText = pick;
+  App.credentials = credentials; App.findings = findings; App.findingsCount = count; App.findingsText = pick;
 })();

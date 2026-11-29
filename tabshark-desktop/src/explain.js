@@ -53,7 +53,7 @@
       '.fnd h4{margin:0 0 6px;font-size:14px;color:var(--text,#eee);text-transform:none;letter-spacing:0}.fnd p{margin:4px 0;font-size:13px;line-height:1.5}.fnd .lb{color:var(--text-2,#9a9a9a);font-size:12px}' +
       '.sevchip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin-inline-end:8px;color:#0c0c0c}.sev-critical{background:#f87171}.sev-high{background:#fb923c}.sev-medium{background:#facc15}.sev-low{background:#5eead4}.sev-info{background:#94a3b8}' +
       '.aibox{border:1px solid var(--border,#2a2a2a);border-radius:10px;padding:10px 14px;margin:0 0 12px}.aibox label{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;cursor:pointer}.aibox small{display:block;margin-top:6px;color:var(--text-2,#9a9a9a);line-height:1.5}' +
-      '.aisend{margin-top:8px;border:1px dashed #14B8A6;border-radius:8px;padding:10px}.aisend pre{white-space:pre-wrap;word-break:break-word;margin:6px 0;font:12px ui-monospace,Consolas,monospace;direction:ltr;text-align:left;user-select:text}.aisend .row{display:flex;gap:8px;margin-top:8px}' +
+      '.aisend{margin-top:8px;border:1px dashed #14B8A6;border-radius:8px;padding:10px}.aisend pre{white-space:pre-wrap;word-break:break-word;margin:6px 0;font:12px ui-monospace,Consolas,monospace;direction:ltr;text-align:left;user-select:text}.airow{display:flex;gap:8px;margin-top:8px}' +
       '.aians{margin-top:8px;border-inline-start:3px solid #14B8A6;padding:4px 10px;font-size:13px;line-height:1.6;white-space:pre-wrap;user-select:text}.aians small{display:block;color:var(--text-2,#9a9a9a);margin-top:6px}.aierr{color:#fca5a5;font-size:13px;margin-top:6px}';
     document.head.appendChild(st);
   }
@@ -84,7 +84,7 @@
   function preview(el, list, btn) {
     var card = btn.closest('.fnd'), f = list[Number(card.getAttribute('data-i'))], L = S[lang()], slot = card.querySelector('.aislot');
     var text = payload(f), lg = lang();
-    slot.innerHTML = '<div class="aisend"><div class="lb">' + esc(L.willSend) + '</div><pre class="aitext">' + esc(text + '\nAnswer language: ' + (lg === 'ar' ? 'Arabic' : 'English'))+'</pre><div class="row"><button class="btn sm aisendbtn" type="button">' + esc(L.send) + '</button><button class="btn ghost sm aicancel" type="button">' + esc(L.cancel) + '</button></div></div>';
+    slot.innerHTML = '<div class="aisend"><div class="lb">' + esc(L.willSend) + '</div><pre class="aitext">' + esc(text + '\nAnswer language: ' + (lg === 'ar' ? 'Arabic' : 'English'))+'</pre><div class="airow"><button class="btn sm aisendbtn" type="button">' + esc(L.send) + '</button><button class="btn ghost sm aicancel" type="button">' + esc(L.cancel) + '</button></div></div>';
     btn.hidden = true;
     slot.querySelector('.aicancel').addEventListener('click', function () { slot.innerHTML = ''; btn.hidden = false; });
     slot.querySelector('.aisendbtn').addEventListener('click', function () { send(slot, btn, text, lg); });

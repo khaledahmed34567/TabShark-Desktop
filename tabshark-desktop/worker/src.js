@@ -10,6 +10,8 @@
      /reset/send {email} and /reset/confirm {email,code,password} (email code, 2 sends per 3 hours per email, 4 wrong codes lock;
        needs the SERVICE_ACCOUNT secret, otherwise answers 501 not_configured and the site falls back to Firebase's link mail).
      SMS is not used: Firebase phone auth needs a billing account. sendSms() is a hook for a free provider (SMS_WEBHOOK_URL).
+     /contact {name,email,message,lang,hp} (public) -> {ok,receipt}: mails the team (reply-to the sender) and sends the automatic receipt; honeypot hp, 3/IP/hour, 2/email/day, 80/day
+     /admin/users|user|status|revoke|audit|support|contact|ticket (admin panel API; ADMIN_EMAILS allowlist + verified email, via the service account)
      /mail/welcome  {deviceId, deviceToken}  -> {ok} (once per user, only from a verified device)
      /device/revoke {deviceId, deviceToken, target} -> {ok} (a trusted device signs another device out; the target must verify a code again)
    With SERVICE_ACCOUNT set, the Worker also writes audit/{id} (type, time, IP cut to /24 or /48, uid or email hash), sets users/{uid}.status,
@@ -32,7 +34,7 @@ async function who(req, env) {
   const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=' + encodeURIComponent(env.FIREBASE_API_KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ idToken: m[1] }) });
   if (!r.ok) return null;
   const u = ((await r.json()).users || [])[0];
-  return u && u.localId && u.email ? { uid: u.localId, email: u.email } : null;
+  return u && u.localId && u.email ? { uid: u.localId, email: u.email, verified: !!u.emailVerified } : null;
 }
 const okDevice = d => typeof d === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(d);
 const mask = e => { const [n, d] = e.split('@'); return n.slice(0, 2) + '***@' + d; };
@@ -175,13 +177,100 @@ async function publicRoutes(path, req, env) {
   }
   return json({ ok: false, error: 'route' }, 404);
 }
+/* Public contact form: message goes to the team mailbox (reply-to = sender), sender gets the automatic receipt.
+   Abuse limits (free Brevo plan): honeypot field, 3 per IP per hour, 2 per email per day, 80 per day in total. Plain text only. */
+const CONTACT_IP = 3, CONTACT_EMAIL = 2, CONTACT_DAY = 80;
+const clean = (x, n) => String(x == null ? '' : x).replace(/[\u0000-\u001f\u007f]+/g, ' ').trim().slice(0, n);
+async function contactRoute(req, env) {
+  let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
+  if (b.hp) return json({ ok: true, receipt: true });
+  const name = clean(b.name, 80), email = clean(b.email, 120).toLowerCase(), msg = String(b.message == null ? '' : b.message).replace(/\r\n/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+  if (!name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || msg.length < 5 || msg.length > 3000) return json({ ok: false, error: 'bad' }, 400);
+  const ip = req.headers.get('cf-connecting-ip') || 'x', ik = 'ci:' + (await sha(ip)), ek = 'ce:' + (await sha(email)), gk = 'cg:' + new Date().toISOString().slice(0, 10);
+  const ic = Number(await env.OTP.get(ik)) || 0, ec = Number(await env.OTP.get(ek)) || 0, gc = Number(await env.OTP.get(gk)) || 0;
+  if (ic >= CONTACT_IP || ec >= CONTACT_EMAIL) return json({ ok: false, error: 'rate' }, 429);
+  if (gc >= CONTACT_DAY) return json({ ok: false, error: 'busy' }, 429);
+  await env.OTP.put(ik, String(ic + 1), { expirationTtl: 3600 }); await env.OTP.put(ek, String(ec + 1), { expirationTtl: 86400 }); await env.OTP.put(gk, String(gc + 1), { expirationTtl: 172800 });
+  const from = env.MAIL_FROM || 'contact@tabshark.qd.je', team = env.TEAM_MAIL || from;
+  const text = 'From: ' + name + ' <' + email + '>\nLanguage: ' + (b.lang === 'ar' ? 'ar' : 'en') + '\nTime: ' + new Date().toISOString() + '\nNetwork: ' + (truncIp(ip) || 'unknown') + '\n\n' + msg + '\n';
+  const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json' },
+    body: JSON.stringify({ sender: { name: 'TabShark contact form', email: from }, to: [{ email: team }], replyTo: { email, name }, subject: '[TabShark contact] ' + name, textContent: text }) });
+  if (!r.ok) return json({ ok: false, error: 'mail_failed' }, 502);
+  if (env.SERVICE_ACCOUNT) { try { await fsAdmin(env, 'POST', '/contact', { fields: { name: FSV(name), email: FSV(email), message: FSV(msg), lang: FSV(b.lang === 'ar' ? 'ar' : 'en'), at: FSV(new Date()), status: FSV('open') } }); } catch (e) { /* the mailbox copy is the main one */ } }
+  const receipt = await sendMail(env, email, '', 'autoreply');
+  await audit(env, req, 'contact_sent', { eh: await sha(email) });
+  return json({ ok: true, receipt });
+}
+/* ---- Admin API for the separate admin panel. Server-side allowlist: ADMIN_EMAILS (default contact@tabshark.qd.je) AND a verified email.
+   Everything goes through the service account, so the browser never gets broad Firestore access. Needs SERVICE_ACCOUNT. ---- */
+const plainField = x => x.stringValue != null ? x.stringValue : x.timestampValue != null ? x.timestampValue : x.integerValue != null ? Number(x.integerValue) : x.booleanValue;
+const plainDoc = d => { const o = { id: String(d.name || '').split('/').pop() }; const f = d.fields || {}; Object.keys(f).forEach(k => { o[k] = plainField(f[k]); }); return o; };
+const pick = (o, keys) => { const r = {}; keys.forEach(k => { if (o[k] !== undefined) r[k] = o[k]; }); return r; };
+const isAdminUser = (env, me) => me.verified && String(env.ADMIN_EMAILS || 'contact@tabshark.qd.je').toLowerCase().split(',').map(x => x.trim()).includes(me.email.toLowerCase());
+async function fsList(env, path, extra) {
+  const r = await fsAdmin(env, 'GET', path, null, '?pageSize=100' + (extra || ''));
+  return r.ok ? (r.data.documents || []).map(plainDoc) : [];
+}
+async function adminRoutes(path, req, env, me) {
+  if (!env.SERVICE_ACCOUNT) return json({ ok: false, error: 'not_configured' }, 501);
+  if (!isAdminUser(env, me)) { await audit(env, req, 'admin_denied', { uid: me.uid }); return json({ ok: false, error: 'forbidden' }, 403); }
+  let b = {}; try { b = await req.json(); } catch (e) { b = {}; }
+  const okUid = u => typeof u === 'string' && /^[A-Za-z0-9]{10,40}$/.test(u);
+  if (path === '/admin/users') {
+    const list = await fsList(env, '/users');
+    return json({ ok: true, users: list.map(u => pick(u, ['id', 'email', 'name', 'phone', 'status', 'createdAt', 'lastLoginAt', 'emailConfirmedAt', 'channelConsent'])).map(u => Object.assign({ status: 'active' }, u)) });
+  }
+  if (path === '/admin/user') {
+    if (!okUid(b.uid)) return json({ ok: false, error: 'bad' }, 400);
+    const devices = (await fsList(env, '/users/' + b.uid + '/devices')).map(d => pick(d, ['id', 'label', 'verifiedAt', 'lastSeen']));
+    const events = (await fsList(env, '/users/' + b.uid + '/events', '&orderBy=at%20desc')).slice(0, 20).map(d => pick(d, ['id', 'type', 'at']));
+    const revoked = [];
+    for (const d of devices) if (await env.OTP.get('rev:' + b.uid + ':' + d.id)) revoked.push(d.id);
+    return json({ ok: true, devices, events, revoked });
+  }
+  if (path === '/admin/status') {
+    if (!okUid(b.uid) || !['active', 'blocked'].includes(b.status)) return json({ ok: false, error: 'bad' }, 400);
+    if (b.uid === me.uid) return json({ ok: false, error: 'self' }, 400);
+    const up = await admin(env, 'accounts:update', { localId: b.uid, disableUser: b.status === 'blocked' });
+    if (!up.ok) return json({ ok: false, error: 'server' }, 502);
+    const r = await fsAdmin(env, 'PATCH', '/users/' + b.uid, { fields: { status: FSV(b.status) } }, '?updateMask.fieldPaths=status');
+    if (!r.ok) return json({ ok: false, error: 'server' }, 502);
+    await audit(env, req, b.status === 'blocked' ? 'admin_blocked' : 'admin_unblocked', { uid: b.uid });
+    return json({ ok: true });
+  }
+  if (path === '/admin/revoke') {
+    if (!okUid(b.uid) || !okDevice(b.target)) return json({ ok: false, error: 'bad' }, 400);
+    await env.OTP.put('rev:' + b.uid + ':' + b.target, '1');
+    await fsAdmin(env, 'DELETE', '/users/' + b.uid + '/devices/' + b.target);
+    await audit(env, req, 'admin_device_revoked', { uid: b.uid });
+    return json({ ok: true });
+  }
+  if (path === '/admin/audit') {
+    const list = await fsList(env, '/audit', '&orderBy=at%20desc');
+    return json({ ok: true, events: list.map(e => pick(e, ['id', 'type', 'at', 'ip', 'uid', 'emailHash'])) });
+  }
+  if (path === '/admin/support' || path === '/admin/contact') {
+    const coll = path === '/admin/support' ? '/support' : '/contact', ord = path === '/admin/support' ? 'createdAt' : 'at';
+    const list = await fsList(env, coll, '&orderBy=' + ord + '%20desc');
+    return json({ ok: true, items: list.map(e => pick(e, ['id', 'name', 'email', 'subject', 'message', 'status', 'lang', 'createdAt', 'at'])) });
+  }
+  if (path === '/admin/ticket') {
+    const coll = b.kind === 'contact' ? '/contact/' : '/support/';
+    if (typeof b.id !== 'string' || !/^[A-Za-z0-9]{8,40}$/.test(b.id) || !['open', 'closed'].includes(b.status)) return json({ ok: false, error: 'bad' }, 400);
+    const r = await fsAdmin(env, 'PATCH', coll + b.id, { fields: { status: FSV(b.status) } }, '?updateMask.fieldPaths=status&currentDocument.exists=true');
+    return r.ok ? json({ ok: true }) : json({ ok: false, error: 'server' }, 502);
+  }
+  return json({ ok: false, error: 'route' }, 404);
+}
 async function handle(req, env) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return json({ ok: false, error: 'method' }, 405);
   const path = new URL(req.url).pathname;
+  if (path === '/contact') return contactRoute(req, env);
   if (path === '/login' || path === '/reset/send' || path === '/reset/confirm') return publicRoutes(path, req, env);
   const me = await who(req, env);
   if (!me) return json({ ok: false, error: 'auth' }, 401);
+  if (path.startsWith('/admin/')) return adminRoutes(path, req, env, me);
   let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
   if (!okDevice(b.deviceId)) return json({ ok: false, error: 'bad' }, 400);
   const trust = await hmac(env.HMAC_SECRET, 'dev|' + me.uid + '|' + b.deviceId);

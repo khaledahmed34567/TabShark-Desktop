@@ -58,7 +58,9 @@ function boot(opts = {}) {
   w.eval(read('app.js')); w.eval(read('extras.js'));
   w.eval(read('cloud-config.js'));
   w.TABSHARK_CLOUD.otpUrl = '';
+  w.TABSHARK_CLOUD.requireAccount = !!opts.gate;
   w.TABSHARK_CLOUD.apiKey = opts.key === '' ? '' : (opts.key || 'TESTKEY');
+  if (opts.pre) opts.pre(w);
   w.eval(read('account.js')); w.eval(read('i18n.js'));
   return { w, fb, A: w.TabSharkAccount };
 }
@@ -228,4 +230,66 @@ test('without otpUrl the device check is skipped and the dialog shows the code f
 test('shipped config: public web key, project and the live OTP Worker address are set; no secrets', () => {
   const c = read('cloud-config.js');
   assert.match(c, /otpUrl: 'https:\/\/tabshark-otp\.[a-z0-9-]+\.workers\.dev'/); assert.match(c, /AIza[\w-]{35}/); assert.ok(!/secret|private|brevo|service/i.test(c.replace(/not from hiding them/, '')));
+});
+
+const $ = (w, id) => w.document.getElementById(id);
+const submit = (w, form) => form.dispatchEvent(new w.Event('submit', { bubbles: true, cancelable: true }));
+test('shipped config requires an account', () => { assert.match(read('cloud-config.js'), /requireAccount: true/); });
+test('gate: first launch shows the sign-in screen and locks the app until signed in', async () => {
+  const { w, A } = boot({ gate: true }); await tick(40);
+  assert.ok($(w, 'xgate'), 'gate is shown'); assert.ok($(w, 'app').hasAttribute('inert'), 'app is locked');
+  assert.match($(w, 'xgate').textContent, /Sign in to use TabShark/);
+  assert.ok(!$(w, 'xgate').querySelector('#xg-extra').hidden === false, 'sign-up fields hidden on sign-in');
+  $(w, 'xg-email').value = 'nobody@example.com'; $(w, 'xg-pass').value = 'password123'; submit(w, $(w, 'xgate').querySelector('form')); await tick(60);
+  assert.ok($(w, 'xgate'), 'wrong login keeps the gate'); assert.match($(w, 'xgate').textContent, /Wrong email or password/);
+  assert.equal(A.session(), null);
+});
+test('gate: sign-up needs a name, saves name, phone and consent, then unlocks', async () => {
+  const { w, fb, A } = boot({ gate: true }); await tick(40);
+  $(w, 'xg-toggle').click(); await tick(10);
+  assert.equal($(w, 'xg-extra').hidden, false);
+  $(w, 'xg-email').value = 'new@example.com'; $(w, 'xg-pass').value = 'password123'; submit(w, $(w, 'xgate').querySelector('form')); await tick(40);
+  assert.match($(w, 'xgate').textContent, /Enter your name/); assert.ok(!fb.log.some(l => l.url.includes('accounts:signUp')), 'nothing is created without a name');
+  $(w, 'xg-name').value = 'Ali'; $(w, 'xg-phone').value = '+20 100 000 0000'; $(w, 'xg-consent').checked = true; submit(w, $(w, 'xgate').querySelector('form')); await tick(120);
+  assert.equal($(w, 'xgate'), null, 'gate removed'); assert.ok(!$(w, 'app').hasAttribute('inert'));
+  const patch = fb.log.find(l => l.method === 'PATCH' && /users\/u0/.test(l.url) && l.body.fields.name);
+  assert.equal(patch.body.fields.name.stringValue, 'Ali'); assert.equal(patch.body.fields.phone.stringValue, '+201000000000'); assert.equal(patch.body.fields.channelConsent.booleanValue, true); assert.ok(patch.body.fields.channelConsentAt);
+  assert.ok(!JSON.stringify(patch.body).includes('password123'));
+});
+test('gate: a bad phone is refused; phone is optional', async () => {
+  const { A } = boot({ gate: true });
+  await assert.rejects(() => A.signUpFull('p@example.com', 'password123', { name: 'A', phone: 'abc' }), e => e.code === 'PHONE');
+  await A.signUpFull('q@example.com', 'password123', { name: 'A', phone: '', consent: false });
+});
+test('gate: an existing signed-in, verified user passes on launch; signing out brings the gate back', async () => {
+  const { w, A } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' })); } });
+  await tick(80);
+  assert.equal($(w, 'xgate'), null, 'no gate when the session is valid');
+  w.document.getElementById('xb-account').click(); await tick(60);
+  $(w, 'xa-out').click(); await tick(40);
+  assert.ok($(w, 'xgate'), 'gate is back after sign-out'); assert.equal(A.session(), null);
+});
+test('gate: a new device must pass the emailed code before the app opens', async () => {
+  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' })); w.TABSHARK_CLOUD.otpUrl = 'https://x.example.workers.dev'; const base = w.fetch; w.fetch = async (u, o) => String(u).startsWith('https://x.example') ? { ok: true, status: 200, json: async () => ({ ok: true, trusted: false }) } : base(u, o); } });
+  await tick(80);
+  assert.ok($(w, 'xgate') && $(w, 'xg-code') && $(w, 'xg-dsend'), 'device code screen'); assert.ok($(w, 'app').hasAttribute('inert'));
+});
+test('gate offline: first launch is blocked with a clear message; a recently verified device keeps working', async () => {
+  const off = w => { w.fetch = async () => { throw new TypeError('network'); }; };
+  const sess = w => w.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' }));
+  let b = boot({ gate: true, pre: off }); await tick(60);
+  assert.match($(b.w, 'xgate').textContent, /Sign in to use TabShark/);
+  $(b.w, 'xg-email').value = 'a@example.com'; $(b.w, 'xg-pass').value = 'password123'; submit(b.w, $(b.w, 'xgate').querySelector('form')); await tick(60);
+  assert.match($(b.w, 'xgate').textContent, /No internet connection/, 'first sign-in offline is refused with a clear message');
+  b = boot({ gate: true, pre: w => { sess(w); off(w); } }); await tick(60);
+  assert.match($(b.w, 'xgate').textContent, /Connect to the internet/, 'signed in but never verified: still blocked');
+  b = boot({ gate: true, pre: w => { sess(w); off(w); w.localStorage.setItem('tabshark.lastok', String(Date.now() - 2 * 86400000)); } }); await tick(60);
+  assert.equal($(b.w, 'xgate'), null, 'verified 2 days ago: offline grace');
+  b = boot({ gate: true, pre: w => { sess(w); off(w); w.localStorage.setItem('tabshark.lastok', String(Date.now() - 9 * 86400000)); } }); await tick(60);
+  assert.ok($(b.w, 'xgate'), 'verified 9 days ago: grace over');
+});
+test('gate: Arabic wording and no gate when accounts are off', async () => {
+  const { w } = boot({ gate: true, lang: 'ar' }); await tick(40);
+  assert.match($(w, 'xgate').textContent, /سجّل الدخول لاستخدام TabShark/);
+  const o = boot({ gate: true, key: '' }); await tick(40); assert.equal($(o.w, 'xgate'), null);
 });

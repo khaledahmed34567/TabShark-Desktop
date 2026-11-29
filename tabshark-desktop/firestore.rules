@@ -26,6 +26,10 @@ service cloud.firestore {
         && request.resource.data.status in ['active', 'blocked'];
     }
     // Security log written only by the Worker (type, time, shortened IP, uid or email hash). Admin read only.
+    // Contact-form messages, stored by the Worker for the admin panel. Admin read only.
+    match /contact/{id} {
+      allow read: if isAdmin();
+    }
     match /audit/{id} {
       allow read: if isAdmin();
     }

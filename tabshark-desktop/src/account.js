@@ -38,6 +38,11 @@
     'Wrong code.': 'الرمز غير صحيح.', 'Code expired. Send a new one.': 'انتهت صلاحية الرمز. أرسل رمزاً جديداً.',
     'Too many wrong codes. Send a new one.': 'محاولات خاطئة كثيرة. أرسل رمزاً جديداً.', 'Wait a minute before sending another code.': 'انتظر دقيقة قبل إرسال رمز آخر.',
     'Could not send the email. Try again later.': 'تعذر إرسال الرسالة. حاول لاحقاً.', 'Device verified.': 'تم تأكيد الجهاز.',
+    'Sign in to use TabShark': 'سجّل الدخول لاستخدام TabShark', 'An account is required to use the app. Packet captures still stay on your device.': 'الحساب مطلوب لاستخدام التطبيق. ملفات الالتقاط تبقى على جهازك.',
+    'Name': 'الاسم', 'Phone number (optional)': 'رقم الهاتف (اختياري)', 'I agree to join the TabShark app channel (news and updates). You can change this later.': 'أوافق على الانضمام إلى قناة تطبيق TabShark (أخبار وتحديثات). يمكنك تغيير ذلك لاحقاً.',
+    'Enter your name.': 'اكتب اسمك.', 'Enter a valid phone number or leave it empty.': 'اكتب رقم هاتف صحيحاً أو اتركه فارغاً.',
+    'Connect to the internet to sign in the first time.': 'اتصل بالإنترنت لتسجيل الدخول أول مرة.', 'This account is blocked. Contact the team.': 'هذا الحساب محظور. تواصل مع الفريق.',
+    'Continue': 'متابعة',
     'Please wait...': 'يرجى الانتظار...', 'Close': 'إغلاق', 'Cancel': 'إلغاء', 'Yes, delete': 'نعم، احذف'
   };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
@@ -191,7 +196,7 @@
     document.body.appendChild(el);
     return el;
   }
-  var NOTE = function () { return '<p class="xnote">' + esc(t('Only your email, and the saved filters and language you choose to sync, are stored. Packet captures and their contents never leave your device.')) + '<br>' + esc(t('The app works fully without an account.')) + '</p>'; };
+  var NOTE = function () { return '<p class="xnote">' + esc(t('Only your email, and the saved filters and language you choose to sync, are stored. Packet captures and their contents never leave your device.')) + (required() ? '' : '<br>' + esc(t('The app works fully without an account.'))) + '</p>'; };
   function msg(el, text, ok) { var m = el.querySelector('.xmsg'); if (m) { m.textContent = text; m.className = 'xmsg ' + (ok ? 'ok' : 'err'); } }
   async function run(el, btn, fn, okText) {
     btn.disabled = true; msg(el, t('Please wait...'), true);
@@ -258,12 +263,97 @@
     el.querySelector('#xa-down').addEventListener('click', function () {
       run(el, el.querySelector('#xa-down'), download).then(function (r) { msg(el, r ? t('Synced.') : t('Nothing saved in the cloud yet.'), !!r); }, function () {});
     });
-    el.querySelector('#xa-out').addEventListener('click', function () { signOut(); showForm(); });
+    el.querySelector('#xa-out').addEventListener('click', function () { signOut(); if (required()) { var d = $('xaccount'); if (d) d.remove(); gate(); } else showForm(); });
     el.querySelector('#xa-del').addEventListener('click', function () {
       if (!window.confirm(t('Delete account and cloud data?'))) return;
-      run(el, el.querySelector('#xa-del'), deleteAccount).then(function () { showForm(); msg($('xaccount'), t('Account deleted.'), true); }, function () {});
+      run(el, el.querySelector('#xa-del'), deleteAccount).then(function () { if (required()) { var d = $('xaccount'); if (d) d.remove(); gate(); } else { showForm(); msg($('xaccount'), t('Account deleted.'), true); } }, function () {});
     });
     if (justCreated) msg(el, t('Verification email sent. Open the link in it, then press Check again.'), true); else check();
+  }
+
+  /* ---------------- required account (the sign-in gate) ----------------
+     The app is locked behind this screen until the user is signed in AND this device passed the emailed code.
+     Offline: a device that was verified in the last GRACE_DAYS days keeps working; a first launch needs internet once. */
+  var OKEY = 'tabshark.lastok', GRACE_DAYS = 7;
+  function markOk() { try { localStorage.setItem(OKEY, String(Date.now())); } catch (e) { /* ok */ } }
+  function withinGrace() { try { var v = Number(localStorage.getItem(OKEY) || 0); return v > 0 && Date.now() - v < GRACE_DAYS * 86400000 && Date.now() >= v; } catch (e) { return false; } }
+  function required() { return enabled() && cfg.requireAccount !== false; }
+  function cleanProfile(p) {
+    p = p || {}; var name = String(p.name || '').trim().slice(0, 80), phone = String(p.phone || '').replace(/[\s()-]/g, '');
+    if (!name) throw fail('Enter your name.', 'NAME');
+    if (phone && !/^\+?\d{6,15}$/.test(phone)) throw fail('Enter a valid phone number or leave it empty.', 'PHONE');
+    return { name: name, phone: phone, consent: !!p.consent };
+  }
+  async function saveProfile(pr) {
+    var s = session(), now = new Date().toISOString();
+    var f = { email: { stringValue: s.email }, lang: { stringValue: lang() }, name: { stringValue: pr.name }, phone: { stringValue: pr.phone }, channelConsent: { booleanValue: pr.consent }, createdAt: { timestampValue: now }, updatedAt: { timestampValue: now } };
+    if (pr.consent) f.channelConsentAt = { timestampValue: now };
+    await call(docUrl(s.uid) + '?' + Object.keys(f).map(function (k) { return 'updateMask.fieldPaths=' + k; }).join('&'), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify({ fields: f }) });
+  }
+  async function signUpFull(email, pw, profile) {
+    var pr = cleanProfile(profile); validate(String(email || '').trim(), pw, true);
+    var r = await signUp(email, pw);
+    try { await saveProfile(pr); } catch (e) { /* the account exists; the profile can be completed later */ }
+    return r;
+  }
+  /* 'ok' | 'login' | 'device' | 'offline' */
+  async function gateState() {
+    var s = session(); if (!s) return 'login';
+    try { await token(); } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; signOut(); return 'login'; }
+    try { if (!(await deviceTrusted())) return 'device'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; return 'device'; }
+    markOk(); return 'ok';
+  }
+  function lock(on) { var a = $('app'); if (a) { if (on) a.setAttribute('inert', ''); else a.removeAttribute('inert'); } }
+  function gateShell(body) {
+    var old = $('xgate'); if (old) old.remove();
+    var el = document.createElement('div'); el.id = 'xgate'; el.className = 'xgate'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', t('Sign in to use TabShark'));
+    el.innerHTML = '<div class="dialog xdialog xaccount"><img class="xlogo" src="wordmark.png" alt="TabShark" height="28"><h2 class="xtitle">' + esc(t('Sign in to use TabShark')) + '</h2>' +
+      '<p>' + esc(t('An account is required to use the app. Packet captures still stay on your device.')) + '</p>' + body + '</div>';
+    document.body.appendChild(el); lock(true); return el;
+  }
+  function gateDone() { var g = $('xgate'); if (g) g.remove(); lock(false); var ev; try { ev = new window.CustomEvent('tabshark:unlocked'); document.dispatchEvent(ev); } catch (e) { /* ok */ } }
+  function gateLogin(up) {
+    var el = gateShell('<form class="xform" novalidate>' +
+      '<label>' + esc(t('Email')) + '<input id="xg-email" type="email" autocomplete="email" dir="ltr"></label>' +
+      '<label>' + esc(t('Password')) + '<input id="xg-pass" type="password" autocomplete="current-password" dir="ltr" placeholder="' + esc(t('At least 8 characters')) + '"></label>' +
+      '<div id="xg-extra"' + (up ? '' : ' hidden') + '>' +
+      '<label>' + esc(t('Name')) + '<input id="xg-name" maxlength="80" autocomplete="name"></label>' +
+      '<label>' + esc(t('Phone number (optional)')) + '<input id="xg-phone" type="tel" maxlength="20" autocomplete="tel" dir="ltr"></label>' +
+      '<label class="xcheck"><input id="xg-consent" type="checkbox"> <span>' + esc(t('I agree to join the TabShark app channel (news and updates). You can change this later.')) + '</span></label></div>' +
+      '<div class="xrow"><button class="btn" id="xg-in" type="submit">' + esc(t(up ? 'Create account' : 'Sign in')) + '</button><button class="btn ghost" id="xg-toggle" type="button">' + esc(t(up ? 'Sign in' : 'Create account')) + '</button></div>' +
+      '<button class="mini" id="xg-forgot" type="button">' + esc(t('Forgot password?')) + '</button><div class="xmsg" role="status"></div></form>' + NOTE());
+    var email = el.querySelector('#xg-email'), pass = el.querySelector('#xg-pass'), go = el.querySelector('#xg-in');
+    el.querySelector('#xg-toggle').addEventListener('click', function () { gateLogin(!up); });
+    el.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var job = up ? function () { return signUpFull(email.value, pass.value, { name: el.querySelector('#xg-name').value, phone: el.querySelector('#xg-phone').value, consent: el.querySelector('#xg-consent').checked }); } : function () { return signIn(email.value, pass.value); };
+      run(el, go, job).then(function () { gate(); }, function () {});
+    });
+    el.querySelector('#xg-forgot').addEventListener('click', function () {
+      if (!email.value.trim()) { msg(el, t('Enter your email first.'), false); return; }
+      run(el, el.querySelector('#xg-forgot'), function () { return resetPassword(email.value); }, 'Reset email sent. Check your inbox.').catch(function () {});
+    });
+  }
+  function gateDevice() {
+    var el = gateShell('<h3>' + esc(t('Verify this device')) + '</h3><p>' + esc(t('This is a new device. We will email a 6-digit code to confirm it is you.')) + '</p>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xg-dsend" type="button">' + esc(t('Send code')) + '</button></div>' +
+      '<label>' + esc(t('6-digit code')) + '<input id="xg-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
+      '<div class="xrow"><button class="btn" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div>');
+    var send = el.querySelector('#xg-dsend');
+    send.addEventListener('click', function () { run(el, send, sendDeviceCode).then(function (r) { send.textContent = t('Resend code'); msg(el, t('Code sent to') + ' ' + r.masked, true); }, function () {}); });
+    el.querySelector('#xg-dok').addEventListener('click', function () { run(el, el.querySelector('#xg-dok'), function () { return checkDeviceCode(el.querySelector('#xg-code').value); }).then(function () { gate(); }, function () {}); });
+    el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });
+  }
+  function gateOffline() {
+    var el = gateShell('<p class="xmsg err">' + esc(t('Connect to the internet to sign in the first time.')) + '</p><div class="xrow"><button class="btn" id="xg-retry" type="button">' + esc(t('Continue')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div>');
+    el.querySelector('#xg-retry').addEventListener('click', function () { gate(); });
+    el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });
+  }
+  async function gate() {
+    if (!required()) { gateDone(); return 'ok'; }
+    var st = await gateState();
+    if (st === 'ok') gateDone(); else if (st === 'device') gateDevice(); else if (st === 'offline') gateOffline(); else gateLogin(false);
+    return st;
   }
   function addButton() {
     var wrap = $('xbtns'); if (!wrap || $('xb-account')) return;
@@ -273,5 +363,7 @@
     wrap.appendChild(b);
   }
   addButton();
-  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, show: show, localPrefs: localPrefs, cfg: cfg };
+  if (enabled() && cfg.requireAccount !== false) { lock(true); }
+  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();

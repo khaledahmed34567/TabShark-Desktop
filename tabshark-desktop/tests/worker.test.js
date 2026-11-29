@@ -97,12 +97,15 @@ test('second device triggers a new-device notice (escaped label), first does not
   assert.match(n.htmlContent, /Evil/);
 });
 
-function setupAuth(withSA) {
+function setupAuth(withSA, opts) {
+  opts = opts || {};
   const { generateKeyPairSync } = require('node:crypto');
   const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const audits = [], fsDocs = {}, mails = [], store = new Map(), users = { 'khaled@example.com': { localId: 'u1', password: 'rightpass1' } }, adminCalls = [];
   const env = { FIREBASE_API_KEY: 'K', BREVO_KEY: 'bk', HMAC_SECRET: 'h'.repeat(32),
     OTP: { get: async k => store.get(k) || null, put: async (k, v) => { store.set(k, v); }, delete: async k => { store.delete(k); } } };
+  if (opts.adminEmails) env.ADMIN_EMAILS = opts.adminEmails;
+  const disabled = [];
   if (withSA) env.SERVICE_ACCOUNT = JSON.stringify({ client_email: 'sa@x.iam', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) });
   const f = async (url, o) => {
     url = String(url);
@@ -116,21 +119,25 @@ function setupAuth(withSA) {
       adminCalls.push('lookup'); const e = JSON.parse(o.body).email[0]; const u = users[e];
       return new Response(JSON.stringify(u ? { users: [{ localId: u.localId }] } : {}));
     }
-    if (url.includes('/accounts:update')) { const b = JSON.parse(o.body); adminCalls.push('update'); Object.values(users).find(u => u.localId === b.localId).password = b.password; return new Response('{}'); }
-    if (url.includes('/accounts:lookup')) return new Response(JSON.stringify({ users: [{ localId: 'u1', email: 'khaled@example.com', emailVerified: true }] }));
+    if (url.includes('/accounts:update')) { const b = JSON.parse(o.body); adminCalls.push('update'); if (b.password) Object.values(users).find(u => u.localId === b.localId).password = b.password; if ('disableUser' in b) disabled.push([b.localId, b.disableUser]); return new Response('{}'); }
+    if (url.includes('/accounts:lookup')) return new Response(JSON.stringify({ users: [{ localId: 'u1', email: 'khaled@example.com', emailVerified: opts.verified !== false }] }));
     if (url.includes('firestore.googleapis.com')) {
       const p = url.split('/documents')[1].split('?')[0], m = (o && o.method) || 'GET';
       if (m === 'POST') { audits.push(JSON.parse(o.body).fields); return new Response('{}'); }
       if (m === 'PATCH') { fsDocs[p] = Object.assign(fsDocs[p] || {}, JSON.parse(o.body).fields); return new Response('{}'); }
-      return fsDocs[p] ? new Response(JSON.stringify({ fields: fsDocs[p] })) : new Response('{}', { status: 404 });
+      if (m === 'DELETE') { delete fsDocs[p]; return new Response('{}'); }
+      if (fsDocs[p]) return new Response(JSON.stringify({ fields: fsDocs[p] }));
+      const kids = Object.keys(fsDocs).filter(k => k.startsWith(p + '/') && !k.slice(p.length + 1).includes('/'));
+      if (kids.length) return new Response(JSON.stringify({ documents: kids.map(k => ({ name: 'projects/x/databases/(default)/documents' + k, fields: fsDocs[k] })) }));
+      return p.split('/').length === 2 ? new Response('{}') : new Response('{}', { status: 404 });
     }
     if (url.includes('brevo.com')) { mails.push(JSON.parse(o.body)); return new Response('{}', { status: 201 }); }
     throw new Error('unexpected ' + url);
   };
   const mod = { exports: {} };
   new Function('module', 'fetch', code.replace('export default worker;', ''))(mod, f);
-  const call = (p, body, ip) => mod.exports.handle(new Request('https://w.test' + p, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, ip ? { 'cf-connecting-ip': ip } : {}), body: JSON.stringify(body) }), env).then(async r => ({ s: r.status, j: await r.json() }));
-  return { call, mails, store, users, adminCalls, audits, fsDocs };
+  const call = (p, body, ip, tok) => mod.exports.handle(new Request('https://w.test' + p, { method: 'POST', headers: Object.assign({ 'content-type': 'application/json' }, ip ? { 'cf-connecting-ip': ip } : {}, tok ? { authorization: 'Bearer good' } : {}), body: JSON.stringify(body) }), env).then(async r => ({ s: r.status, j: await r.json() }));
+  return { call, mails, store, users, adminCalls, audits, fsDocs, disabled };
 }
 test('login proxy: 4 wrong passwords lock, correct password before that resets the count', async () => {
   const { call } = setupAuth(false);
@@ -208,4 +215,72 @@ test('device revoke: another device must verify a code again; cannot revoke self
   assert.equal((await call('/device/revoke', { deviceId: A, deviceToken: ta, target: B })).j.ok, true);
   assert.equal((await call('/device/status', { deviceId: B, deviceToken: tokB })).j.trusted, false, 'revoked device is no longer trusted');
   assert.equal((await call('/device/status', { deviceId: A, deviceToken: ta })).j.trusted, true, 'the other device is unaffected');
+});
+
+test('contact form: mail to the team with reply-to, designed receipt to the sender, plain text, no packet data', async () => {
+  const { call, mails } = setup();
+  const r = await call('/contact', { name: 'Sara <b>', email: 'Sara@Example.com', message: 'The filter box does not clear.\nThanks', lang: 'ar' }, null);
+  assert.equal(r.j.ok, true); assert.equal(r.j.receipt, true); assert.equal(mails.length, 2);
+  const [team, receipt] = mails.map(m => m.body);
+  assert.equal(team.to[0].email, 'contact@tabshark.qd.je'); assert.equal(team.replyTo.email, 'sara@example.com'); assert.equal(team.sender.email, 'contact@tabshark.qd.je');
+  assert.ok(team.textContent.includes('The filter box does not clear.') && !team.htmlContent, 'plain text only'); assert.match(team.subject, /^\[TabShark contact\] Sara/);
+  assert.equal(receipt.to[0].email, 'sara@example.com'); assert.equal(receipt.sender.email, 'contact@tabshark.qd.je'); assert.match(receipt.subject, /وصلتنا رسالتك/); assert.match(receipt.htmlContent, /dir="rtl"/); assert.ok(!receipt.htmlContent.includes('filter box'), 'receipt does not echo the message');
+});
+test('contact form limits: honeypot sends nothing, bad input refused, 3 per IP per hour, 2 per email per day, daily cap', async () => {
+  const { call, mails } = setup();
+  const ok = { name: 'A', email: 'a@example.com', message: 'hello team' };
+  assert.equal((await call('/contact', Object.assign({ hp: 'http://spam' }, ok), null)).j.ok, true); assert.equal(mails.length, 0);
+  assert.equal((await call('/contact', { name: '', email: 'a@example.com', message: 'hello team' }, null)).s, 400);
+  assert.equal((await call('/contact', { name: 'A', email: 'nope', message: 'hello team' }, null)).s, 400);
+  assert.equal((await call('/contact', { name: 'A', email: 'a@example.com', message: 'hi' }, null)).s, 400);
+  assert.equal((await call('/contact', { name: 'A', email: 'a@example.com', message: 'x'.repeat(3001) }, null)).s, 400);
+  assert.equal((await call('/contact', ok, null)).j.ok, true); assert.equal((await call('/contact', ok, null)).j.ok, true);
+  assert.equal((await call('/contact', ok, null)).s, 429, 'third mail from the same address in a day');
+  assert.equal((await call('/contact', Object.assign({}, ok, { email: 'b@example.com' }), null)).j.ok, true);
+  assert.equal((await call('/contact', Object.assign({}, ok, { email: 'c@example.com' }), null)).s, 429, 'same IP, fourth in an hour');
+  assert.equal(mails.length, 6);
+});
+
+const doc = o => { const f = {}; for (const k of Object.keys(o)) f[k] = typeof o[k] === 'boolean' ? { booleanValue: o[k] } : { stringValue: o[k] }; return f; };
+test('admin API: only a verified email on the server-side allowlist; others get 403 and an audit entry', async () => {
+  const a = setupAuth(true, { adminEmails: 'boss@example.com' });
+  const r = await a.call('/admin/users', {}, '', true); assert.equal(r.s, 403); assert.equal(r.j.error, 'forbidden');
+  assert.ok(a.audits.some(x => x.type.stringValue === 'admin_denied'));
+  const unver = setupAuth(true, { adminEmails: 'khaled@example.com', verified: false });
+  assert.equal((await unver.call('/admin/users', {}, '', true)).s, 403, 'unverified email is refused even if listed');
+  assert.equal((await setupAuth(true, { adminEmails: 'khaled@example.com' }).call('/admin/users', {}, '')).s, 401, 'no token');
+  assert.equal((await setupAuth(false, { adminEmails: 'khaled@example.com' }).call('/admin/users', {}, '', true)).s, 501);
+  assert.equal((await setupAuth(true).call('/admin/users', {}, '', true)).s, 403, 'default allowlist is contact@tabshark.qd.je only, not any signed-in user');
+});
+test('admin API: users, user detail, block/unblock (Auth disabled + status), revoke, audit, support and contact lists, ticket status', async () => {
+  const { call, fsDocs, disabled, store, audits } = setupAuth(true, { adminEmails: 'khaled@example.com' });
+  fsDocs['/users/uAAAAAAAAAAA1'] = doc({ email: 'a@example.com', name: 'Ali', phone: '+201000000000', channelConsent: true });
+  fsDocs['/users/uBBBBBBBBBBB2'] = doc({ email: 'b@example.com', name: 'Bo', status: 'blocked' });
+  fsDocs['/users/uAAAAAAAAAAA1/devices/devAAAAAAAAAAAAAAAA1'] = doc({ label: 'Windows Edge' });
+  fsDocs['/users/uAAAAAAAAAAA1/events/e1'] = doc({ type: 'signin', at: '2026-11-29T10:00:00Z' });
+  fsDocs['/audit/x1'] = doc({ type: 'login_ok', at: '2026-11-29T10:00:00Z', ip: '1.2.3.0/24', uid: 'uAAAAAAAAAAA1' });
+  fsDocs['/support/s1abcdefgh'] = doc({ subject: 'Help', message: 'm', status: 'open', email: 'a@example.com' });
+  fsDocs['/contact/c1abcdefgh'] = doc({ name: 'Sara', email: 's@example.com', message: 'hello', status: 'open' });
+  const us = (await call('/admin/users', {}, '', true)).j.users; assert.equal(us.length, 2);
+  assert.equal(us.find(u => u.id === 'uAAAAAAAAAAA1').status, 'active', 'missing status reads as active'); assert.equal(us.find(u => u.id === 'uBBBBBBBBBBB2').status, 'blocked');
+  assert.ok(!JSON.stringify(us).includes('password'));
+  const d = (await call('/admin/user', { uid: 'uAAAAAAAAAAA1' }, '', true)).j; assert.equal(d.devices[0].label, 'Windows Edge'); assert.equal(d.events[0].type, 'signin');
+  assert.equal((await call('/admin/user', { uid: '../x' }, '', true)).s, 400);
+  assert.equal((await call('/admin/status', { uid: 'uAAAAAAAAAAA1', status: 'blocked' }, '', true)).j.ok, true);
+  assert.deepEqual(disabled, [['uAAAAAAAAAAA1', true]]); assert.equal(fsDocs['/users/uAAAAAAAAAAA1'].status.stringValue, 'blocked');
+  assert.equal((await call('/admin/status', { uid: 'uAAAAAAAAAAA1', status: 'active' }, '', true)).j.ok, true); assert.deepEqual(disabled[1], ['uAAAAAAAAAAA1', false]);
+  assert.equal((await call('/admin/status', { uid: 'u1', status: 'blocked' }, '', true)).j.error, 'bad', 'uid too short is refused');
+  assert.equal((await call('/admin/status', { uid: 'uAAAAAAAAAAA1', status: 'weird' }, '', true)).s, 400);
+  assert.ok(['admin_blocked', 'admin_unblocked'].every(t => audits.some(a => a.type.stringValue === t)));
+  assert.equal((await call('/admin/revoke', { uid: 'uAAAAAAAAAAA1', target: 'devAAAAAAAAAAAAAAAA1' }, '', true)).j.ok, true);
+  assert.ok(store.get('rev:uAAAAAAAAAAA1:devAAAAAAAAAAAAAAAA1')); assert.equal(fsDocs['/users/uAAAAAAAAAAA1/devices/devAAAAAAAAAAAAAAAA1'], undefined);
+  assert.equal((await call('/admin/audit', {}, '', true)).j.events[0].type, 'login_ok');
+  assert.equal((await call('/admin/support', {}, '', true)).j.items[0].subject, 'Help'); assert.equal((await call('/admin/contact', {}, '', true)).j.items[0].name, 'Sara');
+  assert.equal((await call('/admin/ticket', { id: 's1abcdefgh', status: 'closed' }, '', true)).j.ok, true); assert.equal(fsDocs['/support/s1abcdefgh'].status.stringValue, 'closed');
+  assert.equal((await call('/admin/ticket', { id: 's1abcdefgh', status: 'x' }, '', true)).s, 400);
+});
+test('contact messages are also stored for the admin panel (needs the service account)', async () => {
+  const { call, audits } = setupAuth(true);
+  await call('/contact', { name: 'Sara', email: 's@example.com', message: 'hello team', lang: 'en' }, null);
+  const stored = audits.find(a => a.message); assert.equal(stored.message.stringValue, 'hello team'); assert.equal(stored.status.stringValue, 'open'); assert.equal(stored.email.stringValue, 's@example.com');
 });

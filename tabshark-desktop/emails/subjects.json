@@ -1,0 +1,18 @@
+{
+  "activation": {
+    "en": "Activate your TabShark account",
+    "ar": "فعّل حسابك في TabShark"
+  },
+  "otp": {
+    "en": "Your TabShark code: {{code}}",
+    "ar": "رمز TabShark الخاص بك: {{code}}"
+  },
+  "welcome": {
+    "en": "Welcome to TabShark",
+    "ar": "أهلاً بك في TabShark"
+  },
+  "reset": {
+    "en": "Reset your TabShark password",
+    "ar": "إعادة تعيين كلمة مرور TabShark"
+  }
+}

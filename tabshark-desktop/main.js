@@ -14,6 +14,8 @@ let win = null;
 let pageReady = false;
 let pendingPath = null;
 let lang = 'en';
+/* true until the main window exists: closing the update-check window must not quit the app (that was the open-then-close bug) */
+let starting = true;
 
 /* the language the user chose in the app is kept in userData/lang.json so the menu and the update screen can use it */
 const LANG_FILE = () => path.join(app.getPath('userData'), 'lang.json');
@@ -155,8 +157,9 @@ if (!app.requestSingleInstanceLock()) {
     pendingPath = pendingPath || pathFromArgv(process.argv);
     buildMenu();
     createWindow();
+    starting = false;
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
   });
 
-  app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+  app.on('window-all-closed', () => { if (!starting && process.platform !== 'darwin') app.quit(); });
 }

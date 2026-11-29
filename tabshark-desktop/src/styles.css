@@ -342,3 +342,17 @@ kbd { background: var(--elevated); border: 1px solid var(--border); border-botto
 .xchart rect { fill: var(--accent); opacity: .8; }
 .xchart rect:hover { opacity: 1; }
 .xaxis { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-2); margin-top: 4px; }
+
+/* account dialog */
+.xaccount { width: min(460px, 100%); }
+.xlogo { display: block; margin-bottom: 8px; }
+.xform label { display: block; margin: 10px 0; font-size: 13px; color: var(--text-2); }
+.xform input { display: block; width: 100%; margin-top: 4px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-2, #1a1a1a); color: var(--text); font-size: 14px; }
+.xform input:focus { outline: 2px solid #1fa595; outline-offset: 1px; }
+.xrow { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.xmsg { min-height: 18px; margin-top: 8px; font-size: 13px; }
+.xmsg.ok, .xver.ok { color: #3ecf9c; }
+.xmsg.err { color: #ff7a7a; }
+.xver.warn { color: #f0b34a; }
+.xnote { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 12px; color: var(--text-2); line-height: 1.5; }
+.xdanger { color: #ff7a7a; }

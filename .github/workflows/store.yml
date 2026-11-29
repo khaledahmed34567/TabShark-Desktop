@@ -39,6 +39,8 @@ jobs:
           node --check store-startup.js
           node --check src/i18n.js
           node --check src/extras.js
+          node --check src/account.js
+          node --check src/cloud-config.js
           node --check gate/store-gate-renderer.js
           node --check tests/electron-main-startup-smoke.cjs
           npm test

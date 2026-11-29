@@ -1,0 +1,217 @@
+'use strict';
+/* Optional TabShark account: email + password sign-up, email verification, password reset, and sync of
+   saved filters and language. Talks to Firebase over its REST API, so no SDK and no secrets are shipped.
+   The analyzer never needs this: offline use is unchanged. Packet data is never sent anywhere. */
+(function () {
+  var cfg = window.TABSHARK_CLOUD || {};
+  var SKEY = 'tabshark.session', FKEY = 'tabshark.filters', LKEY = 'tabshark.lang';
+  var IDT = 'https://identitytoolkit.googleapis.com/v1/accounts:';
+  var STS = 'https://securetoken.googleapis.com/v1/token';
+  var FS = 'https://firestore.googleapis.com/v1/projects/';
+  var $ = function (id) { return document.getElementById(id); };
+  var lang = function () { try { return localStorage.getItem(LKEY) === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; } };
+  var AR = {
+    'Account': 'الحساب', 'Sign in': 'تسجيل الدخول', 'Create account': 'إنشاء حساب', 'Sign out': 'تسجيل الخروج',
+    'Email': 'البريد الإلكتروني', 'Password': 'كلمة المرور', 'At least 8 characters': '8 أحرف على الأقل',
+    'Forgot password?': 'نسيت كلمة المرور؟', 'Reset email sent. Check your inbox.': 'تم إرسال رابط إعادة التعيين. افحص بريدك.',
+    'Enter your email first.': 'اكتب بريدك الإلكتروني أولاً.',
+    'Signed in as': 'مسجّل الدخول باسم', 'Email verified': 'البريد مفعّل', 'Email not verified yet': 'البريد غير مفعّل بعد',
+    'Send verification email': 'إرسال رسالة التفعيل', 'Check again': 'تحقق مرة أخرى',
+    'Verification email sent. Open the link in it, then press Check again.': 'تم إرسال رسالة التفعيل. افتح الرابط فيها ثم اضغط تحقق مرة أخرى.',
+    'Sync saved filters and language': 'مزامنة الفلاتر المحفوظة واللغة', 'Upload now': 'رفع الآن', 'Download now': 'تنزيل الآن',
+    'Synced.': 'تمت المزامنة.', 'Nothing saved in the cloud yet.': 'لا يوجد شيء محفوظ في السحابة بعد.',
+    'Delete my account': 'حذف حسابي', 'Delete account and cloud data?': 'حذف الحساب والبيانات السحابية؟',
+    'Account deleted.': 'تم حذف الحساب.',
+    'Only your email, and the saved filters and language you choose to sync, are stored. Packet captures and their contents never leave your device.': 'نخزّن بريدك فقط، والفلاتر المحفوظة واللغة التي تختار مزامنتها. ملفات الالتقاط ومحتواها لا تغادر جهازك أبداً.',
+    'The app works fully without an account.': 'التطبيق يعمل كاملاً بدون حساب.',
+    'Accounts are not turned on in this build yet.': 'الحسابات غير مفعّلة في هذه النسخة بعد.',
+    'No internet connection. The app still works offline.': 'لا يوجد اتصال بالإنترنت. التطبيق يعمل بدون إنترنت.',
+    'Something went wrong. Try again.': 'حدث خطأ. حاول مرة أخرى.',
+    'Wrong email or password.': 'البريد أو كلمة المرور غير صحيحة.',
+    'This email already has an account. Sign in instead.': 'هذا البريد لديه حساب بالفعل. سجّل الدخول.',
+    'Enter a valid email address.': 'اكتب بريداً إلكترونياً صحيحاً.',
+    'Password must be at least 8 characters.': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل.',
+    'Too many tries. Wait a few minutes.': 'محاولات كثيرة. انتظر بضع دقائق.',
+    'Please wait...': 'يرجى الانتظار...', 'Close': 'إغلاق', 'Cancel': 'إلغاء', 'Yes, delete': 'نعم، احذف'
+  };
+  var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
+  var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
+
+  var idToken = '', idExp = 0;
+  function enabled() { return !!cfg.apiKey; }
+  function session() { try { var s = JSON.parse(localStorage.getItem(SKEY) || 'null'); return s && s.refreshToken && s.uid ? s : null; } catch (e) { return null; } }
+  function setSession(s) { try { if (s) localStorage.setItem(SKEY, JSON.stringify(s)); else localStorage.removeItem(SKEY); } catch (e) { /* session only */ } }
+
+  var ERR = {
+    EMAIL_EXISTS: 'This email already has an account. Sign in instead.',
+    INVALID_LOGIN_CREDENTIALS: 'Wrong email or password.', INVALID_PASSWORD: 'Wrong email or password.', EMAIL_NOT_FOUND: 'Wrong email or password.',
+    INVALID_EMAIL: 'Enter a valid email address.', MISSING_EMAIL: 'Enter a valid email address.',
+    WEAK_PASSWORD: 'Password must be at least 8 characters.', MISSING_PASSWORD: 'Password must be at least 8 characters.',
+    TOO_MANY_ATTEMPTS_TRY_LATER: 'Too many tries. Wait a few minutes.'
+  };
+  function fail(msg, code) { var e = new Error(msg); e.code = code || ''; return e; }
+  function mapError(code) {
+    code = String(code || '').split(' ')[0].split(':')[0];
+    return ERR[code] || 'Something went wrong. Try again.';
+  }
+  async function call(url, opts) {
+    var res;
+    try { res = await window.fetch(url, opts); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
+    var data = {};
+    try { data = await res.json(); } catch (e) { /* empty body */ }
+    if (!res.ok) { var code = data && data.error && (data.error.message || data.error.status) || ''; throw fail(mapError(code), String(code)); }
+    return data;
+  }
+  function post(method, body) {
+    return call(IDT + method + '?key=' + encodeURIComponent(cfg.apiKey), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  }
+  function adopt(d, email) {
+    idToken = d.idToken || ''; idExp = Date.now() + (Number(d.expiresIn) || 3600) * 1000 - 60000;
+    setSession({ uid: d.localId, email: d.email || email, refreshToken: d.refreshToken });
+  }
+  async function token() {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    if (idToken && Date.now() < idExp) return idToken;
+    var d = await call(STS + '?key=' + encodeURIComponent(cfg.apiKey), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(s.refreshToken) });
+    idToken = d.id_token; idExp = Date.now() + (Number(d.expires_in) || 3600) * 1000 - 60000;
+    setSession({ uid: d.user_id || s.uid, email: s.email, refreshToken: d.refresh_token || s.refreshToken });
+    return idToken;
+  }
+  function validate(email, pw, needLen) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email || '')) throw fail('Enter a valid email address.', 'INVALID_EMAIL');
+    if (needLen && (pw || '').length < 8) throw fail('Password must be at least 8 characters.', 'WEAK_PASSWORD');
+  }
+  async function signUp(email, pw) {
+    email = String(email || '').trim(); validate(email, pw, true);
+    var d = await post('signUp', { email: email, password: pw, returnSecureToken: true });
+    adopt(d, email);
+    try { await post('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: idToken }); } catch (e) { /* the user can resend */ }
+    return session();
+  }
+  async function signIn(email, pw) {
+    email = String(email || '').trim(); validate(email, pw, false);
+    var d = await post('signInWithPassword', { email: email, password: pw, returnSecureToken: true });
+    adopt(d, email); return session();
+  }
+  function signOut() { idToken = ''; idExp = 0; setSession(null); }
+  async function resetPassword(email) {
+    email = String(email || '').trim(); validate(email, '', false);
+    await post('sendOobCode', { requestType: 'PASSWORD_RESET', email: email });
+  }
+  async function sendVerification() { await post('sendOobCode', { requestType: 'VERIFY_EMAIL', idToken: await token() }); }
+  async function isVerified() {
+    var d = await post('lookup', { idToken: await token() });
+    return !!(d.users && d.users[0] && d.users[0].emailVerified);
+  }
+  function docUrl(uid) { return FS + encodeURIComponent(cfg.projectId) + '/databases/(default)/documents/users/' + encodeURIComponent(uid); }
+  /* only these two things are ever synced */
+  function localPrefs() {
+    var f = []; try { var v = JSON.parse(localStorage.getItem(FKEY) || '[]'); if (Array.isArray(v)) f = v.filter(function (x) { return typeof x === 'string' && x; }).slice(0, 30); } catch (e) { /* none */ }
+    return { filters: f, lang: lang() };
+  }
+  async function upload() {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    var body = { fields: { prefs: { stringValue: JSON.stringify(localPrefs()) }, updatedAt: { stringValue: new Date().toISOString() } } };
+    await call(docUrl(s.uid) + '?updateMask.fieldPaths=prefs&updateMask.fieldPaths=updatedAt', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(body) });
+  }
+  async function download() {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    var res;
+    try { res = await window.fetch(docUrl(s.uid), { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+    if (res.status === 404) return null;
+    var d = await res.json();
+    if (!res.ok) throw fail(mapError(d && d.error && d.error.status), '');
+    var p = JSON.parse(d.fields.prefs.stringValue);
+    var f = Array.isArray(p.filters) ? p.filters.filter(function (x) { return typeof x === 'string' && x; }).slice(0, 30) : [];
+    try { localStorage.setItem(FKEY, JSON.stringify(f)); } catch (e) { /* session only */ }
+    return { filters: f, lang: p.lang === 'ar' ? 'ar' : 'en' };
+  }
+  async function deleteAccount() {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    var tk = await token();
+    try { await call(docUrl(s.uid), { method: 'DELETE', headers: { Authorization: 'Bearer ' + tk } }); } catch (e) { if (e.code === 'offline') throw e; }
+    await post('delete', { idToken: tk });
+    signOut();
+  }
+
+  /* ------------------------------ UI -------------------------------- */
+  function dlg(body) {
+    var old = $('xaccount'); if (old) old.remove();
+    var el = document.createElement('div');
+    el.id = 'xaccount'; el.className = 'xdlg';
+    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog xaccount" role="dialog" aria-modal="true" aria-label="' + esc(t('Account')) + '">' +
+      '<button class="x close" type="button" data-xclose aria-label="' + esc(t('Close')) + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
+      '<img class="xlogo" src="wordmark.png" alt="TabShark" height="28">' +
+      '<h2 class="xtitle">' + esc(t('Account')) + '</h2>' + body + '</div>';
+    el.addEventListener('click', function (e) { if (e.target.closest('[data-xclose]')) el.remove(); });
+    document.body.appendChild(el);
+    return el;
+  }
+  var NOTE = function () { return '<p class="xnote">' + esc(t('Only your email, and the saved filters and language you choose to sync, are stored. Packet captures and their contents never leave your device.')) + '<br>' + esc(t('The app works fully without an account.')) + '</p>'; };
+  function msg(el, text, ok) { var m = el.querySelector('.xmsg'); if (m) { m.textContent = text; m.className = 'xmsg ' + (ok ? 'ok' : 'err'); } }
+  async function run(el, btn, fn, okText) {
+    btn.disabled = true; msg(el, t('Please wait...'), true);
+    try { var r = await fn(); msg(el, okText ? t(okText) : '', true); return r; }
+    catch (e) { msg(el, t(e.message), false); throw e; }
+    finally { btn.disabled = false; }
+  }
+  function show() {
+    if (!enabled()) { dlg('<p>' + esc(t('Accounts are not turned on in this build yet.')) + '</p>' + NOTE()); return; }
+    if (session()) showAccount(); else showForm();
+  }
+  function showForm() {
+    var el = dlg('<form class="xform" novalidate>' +
+      '<label>' + esc(t('Email')) + '<input id="xa-email" type="email" autocomplete="email" dir="ltr"></label>' +
+      '<label>' + esc(t('Password')) + '<input id="xa-pass" type="password" autocomplete="current-password" dir="ltr" placeholder="' + esc(t('At least 8 characters')) + '"></label>' +
+      '<div class="xrow"><button class="btn" id="xa-in" type="submit">' + esc(t('Sign in')) + '</button><button class="btn ghost" id="xa-up" type="button">' + esc(t('Create account')) + '</button></div>' +
+      '<button class="mini" id="xa-forgot" type="button">' + esc(t('Forgot password?')) + '</button>' +
+      '<div class="xmsg" role="status"></div></form>' + NOTE());
+    var email = el.querySelector('#xa-email'), pass = el.querySelector('#xa-pass');
+    el.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      run(el, el.querySelector('#xa-in'), function () { return signIn(email.value, pass.value); }).then(showAccount, function () {});
+    });
+    el.querySelector('#xa-up').addEventListener('click', function () {
+      run(el, el.querySelector('#xa-up'), function () { return signUp(email.value, pass.value); }).then(function () { showAccount(true); }, function () {});
+    });
+    el.querySelector('#xa-forgot').addEventListener('click', function () {
+      if (!email.value.trim()) { msg(el, t('Enter your email first.'), false); return; }
+      run(el, el.querySelector('#xa-forgot'), function () { return resetPassword(email.value); }, 'Reset email sent. Check your inbox.').catch(function () {});
+    });
+  }
+  async function showAccount(justCreated) {
+    var s = session(); if (!s) { showForm(); return; }
+    var el = dlg('<p>' + esc(t('Signed in as')) + ' <b dir="ltr">' + esc(s.email) + '</b></p>' +
+      '<p id="xa-ver" class="xver"></p>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-send" type="button">' + esc(t('Send verification email')) + '</button><button class="btn ghost sm" id="xa-check" type="button">' + esc(t('Check again')) + '</button></div>' +
+      '<h3>' + esc(t('Sync saved filters and language')) + '</h3>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-up2" type="button">' + esc(t('Upload now')) + '</button><button class="btn ghost sm" id="xa-down" type="button">' + esc(t('Download now')) + '</button></div>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-out" type="button">' + esc(t('Sign out')) + '</button><button class="btn ghost sm xdanger" id="xa-del" type="button">' + esc(t('Delete my account')) + '</button></div>' +
+      '<div class="xmsg" role="status"></div>' + NOTE());
+    var ver = el.querySelector('#xa-ver');
+    var setVer = function (v) { ver.textContent = v ? t('Email verified') : t('Email not verified yet'); ver.className = 'xver ' + (v ? 'ok' : 'warn'); el.querySelector('#xa-send').hidden = v; el.querySelector('#xa-check').hidden = v; };
+    setVer(false);
+    var check = function () { return run(el, el.querySelector('#xa-check'), isVerified).then(setVer, function () {}); };
+    el.querySelector('#xa-check').addEventListener('click', check);
+    el.querySelector('#xa-send').addEventListener('click', function () { run(el, el.querySelector('#xa-send'), sendVerification, 'Verification email sent. Open the link in it, then press Check again.').catch(function () {}); });
+    el.querySelector('#xa-up2').addEventListener('click', function () { run(el, el.querySelector('#xa-up2'), upload, 'Synced.').catch(function () {}); });
+    el.querySelector('#xa-down').addEventListener('click', function () {
+      run(el, el.querySelector('#xa-down'), download).then(function (r) { msg(el, r ? t('Synced.') : t('Nothing saved in the cloud yet.'), !!r); }, function () {});
+    });
+    el.querySelector('#xa-out').addEventListener('click', function () { signOut(); showForm(); });
+    el.querySelector('#xa-del').addEventListener('click', function () {
+      if (!window.confirm(t('Delete account and cloud data?'))) return;
+      run(el, el.querySelector('#xa-del'), deleteAccount).then(function () { showForm(); msg($('xaccount'), t('Account deleted.'), true); }, function () {});
+    });
+    if (justCreated) msg(el, t('Verification email sent. Open the link in it, then press Check again.'), true); else check();
+  }
+  function addButton() {
+    var wrap = $('xbtns'); if (!wrap || $('xb-account')) return;
+    var b = document.createElement('button');
+    b.className = 'btn ghost sm'; b.type = 'button'; b.id = 'xb-account'; b.textContent = t('Account');
+    b.addEventListener('click', show);
+    wrap.appendChild(b);
+  }
+  addButton();
+  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, show: show, localPrefs: localPrefs, cfg: cfg };
+})();

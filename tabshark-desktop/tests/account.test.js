@@ -1,0 +1,185 @@
+'use strict';
+/* Account sign-up, sign-in, verification, reset and sync, against a fake Firebase in jsdom. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { JSDOM } = require('jsdom');
+const SRC = path.join(__dirname, '..', 'src');
+const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
+const tick = ms => new Promise(r => setTimeout(r, ms));
+
+function fakeFirebase() {
+  const log = []; const users = {}; const docs = {}; let verified = false; let offline = false;
+  const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
+  const fetch = async (url, opts = {}) => {
+    if (offline) throw new TypeError('network');
+    const body = opts.body && opts.body[0] === '{' ? JSON.parse(opts.body) : opts.body;
+    log.push({ url, method: opts.method || 'GET', body, auth: opts.headers && opts.headers.Authorization });
+    if (url.includes('accounts:signUp')) {
+      if (users[body.email]) return json(400, { error: { message: 'EMAIL_EXISTS' } });
+      users[body.email] = { pw: body.password, uid: 'u' + Object.keys(users).length };
+      return json(200, { idToken: 'ID1', refreshToken: 'RT1', localId: users[body.email].uid, email: body.email, expiresIn: '3600' });
+    }
+    if (url.includes('accounts:signInWithPassword')) {
+      const u = users[body.email];
+      if (!u || u.pw !== body.password) return json(400, { error: { message: 'INVALID_LOGIN_CREDENTIALS' } });
+      return json(200, { idToken: 'ID2', refreshToken: 'RT2', localId: u.uid, email: body.email, expiresIn: '3600' });
+    }
+    if (url.includes('accounts:sendOobCode')) return json(200, { email: body.email || 'x' });
+    if (url.includes('accounts:lookup')) return json(200, { users: [{ emailVerified: verified }] });
+    if (url.includes('accounts:delete')) return json(200, {});
+    if (url.includes('securetoken.googleapis.com')) return json(200, { id_token: 'ID3', refresh_token: 'RT3', user_id: 'u0', expires_in: '3600' });
+    if (url.includes('firestore.googleapis.com')) {
+      const key = url.split('?')[0];
+      if (opts.method === 'PATCH') { docs[key] = { fields: body.fields }; return json(200, docs[key]); }
+      if (opts.method === 'DELETE') { delete docs[key]; return json(200, {}); }
+      return docs[key] ? json(200, docs[key]) : json(404, { error: { status: 'NOT_FOUND' } });
+    }
+    return json(500, {});
+  };
+  return { fetch, log, docs, setVerified: v => { verified = v; }, setOffline: v => { offline = v; } };
+}
+
+function boot(opts = {}) {
+  const html = read('index.html').replace(/<script src="[^"]+"><\/script>/g, '');
+  const fb = fakeFirebase();
+  const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true,
+    beforeParse(w) {
+      w.ResizeObserver = class { observe() {} disconnect() {} };
+      w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+      w.HTMLElement.prototype.scrollIntoView = function () {};
+      w.localStorage.setItem('tabshark.lang', opts.lang || 'en');
+      w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {};
+      w.fetch = fb.fetch;
+      w.confirm = () => true;
+    } });
+  const w = dom.window;
+  w.eval(read('app.js')); w.eval(read('extras.js'));
+  w.eval(read('cloud-config.js'));
+  if (opts.key !== '') w.TABSHARK_CLOUD.apiKey = opts.key || 'TESTKEY';
+  w.eval(read('account.js')); w.eval(read('i18n.js'));
+  return { w, fb, A: w.TabSharkAccount };
+}
+
+test('CSP allows only the three Google endpoints and the script files exist', () => {
+  const html = read('index.html');
+  const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
+  assert.match(csp, /connect-src https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/firestore\.googleapis\.com;/);
+  assert.ok(!/unsafe-eval/.test(csp) && /script-src 'self';/.test(csp));
+  assert.ok(html.includes('account.js') && html.includes('cloud-config.js'));
+  assert.equal(JSON.stringify(read('cloud-config.js').match(/apiKey: '([^']*)'/)[1]).length >= 2, true);
+});
+
+test('without an API key accounts are off and the dialog says so', () => {
+  const { w, A } = boot({ key: '' });
+  assert.equal(A.enabled(), false);
+  w.document.getElementById('xb-account').click();
+  assert.match(w.document.getElementById('xaccount').textContent, /not turned on/);
+});
+
+test('sign up stores a session, sends the verification email, and sign out clears it', async () => {
+  const { fb, A, w } = boot();
+  const s = await A.signUp(' me@example.com ', 'password123');
+  assert.equal(s.email, 'me@example.com');
+  const oob = fb.log.find(r => r.url.includes('sendOobCode'));
+  assert.equal(oob.body.requestType, 'VERIFY_EMAIL'); assert.equal(oob.body.idToken, 'ID1');
+  assert.equal(JSON.parse(w.localStorage.getItem('tabshark.session')).refreshToken, 'RT1');
+  A.signOut(); assert.equal(A.session(), null);
+});
+
+test('input is checked before anything is sent', async () => {
+  const { fb, A } = boot();
+  await assert.rejects(A.signUp('not-an-email', 'password123'), /valid email/);
+  await assert.rejects(A.signUp('a@b.co', 'short'), /at least 8/);
+  assert.equal(fb.log.length, 0);
+});
+
+test('known Firebase errors become plain messages', async () => {
+  const { A } = boot();
+  await A.signUp('me@example.com', 'password123'); A.signOut();
+  await assert.rejects(A.signUp('me@example.com', 'password123'), /already has an account/);
+  await assert.rejects(A.signIn('me@example.com', 'wrongpass1'), /Wrong email or password/);
+  const s = await A.signIn('me@example.com', 'password123'); assert.equal(s.email, 'me@example.com');
+});
+
+test('offline gives a calm message and keeps the app usable', async () => {
+  const { fb, A } = boot(); fb.setOffline(true);
+  await assert.rejects(A.signIn('me@example.com', 'password123'), e => e.code === 'offline' && /works offline/.test(e.message));
+});
+
+test('password reset sends a PASSWORD_RESET request for that email', async () => {
+  const { fb, A } = boot();
+  await A.resetPassword('me@example.com');
+  const r = fb.log.find(x => x.url.includes('sendOobCode'));
+  assert.equal(r.body.requestType, 'PASSWORD_RESET'); assert.equal(r.body.email, 'me@example.com');
+});
+
+test('verification check reflects the account state', async () => {
+  const { fb, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  assert.equal(await A.isVerified(), false);
+  fb.setVerified(true); assert.equal(await A.isVerified(), true);
+});
+
+test('upload sends only filters and language, never packets; download restores them', async () => {
+  const { fb, A, w } = boot({ lang: 'ar' });
+  w.localStorage.setItem('tabshark.filters', JSON.stringify(['tcp.port == 80', 'dns']));
+  w.document.getElementById('btn-sample').click();
+  for (let i = 0; i < 60 && !w.TabSharkInternals.state.packets.length; i++) await tick(50);
+  await A.signUp('me@example.com', 'password123');
+  await A.upload();
+  const patch = fb.log.find(r => r.method === 'PATCH');
+  assert.ok(patch.url.includes('/documents/users/u0'));
+  assert.match(patch.auth, /^Bearer ID1$/);
+  assert.deepEqual(Object.keys(patch.body.fields).sort(), ['prefs', 'updatedAt']);
+  const prefs = JSON.parse(patch.body.fields.prefs.stringValue);
+  assert.equal(JSON.stringify(prefs), JSON.stringify({ filters: ['tcp.port == 80', 'dns'], lang: 'ar' }));
+  assert.ok(!/192\.168|93\.184|example\.com/.test(JSON.stringify(patch.body)));
+  w.localStorage.setItem('tabshark.filters', '[]');
+  const got = await A.download();
+  assert.equal(JSON.stringify(got.filters), JSON.stringify(['tcp.port == 80', 'dns']));
+  assert.equal(w.localStorage.getItem('tabshark.filters'), JSON.stringify(['tcp.port == 80', 'dns']));
+});
+
+test('download with nothing saved returns null', async () => {
+  const { A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  assert.equal(await A.download(), null);
+});
+
+test('expired id token is refreshed with the refresh token', async () => {
+  const { fb, A, w } = boot();
+  await A.signUp('me@example.com', 'password123');
+  const real = w.Date.now; w.Date.now = () => real() + 2 * 3600 * 1000;
+  try { await A.upload(); } finally { w.Date.now = real; }
+  const r = fb.log.find(x => x.url.includes('securetoken'));
+  assert.match(r.body, /grant_type=refresh_token&refresh_token=RT1/);
+  assert.equal(JSON.parse(w.localStorage.getItem('tabshark.session')).refreshToken, 'RT3');
+});
+
+test('delete account removes the cloud document and the sign-in, then signs out', async () => {
+  const { fb, A } = boot();
+  await A.signUp('me@example.com', 'password123'); await A.upload();
+  await A.deleteAccount();
+  assert.ok(fb.log.some(r => r.method === 'DELETE'));
+  assert.ok(fb.log.some(r => r.url.includes('accounts:delete')));
+  assert.equal(Object.keys(fb.docs).length, 0); assert.equal(A.session(), null);
+});
+
+test('dialog: sign in form, then account view; Arabic wording', async () => {
+  const { w } = boot({ lang: 'ar' });
+  const d = w.document;
+  assert.equal(d.getElementById('xb-account').textContent, 'الحساب');
+  d.getElementById('xb-account').click();
+  assert.match(d.getElementById('xaccount').textContent, /تسجيل الدخول/);
+  assert.match(d.getElementById('xaccount').textContent, /ملفات الالتقاط ومحتواها لا تغادر جهازك/);
+  d.getElementById('xa-email').value = 'me@example.com'; d.getElementById('xa-pass').value = 'password123';
+  d.getElementById('xa-up').click();
+  for (let i = 0; i < 60 && !d.getElementById('xa-ver'); i++) await tick(50);
+  assert.ok(d.getElementById('xa-ver'));
+  await tick(100);
+  assert.match(d.getElementById('xaccount').textContent, /البريد غير مفعّل بعد/);
+  d.getElementById('xa-out').click();
+  assert.ok(d.getElementById('xa-email'));
+});

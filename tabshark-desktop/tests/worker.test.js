@@ -48,11 +48,11 @@ test('new device is untrusted, code is emailed from contact@, correct code trust
   assert.equal((await call('/device/status', { deviceId: 'other_device_0123456', deviceToken: r.j.deviceToken })).j.trusted, false);
   assert.equal((await call('/device/check', { deviceId: DEV, code: c })).s, 410);
 });
-test('wrong code is counted and locks after 5 tries; sending is rate limited', async () => {
+test('wrong code is counted and locks after 4 tries; sending is rate limited', async () => {
   const { call } = setup();
   await call('/device/send', { deviceId: DEV });
   assert.equal((await call('/device/send', { deviceId: DEV })).s, 429);
-  for (let i = 0; i < 5; i++) { const r = await call('/device/check', { deviceId: DEV, code: '000000' }); assert.equal(r.j.error, 'wrong'); }
+  for (let i = 0; i < 4; i++) { const r = await call('/device/check', { deviceId: DEV, code: '000000' }); assert.equal(r.j.error, 'wrong'); }
   assert.equal((await call('/device/check', { deviceId: DEV, code: '000000' })).j.error, 'locked');
 });
 test('worker never stores the code in plain text', async () => {
@@ -60,4 +60,102 @@ test('worker never stores the code in plain text', async () => {
   await call('/device/send', { deviceId: DEV });
   const c = mails[0].body.subject.match(/\d{6}/)[0];
   for (const v of store.values()) assert.ok(!v.includes(c));
+});
+
+test('welcome mail is sent once, only from a verified device, from contact@', async () => {
+  const { call, mails } = setup();
+  assert.equal((await call('/mail/welcome', { deviceId: DEV, deviceToken: 'nope' })).s, 403);
+  await call('/device/send', { deviceId: DEV });
+  const c = mails[0].body.subject.match(/\d{6}/)[0];
+  const tok = (await call('/device/check', { deviceId: DEV, code: c })).j.deviceToken;
+  const r = await call('/mail/welcome', { deviceId: DEV, deviceToken: tok });
+  assert.equal(r.j.ok, true);
+  assert.equal(mails.length, 2); assert.equal(mails[1].body.sender.email, 'contact@tabshark.qd.je');
+  assert.match(mails[1].body.subject, /TabShark/); assert.match(mails[1].body.htmlContent, /dir="rtl"/);
+  assert.equal((await call('/mail/welcome', { deviceId: DEV, deviceToken: tok })).j.already, true);
+  assert.equal(mails.length, 2);
+});
+
+test('second device triggers a new-device notice (escaped label), first does not; mail log list is returned', async () => {
+  const { call, mails } = setup();
+  const D2 = 'dev_second_0123456789';
+  await call('/device/send', { deviceId: DEV });
+  let c = mails[0].body.subject.match(/\d{6}/)[0];
+  const r1 = await call('/device/check', { deviceId: DEV, code: c, label: 'First' });
+  assert.deepEqual(r1.j.mailed, ['otp']); assert.equal(mails.length, 1);
+  const origNow = Date.now; 
+  await new Promise(r => setTimeout(r, 5));
+  // wait is rate limited per user, so clear it through a fresh setup-free path: send for second device after rate window is simulated
+  const { call: call2, mails: m2, store } = setup();
+  await call2('/device/send', { deviceId: DEV }); c = m2[0].body.subject.match(/\d{6}/)[0];
+  await call2('/device/check', { deviceId: DEV, code: c });
+  store.delete('rl:u1');
+  await call2('/device/send', { deviceId: D2 }); c = m2[1].body.subject.match(/\d{6}/)[0];
+  const r2 = await call2('/device/check', { deviceId: D2, code: c, label: '<b>Evil</b> PC' });
+  assert.deepEqual(r2.j.mailed, ['otp', 'newdevice']);
+  const n = m2[2].body; assert.match(n.subject, /TabShark/); assert.ok(!n.htmlContent.includes('<b>Evil'));
+  assert.match(n.htmlContent, /Evil/);
+});
+
+function setupAuth(withSA) {
+  const { generateKeyPairSync } = require('node:crypto');
+  const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const mails = [], store = new Map(), users = { 'khaled@example.com': { localId: 'u1', password: 'rightpass1' } }, adminCalls = [];
+  const env = { FIREBASE_API_KEY: 'K', BREVO_KEY: 'bk', HMAC_SECRET: 'h'.repeat(32),
+    OTP: { get: async k => store.get(k) || null, put: async (k, v) => { store.set(k, v); }, delete: async k => { store.delete(k); } } };
+  if (withSA) env.SERVICE_ACCOUNT = JSON.stringify({ client_email: 'sa@x.iam', private_key: privateKey.export({ type: 'pkcs8', format: 'pem' }) });
+  const f = async (url, o) => {
+    url = String(url);
+    if (url.includes('signInWithPassword')) {
+      const b = JSON.parse(o.body), u = users[b.email];
+      if (u && u.password === b.password) return new Response(JSON.stringify({ idToken: 'T', localId: u.localId, email: b.email, refreshToken: 'R', expiresIn: '3600' }));
+      return new Response(JSON.stringify({ error: { message: 'INVALID_LOGIN_CREDENTIALS' } }), { status: 400 });
+    }
+    if (url.includes('oauth2.googleapis.com')) { assert.match(o.body, /assertion=[\w-]+\.[\w-]+\.[\w-]+/); return new Response(JSON.stringify({ access_token: 'AT', expires_in: 3600 })); }
+    if (url.includes('/accounts:lookup') && url.includes('/projects/')) {
+      adminCalls.push('lookup'); const e = JSON.parse(o.body).email[0]; const u = users[e];
+      return new Response(JSON.stringify(u ? { users: [{ localId: u.localId }] } : {}));
+    }
+    if (url.includes('/accounts:update')) { const b = JSON.parse(o.body); adminCalls.push('update'); Object.values(users).find(u => u.localId === b.localId).password = b.password; return new Response('{}'); }
+    if (url.includes('brevo.com')) { mails.push(JSON.parse(o.body)); return new Response('{}', { status: 201 }); }
+    throw new Error('unexpected ' + url);
+  };
+  const mod = { exports: {} };
+  new Function('module', 'fetch', code.replace('export default worker;', ''))(mod, f);
+  const call = (p, body) => mod.exports.handle(new Request('https://w.test' + p, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }), env).then(async r => ({ s: r.status, j: await r.json() }));
+  return { call, mails, store, users, adminCalls };
+}
+test('login proxy: 4 wrong passwords lock, correct password before that resets the count', async () => {
+  const { call } = setupAuth(false);
+  const bad = { email: 'Khaled@Example.com', password: 'nope' };
+  assert.equal((await call('/login', bad)).j.left, 3);
+  assert.equal((await call('/login', bad)).j.left, 2);
+  const ok = await call('/login', { email: 'khaled@example.com', password: 'rightpass1' });
+  assert.equal(ok.j.ok, true); assert.equal(ok.j.auth.idToken, 'T');
+  for (let i = 0; i < 3; i++) assert.equal((await call('/login', bad)).j.error, 'cred');
+  const l = await call('/login', bad); assert.equal(l.j.error, 'locked'); assert.equal(l.s, 429);
+  assert.equal((await call('/login', { email: 'khaled@example.com', password: 'rightpass1' })).j.error, 'locked');
+});
+test('password reset by email code: 2 sends per 3h, 4 wrong tries lock, success sets the password and clears the lock', async () => {
+  const { call, mails, users } = setupAuth(true);
+  const e = 'khaled@example.com';
+  assert.equal((await call('/reset/send', { email: e })).j.ok, true);
+  assert.equal(mails.length, 1); assert.match(mails[0].subject, /\d{6}/); assert.equal(mails[0].sender.email, 'contact@tabshark.qd.je');
+  const c = mails[0].subject.match(/\d{6}/)[0];
+  for (let i = 0; i < 3; i++) assert.equal((await call('/reset/confirm', { email: e, code: '000000', password: 'newpass123' })).j.error, 'wrong');
+  assert.equal((await call('/reset/confirm', { email: e, code: c, password: 'short' })).j.error, 'weak');
+  assert.equal((await call('/reset/confirm', { email: e, code: c, password: 'newpass123' })).j.ok, true);
+  assert.equal(users[e].password, 'newpass123');
+  assert.equal((await call('/reset/confirm', { email: e, code: c, password: 'newpass456' })).s, 410);
+  assert.equal((await call('/reset/send', { email: e })).j.ok, true);
+  const r3 = await call('/reset/send', { email: e }); assert.equal(r3.s, 429); assert.equal(r3.j.error, 'rate');
+});
+test('reset: 4 wrong codes lock; unknown email gets the same answer and no mail; not configured gives 501', async () => {
+  const { call, mails } = setupAuth(true);
+  await call('/reset/send', { email: 'khaled@example.com' });
+  for (let i = 0; i < 4; i++) await call('/reset/confirm', { email: 'khaled@example.com', code: '111111', password: 'newpass123' });
+  assert.equal((await call('/reset/confirm', { email: 'khaled@example.com', code: '111111', password: 'newpass123' })).j.error, 'locked');
+  const n = mails.length;
+  assert.equal((await call('/reset/send', { email: 'nobody@example.com' })).j.ok, true); assert.equal(mails.length, n);
+  assert.equal((await setupAuth(false).call('/reset/send', { email: 'khaled@example.com' })).s, 501);
 });

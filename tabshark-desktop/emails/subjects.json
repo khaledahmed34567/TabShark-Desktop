@@ -2,6 +2,8 @@
   "activation": "Activate your TabShark account | فعّل حسابك في TabShark",
   "otp": "Your TabShark code: {{code}} | رمز TabShark الخاص بك: {{code}}",
   "welcome": "Welcome to TabShark | أهلاً بك في TabShark",
+  "newdevice": "New device signed in to TabShark | تسجيل دخول من جهاز جديد في TabShark",
+  "resetcode": "Your TabShark password reset code: {{code}} | رمز إعادة تعيين كلمة مرور TabShark: {{code}}",
   "support": "TabShark Support: {{subject}} | دعم TabShark: {{subject}}",
   "reset": "Reset your TabShark password | إعادة تعيين كلمة مرور TabShark"
 }

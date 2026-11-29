@@ -5,11 +5,16 @@
    Routes (POST, JSON, header Authorization: Bearer <Firebase ID token>):
      /device/status {deviceId, deviceToken}  -> {trusted}
      /device/send   {deviceId, lang}         -> {ok, masked, wait}
-     /device/check  {deviceId, code}         -> {ok, deviceToken}
+     /device/check  {deviceId, code}         -> {ok, deviceToken, mailed:[...]}  (also mails a "new device" notice when the user already had a device; optional label)
+     Unauthenticated: /login {email,password} (4 wrong passwords lock the account on this site for LOCK_MINUTES, default 180),
+     /reset/send {email} and /reset/confirm {email,code,password} (email code, 2 sends per 3 hours per email, 4 wrong codes lock;
+       needs the SERVICE_ACCOUNT secret, otherwise answers 501 not_configured and the site falls back to Firebase's link mail).
+     SMS is not used: Firebase phone auth needs a billing account. sendSms() is a hook for a free provider (SMS_WEBHOOK_URL).
+     /mail/welcome  {deviceId, deviceToken}  -> {ok} (once per user, only from a verified device)
    It never receives packet data. */
-const TEMPLATES = {"otp":"<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap\"><title>Your TabShark code: {{code}} | رمز TabShark الخاص بك: {{code}}</title></head>\n<body style=\"margin:0;padding:0;background:#0b0f10;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#0b0f10\"><tr><td align=\"center\" style=\"padding:28px 12px\">\n<table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;width:100%;background:#151b1c;border:1px solid #232d2f;border-radius:14px\">\n<tr><td style=\"padding:26px 30px 6px;text-align:left\"><img src=\"{{logo_url}}\" alt=\"TabShark\" height=\"30\" style=\"display:block;height:30px;border:0\"></td></tr>\n<tr><td style=\"padding:4px 30px 8px\">\n<div dir=\"ltr\" lang=\"en\" style=\"text-align:left;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\">\n<h1 style=\"margin:14px 0 8px;font:700 21px/1.4 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#ffffff\">Your sign-in code</h1>\n<p style=\"margin:0;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">Enter this code in TabShark to continue. It works for {{minutes}} minutes and only once.</p></div>\n<div style=\"height:1px;background:#232d2f;margin:18px 0 6px\"></div>\n<div dir=\"rtl\" lang=\"ar\" style=\"text-align:right;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\">\n<h1 style=\"margin:14px 0 8px;font:700 21px/1.4 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#ffffff\">رمز تسجيل الدخول</h1>\n<p style=\"margin:0;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">اكتب هذا الرمز في TabShark للمتابعة. يعمل لمدة {{minutes}} دقائق ولمرة واحدة فقط.</p></div>\n<div dir=\"ltr\" style=\"margin:22px 0;padding:16px 0;text-align:center;font:700 34px/1 Consolas,Menlo,monospace;letter-spacing:10px;color:#3ecf9c;background:#0e1415;border:1px solid #1f2a2c;border-radius:10px\">{{code}}</div>\n<p dir=\"ltr\" lang=\"en\" style=\"margin:0 0 6px;text-align:left;font:400 12.5px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#8a9a9a\">TabShark will never ask you for this code by email or chat. If you did not try to sign in, ignore this message.</p><p dir=\"rtl\" lang=\"ar\" style=\"margin:0 0 6px;text-align:right;font:400 12.5px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#8a9a9a\">لن يطلب منك TabShark هذا الرمز عبر البريد أو المحادثة. إذا لم تحاول تسجيل الدخول فتجاهل هذه الرسالة.</p>\n</td></tr>\n<tr><td style=\"padding:16px 30px 22px;border-top:1px solid #232d2f;font:400 12px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#6f7f7f\"><div dir=\"ltr\" lang=\"en\" style=\"text-align:left\">TabShark, a packet analyzer that runs on your device.</div><div dir=\"rtl\" lang=\"ar\" style=\"text-align:right\">TabShark، محلل حزم يعمل على جهازك.</div></td></tr>\n</table></td></tr></table></body></html>\n"};
-const SUBJECTS = {"otp":"Your TabShark code: {{code}} | رمز TabShark الخاص بك: {{code}}"};
-const CODE_TTL = 600, MAX_TRIES = 5, WAIT = 60;
+const TEMPLATES = {"otp":"<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap\"><title>Your TabShark code: {{code}} | رمز TabShark الخاص بك: {{code}}</title></head>\n<body style=\"margin:0;padding:0;background:#0b0f10;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#0b0f10\"><tr><td align=\"center\" style=\"padding:28px 12px\">\n<table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;width:100%;background:#151b1c;border:1px solid #232d2f;border-radius:14px\">\n<tr><td style=\"padding:26px 30px 6px;text-align:left\"><img src=\"{{logo_url}}\" alt=\"TabShark\" height=\"30\" style=\"display:block;height:30px;border:0\"></td></tr>\n<tr><td style=\"padding:4px 30px 8px\">\n<div dir=\"ltr\" lang=\"en\" style=\"text-align:left;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\">\n<h1 style=\"margin:14px 0 8px;font:700 21px/1.4 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#ffffff\">Your sign-in code</h1>\n<p style=\"margin:0;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">Enter this code in TabShark to continue. It works for {{minutes}} minutes and only once.</p></div>\n<div style=\"height:1px;background:#232d2f;margin:18px 0 6px\"></div>\n<div dir=\"rtl\" lang=\"ar\" style=\"text-align:right;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\">\n<h1 style=\"margin:14px 0 8px;font:700 21px/1.4 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#ffffff\">رمز تسجيل الدخول</h1>\n<p style=\"margin:0;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">اكتب هذا الرمز في TabShark للمتابعة. يعمل لمدة {{minutes}} دقائق ولمرة واحدة فقط.</p></div>\n<div dir=\"ltr\" style=\"margin:22px 0;padding:16px 0;text-align:center;font:700 34px/1 Consolas,Menlo,monospace;letter-spacing:10px;color:#3ecf9c;background:#0e1415;border:1px solid #1f2a2c;border-radius:10px\">{{code}}</div>\n<p dir=\"ltr\" lang=\"en\" style=\"margin:0 0 6px;text-align:left;font:400 12.5px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#8a9a9a\">TabShark will never ask you for this code by email or chat. If you did not try to sign in, ignore this message.</p><p dir=\"rtl\" lang=\"ar\" style=\"margin:0 0 6px;text-align:right;font:400 12.5px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#8a9a9a\">لن يطلب منك TabShark هذا الرمز عبر البريد أو المحادثة. إذا لم تحاول تسجيل الدخول فتجاهل هذه الرسالة.</p>\n</td></tr>\n<tr><td style=\"padding:16px 30px 22px;border-top:1px solid #232d2f;font:400 12px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#6f7f7f\"><div dir=\"ltr\" lang=\"en\" style=\"text-align:left\">TabShark, a packet analyzer that runs on your device.</div><div dir=\"rtl\" lang=\"ar\" style=\"text-align:right\">TabShark، محلل حزم يعمل على جهازك.</div></td></tr>\n</table></td></tr></table></body></html>\n","welcome":"<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap\"><title>Welcome to TabShark | أهلاً بك في TabShark</title></head>\n<body style=\"margin:0;padding:0;background:#0b0f10;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#0b0f10\"><tr><td align=\"center\" style=\"padding:28px 12px\">\n<table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;width:100%;background:#151b1c;border:1px solid #232d2f;border-radius:14px\">\n<tr><td style=\"padding:26px 30px 6px;text-align:left\"><img src=\"{{logo_url}}\" alt=\"TabShark\" height=\"30\" style=\"display:block;height:30px;border:0\"></td></tr>\n<tr><td style=\"padding:4px 30px 8px\">\n<div dir=\"ltr\" lang=\"en\" style=\"text-align:left;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\">\n<h1 style=\"margin:14px 0 8px;font:700 21px/1.4 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#ffffff\">Welcome to TabShark, we are glad you are here</h1>\n<p style=\"margin:0;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">Thank you for creating your account. TabShark helps you open packet capture files and understand what is inside, quickly and on your own computer. Here is how to get started:</p><ol style=\"margin:12px 0 0;padding-left:22px;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\"><li style=\"margin:0 0 6px\">Open a packet capture file in the app. It is read on your device.</li><li style=\"margin:0 0 6px\">Use the filters to find what matters, and save the ones you use often.</li><li style=\"margin:0 0 6px\">Sign in on another device to get your saved filters and language there too. New devices ask for a short code we send to this email, so only you get in.</li></ol><p style=\"margin:14px 0 0;font:400 14px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">About your data: your captures never leave your device. We keep only your email, your saved filters and language, and a short list of the devices you verified. You can delete your account and all of it from the Account page at any time.</p></div>\n<div style=\"height:1px;background:#232d2f;margin:18px 0 6px\"></div>\n<div dir=\"rtl\" lang=\"ar\" style=\"text-align:right;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\">\n<h1 style=\"margin:14px 0 8px;font:700 21px/1.4 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#ffffff\">أهلاً بك في TabShark، سعداء بوجودك معنا</h1>\n<p style=\"margin:0;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">شكراً لإنشاء حسابك. يساعدك TabShark على فتح ملفات التقاط الحزم وفهم ما بداخلها بسرعة وعلى جهازك أنت. هذه خطوات البداية:</p><ol style=\"margin:12px 0 0;padding-right:22px;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\"><li style=\"margin:0 0 6px\">افتح ملف التقاط حزم في التطبيق. تتم قراءته على جهازك.</li><li style=\"margin:0 0 6px\">استخدم الفلاتر للوصول لما يهمك، واحفظ التي تستخدمها كثيراً.</li><li style=\"margin:0 0 6px\">سجّل الدخول من جهاز آخر لتجد فلاترك المحفوظة ولغتك هناك أيضاً. الأجهزة الجديدة تطلب رمزاً قصيراً نرسله إلى هذا البريد، فلا يدخل غيرك.</li></ol><p style=\"margin:14px 0 0;font:400 14px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">بخصوص بياناتك: ملفات الالتقاط لا تغادر جهازك أبداً. نحتفظ فقط ببريدك والفلاتر المحفوظة واللغة وقائمة قصيرة بالأجهزة التي أكدتها. يمكنك حذف حسابك وكل ذلك من صفحة الحساب في أي وقت.</p></div>\n<p style=\"margin:26px 0;text-align:center\"><a href=\"{{action_url}}\" style=\"display:inline-block;padding:13px 28px;background:#1fa595;color:#ffffff;text-decoration:none;font:600 15px 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;border-radius:8px\">Open TabShark &nbsp;|&nbsp; افتح TabShark</a></p>\n<p dir=\"ltr\" lang=\"en\" style=\"margin:0 0 6px;text-align:left;font:400 12.5px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#8a9a9a\">Questions or ideas? Just reply to this email or write to contact@tabshark.qd.je. A real person reads every message. The TabShark team</p><p dir=\"rtl\" lang=\"ar\" style=\"margin:0 0 6px;text-align:right;font:400 12.5px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#8a9a9a\">عندك سؤال أو فكرة؟ فقط رد على هذه الرسالة أو اكتب إلى contact@tabshark.qd.je. شخص حقيقي يقرأ كل رسالة. فريق TabShark</p>\n</td></tr>\n<tr><td style=\"padding:16px 30px 22px;border-top:1px solid #232d2f;font:400 12px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#6f7f7f\"><div dir=\"ltr\" lang=\"en\" style=\"text-align:left\">TabShark, a packet analyzer that runs on your device.</div><div dir=\"rtl\" lang=\"ar\" style=\"text-align:right\">TabShark، محلل حزم يعمل على جهازك.</div></td></tr>\n</table></td></tr></table></body></html>\n","newdevice":"<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap\"><title>New device signed in to TabShark | تسجيل دخول من جهاز جديد في TabShark</title></head>\n<body style=\"margin:0;padding:0;background:#0b0f10;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#0b0f10\"><tr><td align=\"center\" style=\"padding:28px 12px\">\n<table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;width:100%;background:#151b1c;border:1px solid #232d2f;border-radius:14px\">\n<tr><td style=\"padding:26px 30px 6px;text-align:left\"><img src=\"{{logo_url}}\" alt=\"TabShark\" height=\"30\" style=\"display:block;height:30px;border:0\"></td></tr>\n<tr><td style=\"padding:4px 30px 8px\">\n<div dir=\"ltr\" lang=\"en\" style=\"text-align:left;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\">\n<h1 style=\"margin:14px 0 8px;font:700 21px/1.4 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#ffffff\">A new device signed in</h1>\n<p style=\"margin:0;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">Your TabShark account was just opened on a new device: {{device}}, on {{time}} (UTC). It passed the email code check.</p><p style=\"margin:14px 0 0;font:400 14px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">If this was you, there is nothing to do. If it was not you, change your password now and reply to this email so we can help.</p></div>\n<div style=\"height:1px;background:#232d2f;margin:18px 0 6px\"></div>\n<div dir=\"rtl\" lang=\"ar\" style=\"text-align:right;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\">\n<h1 style=\"margin:14px 0 8px;font:700 21px/1.4 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#ffffff\">تم تسجيل الدخول من جهاز جديد</h1>\n<p style=\"margin:0;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">تم فتح حسابك في TabShark الآن من جهاز جديد: {{device}}، بتاريخ {{time}} (UTC). وقد اجتاز التحقق برمز البريد.</p><p style=\"margin:14px 0 0;font:400 14px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">إذا كنت أنت فلا يلزم أي إجراء. إذا لم تكن أنت فغيّر كلمة المرور الآن ورد على هذه الرسالة لنساعدك.</p></div>\n<p style=\"margin:26px 0;text-align:center\"><a href=\"{{action_url}}\" style=\"display:inline-block;padding:13px 28px;background:#1fa595;color:#ffffff;text-decoration:none;font:600 15px 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;border-radius:8px\">Open TabShark &nbsp;|&nbsp; افتح TabShark</a></p>\n<p dir=\"ltr\" lang=\"en\" style=\"margin:0 0 6px;text-align:left;font:400 12.5px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#8a9a9a\">We send this notice every time a new device is confirmed.</p><p dir=\"rtl\" lang=\"ar\" style=\"margin:0 0 6px;text-align:right;font:400 12.5px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#8a9a9a\">نرسل هذا الإشعار في كل مرة يتم فيها تأكيد جهاز جديد.</p>\n</td></tr>\n<tr><td style=\"padding:16px 30px 22px;border-top:1px solid #232d2f;font:400 12px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#6f7f7f\"><div dir=\"ltr\" lang=\"en\" style=\"text-align:left\">TabShark, a packet analyzer that runs on your device.</div><div dir=\"rtl\" lang=\"ar\" style=\"text-align:right\">TabShark، محلل حزم يعمل على جهازك.</div></td></tr>\n</table></td></tr></table></body></html>\n","resetcode":"<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><link rel=\"stylesheet\" href=\"https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&display=swap\"><title>Your TabShark password reset code: {{code}} | رمز إعادة تعيين كلمة مرور TabShark: {{code}}</title></head>\n<body style=\"margin:0;padding:0;background:#0b0f10;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif\">\n<table role=\"presentation\" width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" style=\"background:#0b0f10\"><tr><td align=\"center\" style=\"padding:28px 12px\">\n<table role=\"presentation\" width=\"560\" cellpadding=\"0\" cellspacing=\"0\" style=\"max-width:560px;width:100%;background:#151b1c;border:1px solid #232d2f;border-radius:14px\">\n<tr><td style=\"padding:26px 30px 6px;text-align:left\"><img src=\"{{logo_url}}\" alt=\"TabShark\" height=\"30\" style=\"display:block;height:30px;border:0\"></td></tr>\n<tr><td style=\"padding:4px 30px 8px\">\n<div dir=\"ltr\" lang=\"en\" style=\"text-align:left;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\">\n<h1 style=\"margin:14px 0 8px;font:700 21px/1.4 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#ffffff\">Reset your password</h1>\n<p style=\"margin:0;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">Enter this code in TabShark to choose a new password. It works for {{minutes}} minutes and only once. You get 2 codes every 3 hours, and 4 wrong tries lock the code.</p></div>\n<div style=\"height:1px;background:#232d2f;margin:18px 0 6px\"></div>\n<div dir=\"rtl\" lang=\"ar\" style=\"text-align:right;font-family:'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#e7eeee\">\n<h1 style=\"margin:14px 0 8px;font:700 21px/1.4 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#ffffff\">إعادة تعيين كلمة المرور</h1>\n<p style=\"margin:0;font:400 15px/1.8 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#b9c6c6\">اكتب هذا الرمز في TabShark لاختيار كلمة مرور جديدة. يعمل لمدة {{minutes}} دقائق ولمرة واحدة. تحصل على رمزين كل 3 ساعات، وأربع محاولات خاطئة تقفل الرمز.</p></div>\n<div dir=\"ltr\" style=\"margin:22px 0;padding:16px 0;text-align:center;font:700 34px/1 Consolas,Menlo,monospace;letter-spacing:10px;color:#3ecf9c;background:#0e1415;border:1px solid #1f2a2c;border-radius:10px\">{{code}}</div>\n<p dir=\"ltr\" lang=\"en\" style=\"margin:0 0 6px;text-align:left;font:400 12.5px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#8a9a9a\">If you did not ask to reset your password, ignore this email. Your password stays the same.</p><p dir=\"rtl\" lang=\"ar\" style=\"margin:0 0 6px;text-align:right;font:400 12.5px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#8a9a9a\">إذا لم تطلب إعادة تعيين كلمة المرور فتجاهل هذه الرسالة. كلمة مرورك تبقى كما هي.</p>\n</td></tr>\n<tr><td style=\"padding:16px 30px 22px;border-top:1px solid #232d2f;font:400 12px/1.7 'Alexandria','Segoe UI',Tahoma,Arial,sans-serif;color:#6f7f7f\"><div dir=\"ltr\" lang=\"en\" style=\"text-align:left\">TabShark, a packet analyzer that runs on your device.</div><div dir=\"rtl\" lang=\"ar\" style=\"text-align:right\">TabShark، محلل حزم يعمل على جهازك.</div></td></tr>\n</table></td></tr></table></body></html>\n"};
+const SUBJECTS = {"otp":"Your TabShark code: {{code}} | رمز TabShark الخاص بك: {{code}}","welcome":"Welcome to TabShark | أهلاً بك في TabShark","newdevice":"New device signed in to TabShark | تسجيل دخول من جهاز جديد في TabShark","resetcode":"Your TabShark password reset code: {{code}} | رمز إعادة تعيين كلمة مرور TabShark: {{code}}"};
+const CODE_TTL = 600, MAX_TRIES = 4, WAIT = 60, WINDOW = 10800, RESET_SENDS = 2, DEVICE_SENDS = 6;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'POST,OPTIONS' };
 const json = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: Object.assign({ 'content-type': 'application/json' }, CORS) });
 const hex = b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
@@ -29,31 +34,121 @@ async function who(req, env) {
 const okDevice = d => typeof d === 'string' && /^[A-Za-z0-9_-]{16,64}$/.test(d);
 const mask = e => { const [n, d] = e.split('@'); return n.slice(0, 2) + '***@' + d; };
 function fill(s, v) { return s.replace(/\{\{(\w+)\}\}/g, (_, k) => (v[k] != null ? v[k] : '')); }
-async function sendMail(env, to, code) {
-  const v = { code, minutes: String(CODE_TTL / 60), logo_url: env.LOGO_URL || 'https://tabshark.qd.je/logo.png', email: to, action_url: '' };
+async function sendMail(env, to, code, kind, extra) {
+  kind = kind || 'otp';
+  const v = Object.assign({ device: '', time: '' }, extra || {}, { code, minutes: String(CODE_TTL / 60), logo_url: env.LOGO_URL || 'https://tabshark.qd.je/logo.png', email: to, action_url: env.SITE_URL || 'https://tabshark.qd.je/' });
   const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json' },
-    body: JSON.stringify({ sender: { name: 'TabShark', email: env.MAIL_FROM || 'contact@tabshark.qd.je' }, to: [{ email: to }], subject: fill(SUBJECTS.otp, v), htmlContent: fill(TEMPLATES.otp, v) }) });
+    body: JSON.stringify({ sender: { name: 'TabShark', email: env.MAIL_FROM || 'contact@tabshark.qd.je' }, to: [{ email: to }], subject: fill(SUBJECTS[kind], v), htmlContent: fill(TEMPLATES[kind], v) }) });
   return r.ok;
+}
+
+const sha = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)));
+const b64u = b => btoa(String.fromCharCode.apply(null, new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64us = s => b64u(new TextEncoder().encode(s));
+let adminTok = { t: '', exp: 0 };
+async function adminToken(env) {
+  if (adminTok.t && Date.now() < adminTok.exp) return adminTok.t;
+  const sa = JSON.parse(env.SERVICE_ACCOUNT), now = Math.floor(Date.now() / 1000);
+  const head = b64us(JSON.stringify({ alg: 'RS256', typ: 'JWT' })), claim = b64us(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/identitytoolkit', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));
+  const der = Uint8Array.from(atob(sa.private_key.replace(/-----[A-Z ]+-----|\s/g, '')), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  const sig = b64u(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, new TextEncoder().encode(head + '.' + claim)));
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'grant_type=' + encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer') + '&assertion=' + head + '.' + claim + '.' + sig });
+  if (!r.ok) throw new Error('admin_token');
+  const d = await r.json(); adminTok = { t: d.access_token, exp: Date.now() + (Number(d.expires_in) || 3000) * 1000 - 60000 };
+  return adminTok.t;
+}
+async function admin(env, method, body) {
+  const r = await fetch('https://identitytoolkit.googleapis.com/v1/projects/' + encodeURIComponent(env.PROJECT_ID || 'tabshark-c535b') + '/' + method, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + await adminToken(env) }, body: JSON.stringify(body) });
+  return { ok: r.ok, data: await r.json().catch(() => ({})) };
+}
+/* hook for a free SMS provider. Off unless SMS_WEBHOOK_URL is set. Firebase phone auth is not used (needs billing). */
+async function sendSms(env, to, text) {
+  if (!env.SMS_WEBHOOK_URL) return false;
+  const r = await fetch(env.SMS_WEBHOOK_URL, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to, text }) });
+  return r.ok;
+}
+async function publicRoutes(path, req, env) {
+  let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
+  const email = String(b.email || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return json({ ok: false, error: 'bad' }, 400);
+  const eh = await sha(email), LOCK = (Number(env.LOCK_MINUTES) || 180) * 60;
+  if (path === '/login') {
+    const k = 'lf:' + eh, n = Number(await env.OTP.get(k)) || 0;
+    if (n >= MAX_TRIES) return json({ ok: false, error: 'locked', minutes: Math.ceil(LOCK / 60) }, 429);
+    const r = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(env.FIREBASE_API_KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email, password: String(b.password || ''), returnSecureToken: true }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { await env.OTP.delete(k); return json({ ok: true, auth: d }); }
+    const m = String((d.error && d.error.message) || '');
+    if (/INVALID_LOGIN_CREDENTIALS|INVALID_PASSWORD|EMAIL_NOT_FOUND/.test(m)) {
+      await env.OTP.put(k, String(n + 1), { expirationTtl: LOCK });
+      return json({ ok: false, error: n + 1 >= MAX_TRIES ? 'locked' : 'cred', left: Math.max(0, MAX_TRIES - n - 1), minutes: Math.ceil(LOCK / 60) }, n + 1 >= MAX_TRIES ? 429 : 400);
+    }
+    return json({ ok: false, error: 'auth', message: m }, 400);
+  }
+  if (!env.SERVICE_ACCOUNT) return json({ ok: false, error: 'not_configured' }, 501);
+  if (path === '/reset/send') {
+    const ip = req.headers.get('cf-connecting-ip') || 'x', ik = 'ri:' + (await sha(ip)), ic = Number(await env.OTP.get(ik)) || 0;
+    if (ic >= 10) return json({ ok: false, error: 'rate', wait: 3600 }, 429);
+    await env.OTP.put(ik, String(ic + 1), { expirationTtl: 3600 });
+    const sk = 'rs:' + eh, sent = Number(await env.OTP.get(sk)) || 0;
+    if (sent >= RESET_SENDS) return json({ ok: false, error: 'rate', wait: WINDOW }, 429);
+    await env.OTP.put(sk, String(sent + 1), { expirationTtl: WINDOW });
+    const u = await admin(env, 'accounts:lookup', { email: [email] });
+    const user = u.ok && u.data.users && u.data.users[0];
+    if (user) {
+      const n = new Uint32Array(1); crypto.getRandomValues(n);
+      const code = String(n[0] % 1000000).padStart(6, '0');
+      await env.OTP.put('rc:' + eh, JSON.stringify({ h: await hmac(env.HMAC_SECRET, 'reset|' + eh + '|' + code), uid: user.localId, tries: 0 }), { expirationTtl: CODE_TTL });
+      await sendMail(env, email, code, 'resetcode');
+    }
+    return json({ ok: true, left: RESET_SENDS - sent - 1 });
+  }
+  if (path === '/reset/confirm') {
+    const key = 'rc:' + eh, raw = await env.OTP.get(key);
+    if (!raw) return json({ ok: false, error: 'expired' }, 410);
+    const rec = JSON.parse(raw);
+    if (rec.tries >= MAX_TRIES) { await env.OTP.delete(key); return json({ ok: false, error: 'locked' }, 429); }
+    const h = await hmac(env.HMAC_SECRET, 'reset|' + eh + '|' + String(b.code || '').replace(/\D/g, ''));
+    if (!same(h, rec.h)) { rec.tries++; await env.OTP.put(key, JSON.stringify(rec), { expirationTtl: CODE_TTL }); return json({ ok: false, error: 'wrong', left: MAX_TRIES - rec.tries }, 400); }
+    if (String(b.password || '').length < 8) return json({ ok: false, error: 'weak' }, 400);
+    const up = await admin(env, 'accounts:update', { localId: rec.uid, password: String(b.password) });
+    if (!up.ok) return json({ ok: false, error: 'server' }, 502);
+    await env.OTP.delete(key); await env.OTP.delete('lf:' + eh);
+    return json({ ok: true });
+  }
+  return json({ ok: false, error: 'route' }, 404);
 }
 async function handle(req, env) {
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: CORS });
   if (req.method !== 'POST') return json({ ok: false, error: 'method' }, 405);
   const path = new URL(req.url).pathname;
+  if (path === '/login' || path === '/reset/send' || path === '/reset/confirm') return publicRoutes(path, req, env);
   const me = await who(req, env);
   if (!me) return json({ ok: false, error: 'auth' }, 401);
   let b = {}; try { b = await req.json(); } catch (e) { return json({ ok: false, error: 'bad' }, 400); }
   if (!okDevice(b.deviceId)) return json({ ok: false, error: 'bad' }, 400);
   const trust = await hmac(env.HMAC_SECRET, 'dev|' + me.uid + '|' + b.deviceId);
   if (path === '/device/status') return json({ ok: true, trusted: same(String(b.deviceToken || ''), trust) });
+  if (path === '/mail/welcome') {
+    if (!same(String(b.deviceToken || ''), trust)) return json({ ok: false, error: 'device' }, 403);
+    if (await env.OTP.get('welcome:' + me.uid)) return json({ ok: true, already: true });
+    await env.OTP.put('welcome:' + me.uid, '1');
+    if (!(await sendMail(env, me.email, '', 'welcome'))) { await env.OTP.delete('welcome:' + me.uid); return json({ ok: false, error: 'mail_failed' }, 502); }
+    return json({ ok: true, mailed: ['welcome'] });
+  }
   if (path === '/device/send') {
     const rl = await env.OTP.get('rl:' + me.uid);
     if (rl) return json({ ok: false, error: 'rate', wait: WAIT }, 429);
+    const dc = Number(await env.OTP.get('dc:' + me.uid)) || 0;
+    if (dc >= DEVICE_SENDS) return json({ ok: false, error: 'rate', wait: WINDOW }, 429);
+    await env.OTP.put('dc:' + me.uid, String(dc + 1), { expirationTtl: WINDOW });
     await env.OTP.put('rl:' + me.uid, '1', { expirationTtl: WAIT });
     const n = new Uint32Array(1); crypto.getRandomValues(n);
     const code = String(n[0] % 1000000).padStart(6, '0');
     await env.OTP.put('otp:' + me.uid + ':' + b.deviceId, JSON.stringify({ h: await hmac(env.HMAC_SECRET, 'otp|' + me.uid + '|' + b.deviceId + '|' + code), tries: 0 }), { expirationTtl: CODE_TTL });
     if (!(await sendMail(env, me.email, code))) return json({ ok: false, error: 'mail_failed' }, 502);
-    return json({ ok: true, masked: mask(me.email), wait: WAIT });
+    return json({ ok: true, masked: mask(me.email), wait: WAIT, mailed: ['otp'] });
   }
   if (path === '/device/check') {
     const key = 'otp:' + me.uid + ':' + b.deviceId, raw = await env.OTP.get(key);
@@ -63,7 +158,13 @@ async function handle(req, env) {
     const h = await hmac(env.HMAC_SECRET, 'otp|' + me.uid + '|' + b.deviceId + '|' + String(b.code || ''));
     if (!same(h, rec.h)) { rec.tries++; await env.OTP.put(key, JSON.stringify(rec), { expirationTtl: CODE_TTL }); return json({ ok: false, error: 'wrong', left: MAX_TRIES - rec.tries }, 400); }
     await env.OTP.delete(key);
-    return json({ ok: true, deviceToken: trust });
+    const mailed = ['otp'];
+    if (await env.OTP.get('hasdev:' + me.uid)) {
+      const label = String(b.label || 'Unknown device').replace(/[<>&"'\r\n]/g, ' ').slice(0, 60);
+      if (await sendMail(env, me.email, '', 'newdevice', { device: label, time: new Date().toISOString().slice(0, 16).replace('T', ' ') })) mailed.push('newdevice');
+    }
+    await env.OTP.put('hasdev:' + me.uid, '1');
+    return json({ ok: true, deviceToken: trust, mailed });
   }
   return json({ ok: false, error: 'route' }, 404);
 }

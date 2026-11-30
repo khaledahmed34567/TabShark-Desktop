@@ -52,13 +52,20 @@
     return out;
   }
   function plain(P, lg) { return story(P).map(function (s) { return s[lg]; }).join('\n'); }
+  /* Arabic text: keep numbers, units and Latin names in left-to-right runs so the order reads correctly. */
+  var LTR = /[A-Za-z0-9][A-Za-z0-9._:\/%-]*(?: (?:KB|MB|B|ms|min|s)(?![A-Za-z]))?(?:\s?\/\s?[0-9]+)?/g;
+  function bidi(txt) {
+    var out = '', last = 0, m; LTR.lastIndex = 0;
+    while ((m = LTR.exec(txt))) { out += esc(txt.slice(last, m.index)) + '<span dir="ltr">' + esc(m[0]) + '</span>'; last = m.index + m[0].length; }
+    return out + esc(txt.slice(last));
+  }
   function render(P) {
     var lg = lang(), s = story(P);
     if (!s.length) return '<p class="note">' + esc(t('Open a capture first to use this tool.')) + '</p>';
-    return '<ol class="xstory">' + s.map(function (x) { return '<li data-id="' + x.id + '">' + esc(x[lg]) + '</li>'; }).join('') + '</ol>' +
+    return '<ol class="xstory">' + s.map(function (x) { return '<li data-id="' + x.id + '">' + (lg === 'ar' ? bidi(x.ar) : esc(x.en)) + '</li>'; }).join('') + '</ol>' +
       '<p class="note">' + esc(t('Built on this device from the decoded packets. Nothing is sent anywhere.')) + '</p><p>' + A.cbtn(plain(P, lg)) + '</p>';
   }
   TB.addAR({ 'Capture story': 'قصة الالتقاط', 'Built on this device from the decoded packets. Nothing is sent anywhere.': 'مبنية على هذا الجهاز من الحزم المفكوكة. لا يُرسل شيء إلى أي مكان.' });
   TB.register({ id: 'story', g: 'v', n: 'Capture story', form: [], out: function () { if (!App.state.packets || !App.state.packets.length) return TB.needCap()(); return render(App.state.packets); } });
-  window.TabSharkStory = { story: story, render: render, plain: plain };
+  window.TabSharkStory = { story: story, render: render, plain: plain, bidi: bidi };
 })();

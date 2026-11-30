@@ -78,3 +78,19 @@ test('story: tool is in the Visual tools group, renders a list in Arabic, escape
   const P = build(); P[0].m.dnsNames = ['<img src=x onerror=alert(1)>.example']; P[0].m.proto = 'DNS'; w.TabSharkInternals.state.packets = P;
   const html = tool.out({}); assert.match(html, /<ol class="xstory">/); assert.ok(!/<img/.test(html)); assert.match(html, /قصة|حزمة/);
 });
+test('story: Arabic numbers, units and Latin names are wrapped in LTR spans; English is not', () => {
+  const w = boot('ar'); const S = w.TabSharkStory;
+  const h = S.bidi('فشل 3 من 10 استعلام DNS خلال 1.5 MB و 2.0 s إلى a.example <b>');
+  assert.match(h, /<span dir="ltr">3<\/span>/); assert.match(h, /<span dir="ltr">1\.5 MB<\/span>/); assert.match(h, /<span dir="ltr">DNS<\/span>/);
+  assert.ok(!/<b>/.test(h)); assert.match(h, /&lt;/);
+  const P = build(); w.TabSharkInternals.state.packets = P;
+  assert.match(w.TabSharkToolbox.tools.find(x => x.id === 'story').out({}), /<span dir="ltr">/);
+  assert.ok(!/<span dir="ltr">/.test(S.plain(P, 'ar')));
+});
+test('share entry point: Toolbox > Session and notes > Share analytics by email opens sharing', () => {
+  const w = boot('en'); ['share-summary.js', 'share-entry.js'].forEach(f => { try { w.eval(read(f)); } catch (e) { throw new Error(f + ': ' + e.message); } });
+  const tool = w.TabSharkToolbox.tools.find(x => x.id === 'sharesum'); assert.ok(tool); assert.equal(tool.g, 's');
+  assert.match(tool.out({}), /Open a capture/);
+  w.TabSharkInternals.state.packets = build();
+  assert.match(tool.out({}), /data-sharesum-open/);
+});

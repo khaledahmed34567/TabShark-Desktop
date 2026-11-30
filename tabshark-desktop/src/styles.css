@@ -558,7 +558,7 @@ html[data-theme="dark"] { color-scheme: dark; }
 .xsev { color: #111; }
 html[data-theme="light"] .scrim { background: rgba(31, 41, 55, .45); }
 html[data-theme="light"] .xg-card { box-shadow: 0 20px 60px rgba(31, 41, 55, .18); }
-html[data-theme="light"] .xlogo, html[data-theme="light"] #topbar img, html[data-theme="light"] .xg-brand img, html[data-theme="light"] .brand img, html[data-theme="light"] img[src*="wordmark"], html[data-theme="light"] img[src*="logo"] { filter: invert(1) brightness(.2); }
+html[data-theme="light"] .xlogo, html[data-theme="light"] #topbar img, html[data-theme="light"] .xg-brand img, html[data-theme="light"] .brand img, html[data-theme="light"] img[src*="wordmark"], html[data-theme="light"] img[src*="logo"], html[data-theme="light"] .splash-logo, html[data-theme="light"] .lg-logo, html[data-theme="light"] #splash img { filter: invert(1) brightness(.2); }
 html[data-theme="light"] .scrim ~ .dialog, html[data-theme="light"] .xdlg .dialog { box-shadow: 0 20px 60px rgba(31, 41, 55, .22); }
 .xth-btn .ic { width: 16px; height: 16px; }
 /* first-run theme chooser */

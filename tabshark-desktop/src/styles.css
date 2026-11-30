@@ -405,3 +405,20 @@ html.ar .xgate .xg-pw input { padding-inline-end: 10px; padding-inline-start: 64
 .xform .xrow .btn.primary { flex: 1 1 auto; justify-content: center; height: 40px; }
 
 .xtabs{display:flex;gap:6px;margin:0 0 6px;flex-wrap:wrap}.xtab[aria-selected=true]{background:var(--accent,#14b8a6);color:#041311;border-color:transparent}
+
+/* Toolbox */
+.xtoolbox { width: min(980px, 100%); }
+.xtb { display: grid; grid-template-columns: 230px 1fr; gap: 16px; min-height: 380px; }
+.xtbnav { display: flex; flex-direction: column; gap: 8px; max-height: 64vh; overflow: auto; border-inline-end: 1px solid var(--border); padding-inline-end: 12px; }
+.xtbsearch { width: 100%; padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--elevated); color: var(--text); font: inherit; font-size: 13px; }
+.xtblist h4 { margin: 12px 0 4px; }
+.xtbitem { display: block; width: 100%; text-align: start; background: none; border: 0; border-radius: 6px; padding: 6px 8px; font: inherit; font-size: 13px; color: var(--text-2); cursor: pointer; }
+.xtbitem:hover, .xtbitem.on { background: var(--elevated); color: var(--text); }
+.xtbmain { max-height: 64vh; overflow: auto; min-width: 0; }
+.xdialog .xtbh { margin: 0 0 12px; font-size: 16px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.xtbform { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.xfield { display: flex; flex-direction: column; gap: 4px; flex: 1 1 180px; font-size: 12px; color: var(--text-2); }
+.xfield input, .xfield select { padding: 7px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--elevated); color: var(--text); font: inherit; font-size: 13px; }
+.xspark { display: flex; align-items: flex-end; gap: 2px; height: 120px; padding: 8px; background: var(--elevated); border: 1px solid var(--border); border-radius: 10px; }
+.xspark i { flex: 1; background: var(--accent); border-radius: 2px 2px 0 0; min-height: 2px; }
+@media (max-width: 720px) { .xtb { grid-template-columns: 1fr; } .xtbnav { max-height: 180px; border: 0; } }

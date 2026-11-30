@@ -372,7 +372,7 @@ async function aiExplain(req, env, me) {
    This Worker stores ONLY the encrypted blob, the owner uid, the expiry and an HMAC of the recipient email (not the email). KV expiry deletes it; the owner can revoke it.
    Owner routes (signed in, verified): /share/create {ct,iv,rcpts[1-3]:[{email,name}],ownerName,days,lang} (mails each allowed recipient a designed invite WITHOUT the key) -> {id,exp}; /share/list -> {items}; /share/revoke {id}.
    Recipient routes (public, no account): /share/otp {id,email,lang} (always answers ok, mails a 6-digit code only when the email is the allowed one); /share/open {id,email,code} -> {ct,iv,created,exp}. ---- */
-const SHARE_MAX_B64 = 200000, SHARE_DAYS = [1, 3, 7], SHARE_USER_DAY = 5, SHARE_GLOBAL_DAY = 30, SHARE_OPENS = 20, SHARE_OTP_GLOBAL = 120, SHARE_RCPT = 3;
+const SHARE_MAX_B64 = 2400000, SHARE_DAYS = [1, 3, 7], SHARE_USER_DAY = 5, SHARE_GLOBAL_DAY = 30, SHARE_OPENS = 20, SHARE_OTP_GLOBAL = 120, SHARE_RCPT = 3;
 const b64ok = (v, min) => typeof v === 'string' && v.length >= (min || 20) && v.length <= SHARE_MAX_B64 && /^[A-Za-z0-9_-]+={0,2}$/.test(v);
 const shareId = () => { const a = new Uint8Array(16); crypto.getRandomValues(a); return b64u(a); };
 const emailOk = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) && e.length <= 120;

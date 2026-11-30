@@ -5,14 +5,14 @@
   var C = window.TS || {}, $ = function (id) { return document.getElementById(id); };
   var S = {
     en: {
-      sT: 'Analytics summary', sOnly: 'This report contains summary analytics only. It does not contain the capture file, packets or raw data.', sPk: 'Packets', sBy: 'Bytes', sDu: 'Duration', sPr: 'Protocols', sHs: 'TCP handshake time', sHsN: 'Handshakes measured', sMin: 'Fastest', sMed: 'Median', sMax: 'Slowest', sDns: 'DNS', sQ: 'Queries', sAns: 'Answered', sUn: 'Unanswered', sFail: 'Failed replies', sHttp: 'HTTP', sRq: 'Requests', sRs: 'Responses', s4: 'Client errors (4xx)', s5: 'Server errors (5xx)', sSz: 'Packet sizes', sPb: 'Problems', sRe: 'Retransmissions', sRst: 'Resets', sOt: 'Other', sTop: 'Top conversations', sHosts: 'Hosts', sCrit: 'Critical findings', sNoCrit: 'The sender chose not to share critical findings.', sNoNames: 'IP addresses and domain names were not included.', sWhat: 'What it means', sRec: 'What to do', sNone0: 'No critical findings.',
+      sT: 'Analytics summary', sOnly: 'This report contains summary analytics only. It does not contain the capture file, packets or raw data.', fT: 'Capture file and full analyses', fNote: 'The sender approved sharing this capture file. It may contain private data. Keep it safe and do not forward it.', fDl: 'Download capture file', fAll: 'All findings', fHunt: 'Threat hunt', fRisk: 'Risk score', fNone: 'Nothing found.', sPk: 'Packets', sBy: 'Bytes', sDu: 'Duration', sPr: 'Protocols', sHs: 'TCP handshake time', sHsN: 'Handshakes measured', sMin: 'Fastest', sMed: 'Median', sMax: 'Slowest', sDns: 'DNS', sQ: 'Queries', sAns: 'Answered', sUn: 'Unanswered', sFail: 'Failed replies', sHttp: 'HTTP', sRq: 'Requests', sRs: 'Responses', s4: 'Client errors (4xx)', s5: 'Server errors (5xx)', sSz: 'Packet sizes', sPb: 'Problems', sRe: 'Retransmissions', sRst: 'Resets', sOt: 'Other', sTop: 'Top conversations', sHosts: 'Hosts', sCrit: 'Critical findings', sNoCrit: 'The sender chose not to share critical findings.', sNoNames: 'IP addresses and domain names were not included.', sWhat: 'What it means', sRec: 'What to do', sNone0: 'No critical findings.',
       t: 'Open a shared security report', intro: 'Someone shared a private TabShark report with you. It is encrypted: only this page, with the private link, can read it.', left: 'This link expires in ', gone: 'This link has expired or was revoked.', expd: 'Expired',
       key: 'Private link or key from the sender', email: 'Your email address (the one the sender used)', sendc: 'Send me a code', codeSent: 'If this email is allowed, a code was sent. It works for 10 minutes.', code: 'Code from the email', open: 'Open report', wait: 'Please wait...',
       hello: 'Hello ', by: 'Shared by ', cap: 'Capture', made: 'Created', rt: 'Time left', title: 'Exposed credentials', svc: 'Service', host: 'Host', pkt: 'Packet', user: 'Username', pw: 'Password (masked)', typed: 'typed in the session (not extracted)', none: 'No exposed credentials in this report.',
       note: 'Passwords are masked. The full password is not in this report. Change every password listed here.', print: 'Print or save as PDF', close: 'Close report',
       e_key: 'The link is incomplete. Paste the full private link you received from the sender.', e_email: 'Enter a valid email address.', e_wrong: 'Wrong code or email.', e_expired: 'The code expired. Send a new one.', e_locked: 'Too many wrong tries. Send a new code.', e_rate: 'Too many requests. Try again later.', e_busy: 'Busy right now. Try again tomorrow.', e_limit: 'This report was opened too many times.', e_net: 'No internet connection.', e_dec: 'This link is damaged or the key is wrong.', e_other: 'Something went wrong. Try again.', d: 'd', h: 'h', m: 'min' },
     ar: {
-      sT: 'ملخص التحليلات', sOnly: 'يحتوي هذا التقرير على ملخص التحليلات فقط. لا يحتوي على ملف الالتقاط أو الحزم أو البيانات الخام.', sPk: 'الحزم', sBy: 'البايتات', sDu: 'المدة', sPr: 'البروتوكولات', sHs: 'زمن مصافحة TCP', sHsN: 'مصافحات تم قياسها', sMin: 'الأسرع', sMed: 'الوسيط', sMax: 'الأبطأ', sDns: 'DNS', sQ: 'الاستعلامات', sAns: 'تم الرد', sUn: 'بدون رد', sFail: 'ردود فاشلة', sHttp: 'HTTP', sRq: 'الطلبات', sRs: 'الردود', s4: 'أخطاء العميل (4xx)', s5: 'أخطاء الخادم (5xx)', sSz: 'أحجام الحزم', sPb: 'المشاكل', sRe: 'إعادة إرسال', sRst: 'إعادة ضبط', sOt: 'أخرى', sTop: 'أكثر المحادثات نشاطًا', sHosts: 'الأجهزة', sCrit: 'النتائج الحرجة', sNoCrit: 'اختار المرسل عدم مشاركة النتائج الحرجة.', sNoNames: 'لم تُضمَّن عناوين IP وأسماء النطاقات.', sWhat: 'ماذا يعني', sRec: 'ماذا تفعل', sNone0: 'لا توجد نتائج حرجة.',
+      sT: 'ملخص التحليلات', sOnly: 'يحتوي هذا التقرير على ملخص التحليلات فقط. لا يحتوي على ملف الالتقاط أو الحزم أو البيانات الخام.', fT: 'ملف الالتقاط والتحليلات الكاملة', fNote: 'وافق المرسل على مشاركة ملف الالتقاط هذا. قد يحتوي بيانات خاصة. احفظه بأمان ولا تعيد إرساله.', fDl: 'تنزيل ملف الالتقاط', fAll: 'كل النتائج', fHunt: 'صيد التهديدات', fRisk: 'درجة الخطر', fNone: 'لا توجد نتائج.', sPk: 'الحزم', sBy: 'البايتات', sDu: 'المدة', sPr: 'البروتوكولات', sHs: 'زمن مصافحة TCP', sHsN: 'مصافحات تم قياسها', sMin: 'الأسرع', sMed: 'الوسيط', sMax: 'الأبطأ', sDns: 'DNS', sQ: 'الاستعلامات', sAns: 'تم الرد', sUn: 'بدون رد', sFail: 'ردود فاشلة', sHttp: 'HTTP', sRq: 'الطلبات', sRs: 'الردود', s4: 'أخطاء العميل (4xx)', s5: 'أخطاء الخادم (5xx)', sSz: 'أحجام الحزم', sPb: 'المشاكل', sRe: 'إعادة إرسال', sRst: 'إعادة ضبط', sOt: 'أخرى', sTop: 'أكثر المحادثات نشاطًا', sHosts: 'الأجهزة', sCrit: 'النتائج الحرجة', sNoCrit: 'اختار المرسل عدم مشاركة النتائج الحرجة.', sNoNames: 'لم تُضمَّن عناوين IP وأسماء النطاقات.', sWhat: 'ماذا يعني', sRec: 'ماذا تفعل', sNone0: 'لا توجد نتائج حرجة.',
       t: 'افتح تقرير أمان مشارك', intro: 'شاركك شخص تقريرًا خاصًا من TabShark. التقرير مشفّر: هذه الصفحة وحدها، مع الرابط الخاص، تستطيع قراءته.', left: 'ينتهي هذا الرابط بعد ', gone: 'انتهى هذا الرابط أو أُلغي.', expd: 'انتهى',
       key: 'الرابط الخاص أو المفتاح من المرسل', email: 'بريدك الإلكتروني (الذي استخدمه المرسل)', sendc: 'أرسل لي رمزًا', codeSent: 'إن كان هذا البريد مسموحًا فقد أُرسل رمز. يعمل 10 دقائق.', code: 'الرمز من الإيميل', open: 'فتح التقرير', wait: 'من فضلك انتظر...',
       hello: 'مرحبًا ', by: 'شاركه ', cap: 'الالتقاط', made: 'تاريخ الإنشاء', rt: 'الوقت المتبقي', title: 'بيانات الدخول المكشوفة', svc: 'الخدمة', host: 'المضيف', pkt: 'الحزمة', user: 'اسم المستخدم', pw: 'كلمة المرور (مخفية)', typed: 'كُتبت داخل الجلسة (لم تُستخرج)', none: 'لا توجد بيانات دخول مكشوفة في هذا التقرير.',
@@ -83,7 +83,7 @@
     var tableRows;
     var table = tableRows = function (rows) { var t = el('table', 'credtbl'), tb = el('tbody'); rows.forEach(function (x) { var tr = el('tr'); x.forEach(function (v, i) { var td = el('td', i ? 'mono' : '', String(v)); td.setAttribute('dir', 'ltr'); tr.appendChild(td); }); tb.appendChild(tr); }); t.appendChild(tb); var w = el('div', 'scroll'); w.appendChild(t); return w; };
     var st = data.stats || {};
-    r.appendChild(el('h3', '', L('sT'))); r.appendChild(el('p', 'note', L('sOnly')));
+    r.appendChild(el('h3', '', L('sT'))); if (!(data.includes && data.includes.file)) r.appendChild(el('p', 'note', L('sOnly')));
     r.appendChild(cards([[L('sPk'), num(st.packets)], [L('sBy'), fb(st.bytes)], [L('sDu'), num(st.duration).toFixed(3) + ' s']]));
     if ((st.protos || []).length) { r.appendChild(el('h3', '', L('sPr'))); r.appendChild(table(st.protos.slice(0, 20).map(function (p) { return [String(p.proto).slice(0, 20), num(p.packets) + ' / ' + fb(p.bytes)]; }))); }
     if (data.handshake) { var h = data.handshake; r.appendChild(el('h3', '', L('sHs'))); r.appendChild(cards([[L('sHsN'), num(h.count)], [L('sMin'), ms(h.min)], [L('sMed'), ms(h.median)], [L('sMax'), ms(h.max)]])); }
@@ -105,6 +105,30 @@
         box.appendChild(w1); box.appendChild(w2); r.appendChild(box);
       });
     } else r.appendChild(el('p', 'note', L('sNoCrit')));
+    if (inc.file && data.file && typeof data.file.b64 === 'string') renderFile(r, data, lg, num);
+  }
+  /* Owner-approved capture file and full analyses. textContent only. The file is decoded here and offered as a download, never opened or run. */
+  function renderFile(r, data, lg, num) {
+    var sev = function (v) { return /^(critical|high|medium|low)$/.test(v) ? v : 'low'; };
+    var items = function (arr) {
+      if (!(arr || []).length) { r.appendChild(el('p', '', L('fNone'))); return; }
+      arr.slice(0, 60).forEach(function (f) {
+        var box = el('div', 'note'); box.appendChild(el('b', '', '[' + sev(f.sev) + '] ' + String((f.t && (f.t[lg] || f.t.en)) || '').slice(0, 300) + (f.count ? ' (' + num(f.count) + ')' : '')));
+        box.appendChild(el('p', '', L('sWhat') + ': ' + String((f.what && (f.what[lg] || f.what.en)) || '').slice(0, 800)));
+        box.appendChild(el('p', '', L('sRec') + ': ' + String((f.rec && (f.rec[lg] || f.rec.en)) || '').slice(0, 800))); r.appendChild(box);
+      });
+    };
+    r.appendChild(el('h3', '', L('fT'))); r.appendChild(el('p', 'note', L('fNote')));
+    var a = data.analyses || {};
+    r.appendChild(el('h3', '', L('fAll'))); items(a.findings);
+    if (a.hunt) { r.appendChild(el('h3', '', L('fHunt') + ': ' + L('fRisk') + ' ' + num(a.hunt.score) + '/100')); items(a.hunt.items); }
+    var name = String(data.file.name || 'capture.pcap').replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 80) || 'capture.pcap';
+    var row = el('div', 'row'), b = el('button', 'btn', L('fDl') + ' (' + name + ')'); b.type = 'button';
+    b.addEventListener('click', function () {
+      var u = unb64(data.file.b64), url = URL.createObjectURL(new Blob([u], { type: 'application/octet-stream' })), x = document.createElement('a');
+      x.href = url; x.download = name; document.body.appendChild(x); x.click(); x.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+    });
+    row.appendChild(b); r.appendChild(row);
   }
   function render(data, d) {
     $('sh-gate').hidden = true; var r = $('sh-report'); r.textContent = ''; r.hidden = false;

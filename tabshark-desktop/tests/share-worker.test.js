@@ -23,7 +23,7 @@ test('share: owner must be signed in and verified; input is validated; only ciph
   const S = setup();
   assert.equal((await S.call('/share/create', { ct: CT, iv: IV, rcpts: [{ email: 'a@b.co', name: 'A' }], days: 7 })).s, 401);
   assert.equal((await S.call('/share/create', { ct: CT, iv: IV, rcpts: [{ email: 'a@b.co', name: 'A' }], days: 7 }, 'unv')).j.error, 'verify');
-  for (const o of [{ rcpts: [{ email: 'bad', name: 'x' }] }, { rcpts: [{ email: 'a@b.co', name: '' }] }, { rcpts: [] }, { rcpts: ['a@b.co', 'b@b.co', 'c@b.co', 'd@b.co'].map(e => ({ email: e, name: 'n' })) }, { days: 30 }, { ct: 'x' }, { ct: 'a'.repeat(200001) }, { iv: '!!!!!!!!!!!!!!!!!!!!!!!!' }]) assert.equal((await mk(S, o)).s, 400);
+  for (const o of [{ rcpts: [{ email: 'bad', name: 'x' }] }, { rcpts: [{ email: 'a@b.co', name: '' }] }, { rcpts: [] }, { rcpts: ['a@b.co', 'b@b.co', 'c@b.co', 'd@b.co'].map(e => ({ email: e, name: 'n' })) }, { days: 30 }, { ct: 'x' }, { ct: 'a'.repeat(2400001) }, { iv: '!!!!!!!!!!!!!!!!!!!!!!!!' }]) assert.equal((await mk(S, o)).s, 400);
   const r = await mk(S); assert.equal(r.s, 200); assert.match(r.j.id, /^[A-Za-z0-9_-]{20,}$/); assert.ok(r.j.exp > Date.now() + 6 * 86400000);
   const raw = S.store.get('sh:' + r.j.id); assert.ok(!/boss|corp/i.test(raw.replace(/"rm":\[[^\]]*\]/, ''))); const rec = JSON.parse(raw); assert.equal(rec.o, 'u1'); assert.equal(rec.ct, CT); assert.deepEqual(Object.keys(rec).sort(), ['c', 'ct', 'e', 'iv', 'n', 'o', 'oe', 'on', 'rh', 'rm']); assert.ok(!/Sara/.test(raw), 'recipient names are not stored on the server');
   assert.ok(![...S.store.values()].some(v => /Boss@Corp|boss@corp/.test(v) && !/b\*\*\*@/.test(v)), 'plain email is never stored');

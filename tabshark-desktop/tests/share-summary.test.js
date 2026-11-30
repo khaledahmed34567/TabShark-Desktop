@@ -115,3 +115,67 @@ test('recipient page: opt-ins show hosts and critical findings in Arabic, and ma
   const w = await viewer('ar', p); const r = w.document.getElementById('sh-report');
   assert.match(r.textContent, /النتائج الحرجة/); assert.match(r.textContent, /1\.2\.3\.4/); assert.equal(r.querySelectorAll('img').length, 0);
 });
+
+/* owner-approved capture file */
+test('file sharing is off by default and the payload never has the file unless it is approved', async () => {
+  const { w } = await load('en', 'in');
+  const d0 = JSON.parse(JSON.stringify(w.TabSharkShareSummary.summaryData(7, { names: true, critical: true })));
+  assert.equal(d0.file, undefined); assert.equal(d0.analyses, undefined); assert.ok(!d0.includes.file);
+  w.document.getElementById('xb-insights').click(); click(w, w.document.querySelector('[data-sharesum]'));
+  const d = w.document.getElementById('sum-dlg');
+  assert.equal(d.querySelector('#ss-file').checked, false); assert.equal(d.querySelector('#ss-filebox').hidden, true);
+});
+test('ticking the file box needs the owner approval box; without it nothing is sent', async () => {
+  const { w, calls } = await load('en', 'in');
+  w.document.getElementById('xb-insights').click(); click(w, w.document.querySelector('[data-sharesum]'));
+  const d = w.document.getElementById('sum-dlg');
+  set(w, d.querySelector('#ss-oname'), 'Ahmed'); set(w, d.querySelector('[data-rn="0"]'), 'Sara'); set(w, d.querySelector('[data-re="0"]'), 'sara@corp.test');
+  const f = d.querySelector('#ss-file'); f.checked = true; f.dispatchEvent(new w.Event('change', { bubbles: true }));
+  assert.equal(d.querySelector('#ss-filebox').hidden, false); assert.match(d.querySelector('#ss-apprto').textContent, /sara@corp\.test/);
+  assert.ok(d.querySelector('#ss-filewarn').textContent.length > 40);
+  click(w, d.querySelector('#ss-make')); await tick(200);
+  assert.equal(calls.filter(c => c.p === '/share/create').length, 0); assert.match(d.querySelector('#ss-out').textContent, /approval box/);
+  /* changing a recipient after approving clears the approval */
+  d.querySelector('#ss-appr').checked = true; set(w, d.querySelector('[data-re="0"]'), 'sara2@corp.test'); assert.equal(d.querySelector('#ss-appr').checked, false);
+  click(w, d.querySelector('#ss-make')); await tick(200); assert.equal(calls.filter(c => c.p === '/share/create').length, 0);
+});
+test('approved: the encrypted payload carries the exact capture file and the full analyses, and the server gets no plain data', async () => {
+  const { w, calls } = await load('en', 'in');
+  w.document.getElementById('xb-insights').click(); click(w, w.document.querySelector('[data-sharesum]'));
+  const d = w.document.getElementById('sum-dlg');
+  set(w, d.querySelector('#ss-oname'), 'Ahmed'); set(w, d.querySelector('[data-rn="0"]'), 'Sara'); set(w, d.querySelector('[data-re="0"]'), 'sara@corp.test');
+  const f = d.querySelector('#ss-file'); f.checked = true; f.dispatchEvent(new w.Event('change', { bubbles: true })); d.querySelector('#ss-appr').checked = true;
+  click(w, d.querySelector('#ss-make')); await tick(500);
+  const cr = calls.filter(c => c.p === '/share/create').pop(); assert.ok(cr);
+  assert.ok(!JSON.stringify(cr.b).includes('credentials-test'), 'file name is only inside the ciphertext');
+  const plain = await decryptCall(cr, d.querySelector('#ss-link').value.split('~')[1]);
+  assert.equal(plain.includes.file, true); assert.equal(plain.file.name, 'credentials-test.pcap');
+  assert.ok(b64(plain.file.b64).equals(fs.readFileSync(FIX)), 'file bytes are identical');
+  assert.ok(plain.analyses.findings.length >= 1); assert.ok(plain.analyses.findings.every(x => x.t.en && x.t.ar && x.sev));
+});
+test('too large a file is refused before anything is sent', async () => {
+  const { w, calls } = await load('en', 'in');
+  w.TabSharkInternals.state.raw = new ArrayBuffer(1300000);
+  w.document.getElementById('xb-insights').click(); click(w, w.document.querySelector('[data-sharesum]'));
+  const d = w.document.getElementById('sum-dlg');
+  set(w, d.querySelector('#ss-oname'), 'Ahmed'); set(w, d.querySelector('[data-rn="0"]'), 'Sara'); set(w, d.querySelector('[data-re="0"]'), 'sara@corp.test');
+  const f = d.querySelector('#ss-file'); f.checked = true; f.dispatchEvent(new w.Event('change', { bubbles: true })); d.querySelector('#ss-appr').checked = true;
+  click(w, d.querySelector('#ss-make')); await tick(200);
+  assert.equal(calls.filter(c => c.p === '/share/create').length, 0); assert.match(d.querySelector('#ss-out').textContent, /too large/);
+});
+test('recipient page: shows the full analyses and a download of the exact file; markup is not executed; Arabic works', async () => {
+  const raw = fs.readFileSync(FIX), enc = raw.toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  for (const lg of ['en', 'ar']) {
+    const pl = sample({ names: true, critical: true, file: true });
+    pl.file = { name: 'a<img src=x onerror=alert(1)>.pcap', size: raw.length, b64: enc };
+    pl.analyses = { findings: [{ sev: 'high', count: 2, t: { en: 'Port scan <b>x</b>', ar: 'مسح منافذ' }, what: { en: 'What happened', ar: 'ماذا حدث' }, rec: { en: 'Do this', ar: 'افعل هذا' } }],
+      hunt: { score: 40, level: 'medium', items: [{ sev: 'medium', t: { en: 'Odd port', ar: 'منفذ غريب' }, what: { en: 'seen', ar: 'ظهر' }, rec: { en: 'check', ar: 'تحقق' } }] } };
+    const w = await viewer(lg, pl); const r = w.document.getElementById('sh-report'), t = r.textContent;
+    assert.ok(!r.querySelector('img') && !Array.from(r.querySelectorAll('b')).some(b => b.children.length), 'markup is text only');
+    assert.match(t, lg === 'ar' ? /ملف الالتقاط والتحليلات الكاملة/ : /Capture file and full analyses/); assert.match(t, lg === 'ar' ? /منفذ غريب/ : /Odd port/); assert.match(t, /40\/100/);
+    assert.ok(!/does not contain the capture file/.test(t));
+    const btn = Array.from(r.querySelectorAll('button')).find(b => /pcap/.test(b.textContent)); assert.ok(btn); assert.ok(!/[<>]/.test(btn.textContent));
+    let blobBytes = null; w.URL.createObjectURL = b => { blobBytes = b; return 'blob:x'; }; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () { this.dispatched = this.download; };
+    click(w, btn); assert.ok(blobBytes && blobBytes.size === raw.length);
+  }
+});

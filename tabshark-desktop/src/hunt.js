@@ -159,5 +159,5 @@
     TB.register({ id: 'hunt', g: 'h', n: 'Threat hunt: run all checks', form: [{ id: 'mode', label: 'Sensitivity', def: 'Normal', type: 'select', opts: ['Normal', 'Strict'] }],
       out: function (v) { if (!App.state.packets || !App.state.packets.length) return TB.needCap()(); return render(analyze(App.state.packets, String(v.mode).toLowerCase() === 'strict' ? 'strict' : 'normal')); } });
   }
-  window.TabSharkHunt = { analyze: analyze, report: report, render: render, isPrivate: isPrivate, entropy: entropy };
+  window.TabSharkHunt = { describe: function (f) { var o = {}; ['en', 'ar'].forEach(function (k) { var x = TXT[f.id][k]; o[k] = [x[0], x[1](f.args), x[2]]; }); return o; }, analyze: analyze, report: report, render: render, isPrivate: isPrivate, entropy: entropy };
 })();

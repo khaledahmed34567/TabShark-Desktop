@@ -1260,7 +1260,7 @@
       ft.process(p);
       if (i % 1500 === 1499) { progress(0.05 + 0.9 * (i / pk.length)); await nextFrame(); }
     }
-    state.cap = cap; state.name = name; state.packets = pk; state.sel = -1; state.selNode = null;
+    state.cap = cap; state.raw = buf; state.name = name; state.packets = pk; state.sel = -1; state.selNode = null;
     state.matches = []; state.matchSet = new Set(); state.matchPos = -1;
     $('find').value = ''; $('find-count').textContent = '';
     $('empty').hidden = true; $('workspace').hidden = false; $('filterbar').hidden = false;
@@ -1279,7 +1279,7 @@
   }
 
   function closeCapture() {
-    state.cap = null; state.packets = []; state.view = []; state.sel = -1; state.selNode = null;
+    state.cap = null; state.raw = null; state.packets = []; state.view = []; state.sel = -1; state.selNode = null;
     $('workspace').hidden = true; $('filterbar').hidden = true; $('empty').hidden = false;
     $('fileinfo').hidden = true; $('btn-clear').hidden = true;
     $('filter').value = ''; $('find').value = '';

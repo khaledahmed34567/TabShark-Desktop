@@ -500,6 +500,7 @@ html.ar .drop-target h1, html.ar .xg-card .xtitle, html.ar .xg-brand h2 { font-f
 .xcm-hero { text-align: center; margin: 2px 0 12px; }
 .xcm-badge { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
 .xcm-badge .ic { width: 28px; height: 28px; }
+#xcommunity .xcm-hl, #xcommunity .xcm-topic h3 { text-transform: none; letter-spacing: 0; color: var(--text); }
 .xcm-hl { margin: 10px 0 4px; font-size: 19px; text-transform: none; letter-spacing: 0; color: var(--text); }
 .xcm-hero p { margin: 0; color: var(--text-2); font-size: 13.5px; }
 .xcm-perks { list-style: none; margin: 0 0 12px; padding: 12px 14px; display: grid; gap: 8px; background: var(--elevated); border: 1px solid var(--border); border-radius: 12px; font-size: 13.5px; }

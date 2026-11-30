@@ -89,7 +89,7 @@
   var say = function (m, ok) { var x = $('xcm-msg'); if (x) { x.textContent = m; x.className = 'xmsg ' + (ok ? 'ok' : 'err'); } };
   /* ---- Discussions: topics newest first, replies oldest first. Only handle and display name are ever shown. ---- */
   var tabsHtml = function () { return '<div class="xcm-tabs" role="tablist">' + ['people', 'disc'].map(function (k) { return '<button type="button" role="tab" class="' + (tab === k ? 'on' : '') + '" aria-selected="' + (tab === k) + '" data-cm="tab" data-h="' + k + '">' + esc(t(k === 'people' ? 'People' : 'Discussions')) + '</button>'; }).join('') + '</div>'; };
-  var when = function (ms) { try { return new Date(ms).toLocaleString(document.documentElement.classList.contains('ar') ? 'ar-EG-u-nu-latn' : undefined, { dateStyle: 'medium', timeStyle: 'short' }); } catch (e) { return ''; } };
+  var when = function (ms) { try { return '\u2066' + new Date(ms).toLocaleString(document.documentElement.classList.contains('ar') ? 'ar-EG-u-nu-latn' : undefined, { dateStyle: 'medium', timeStyle: 'short' }) + '\u2069'; } catch (e) { return ''; } };
   var who = function (u) { return '<span dir="auto">' + esc(u.name) + '</span> <span dir="ltr" class="xcm-h">@' + esc(u.handle) + '</span>'; };
   var more = '';
   function paint() { var p = $('xcm-pane'); if (!p) return; if (tab === 'people') { p.innerHTML = peopleView(cache); return; } p.innerHTML = '<p class="note">…</p>'; dList(); }

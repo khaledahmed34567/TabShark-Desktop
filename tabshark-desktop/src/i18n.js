@@ -176,7 +176,8 @@
     if (tog) tog.addEventListener('click', function () {
       /* switching reloads the page, so every piece of text comes back clean in the other language */
       putLang(getLang() === 'ar' ? 'en' : 'ar');
-      location.reload();
+      var go = function () { location.reload(); };
+      if (window.TabSharkKeep) window.TabSharkKeep.beforeReload().then(go, go); else go();
     });
   }
 

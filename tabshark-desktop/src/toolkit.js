@@ -267,7 +267,7 @@
     { id: 'innet', g: 'k', n: 'Address in network?', form: [{ id: 'ip', label: 'IP address', def: '192.168.1.77', type: 'text' }, { id: 'c', label: 'Network (CIDR)', def: '192.168.1.0/24', type: 'text' }], out: function (v) { var r = inNet(v.ip, v.c); if (r === null) return '<p class="note">Check the address and the CIDR.</p>'; return A.cards([['Result', r ? 'Inside the network' : 'Outside the network']]); } }
   ];
 
-  var GROUPS = [['h', 'Threat hunting'], ['c', 'Capture tools'], ['p', 'Selected packet'], ['s', 'Session and notes'], ['k', 'Calculators and lookups']];
+  var GROUPS = [['h', 'Threat hunting'], ['v', 'Visual tools'], ['c', 'Capture tools'], ['p', 'Selected packet'], ['s', 'Session and notes'], ['k', 'Calculators and lookups']];
   function formHtml(tool) {
     return (tool.form || []).map(function (f) {
       var def = typeof f.def === 'function' ? f.def() : f.def;

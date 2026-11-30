@@ -581,3 +581,17 @@ html[data-theme="light"] { --accent-fill: #2563EB; }
 .btn.ghost, .btn.danger, .btn.icon-only { color: var(--text); }
 .btn.danger { color: var(--c-err); }
 .btn.primary:hover, .btn:not(.ghost):not(.danger):not(.icon-only):not(.chip):hover { background: var(--accent-fill); filter: brightness(1.15); }
+
+/* Conversation ladder */
+.xl-picks { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 10px; }
+.xl-pick { display: inline-flex; gap: 8px; align-items: center; padding: 5px 10px; border-radius: 999px; border: 1px solid var(--border); background: var(--elevated); color: var(--text); font: 12px ui-monospace, Consolas, monospace; cursor: pointer; }
+.xl-pick small { color: var(--text-2); } .xl-pick.on { background: var(--accent-fill, var(--accent)); border-color: var(--accent-fill, var(--accent)); color: #fff; } .xl-pick.on small { color: #fff; }
+.xl-scroll { max-height: 52vh; overflow: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--elevated); }
+.xladder { width: 100%; min-width: 560px; height: auto; display: block; }
+.xladder text { fill: var(--text-2); font-size: 10.5px; font-family: ui-monospace, Consolas, monospace; } .xladder .xl-host { fill: var(--text); font-weight: 700; font-size: 11.5px; }
+.xladder .xl-life { stroke: var(--border); stroke-width: 2; stroke-dasharray: 4 4; }
+.xladder .xl-hit { fill: transparent; } .xladder .xl-row { cursor: pointer; outline: none; } .xladder .xl-row:hover .xl-hit, .xladder .xl-row:focus-visible .xl-hit { fill: rgba(var(--accent-rgb, 96, 165, 250), .14); }
+.xladder .xl-arrow { stroke: var(--accent); stroke-width: 1.6; } .xladder .xl-head { fill: var(--accent); }
+.xladder .xl-row.setup .xl-arrow { stroke: #F59E0B; } .xladder .xl-row.setup .xl-head { fill: #F59E0B; }
+.xladder .xl-row.bad .xl-arrow { stroke: #EF4444; stroke-width: 2.2; } .xladder .xl-row.bad .xl-head { fill: #EF4444; } .xladder .xl-row.bad .xl-lbl { fill: #EF4444; font-weight: 700; }
+.xladwrap .dot.data { background: var(--accent); } .xladwrap .dot.setup { background: #F59E0B; } .xladwrap .dot.bad { background: #EF4444; }

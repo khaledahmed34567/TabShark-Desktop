@@ -11,6 +11,8 @@
     'Letters, numbers and _ only, 3 to 20 characters.': 'حروف إنجليزية وأرقام و _ فقط، من 3 إلى 20 حرفًا.',
     'Let people find me by my handle': 'اسمح للناس بالعثور علي عبر معرّفي', 'Email me about community activity': 'راسلني عن نشاط المجتمع',
     'Join': 'انضم', 'Save settings': 'حفظ الإعدادات', 'Following': 'أتابعهم', 'Followers': 'المتابعون', 'Blocked': 'المحظورون',
+    'Notifications': 'الإشعارات', 'wants to follow you': 'يريد متابعتك', 'accepted your request': 'قبل طلبك', 'opened your shared analysis': 'فتح التحليل الذي شاركته',
+    'Request to follow': 'طلب متابعة', 'Cancel request': 'إلغاء الطلب', 'Accept': 'قبول', 'Reject': 'رفض', 'Requests for you': 'طلبات المتابعة إليك', 'Requests you sent': 'طلبات أرسلتها', 'People': 'الأشخاص', 'Search people by name or handle': 'ابحث عن الأشخاص بالاسم أو المعرّف', 'Request sent. They need to accept it.': 'تم إرسال الطلب. يجب أن يقبله.', 'No one found.': 'لم يتم العثور على أحد.', 'Accepted.': 'تم القبول.', 'They asked to follow you': 'طلب متابعتك',
     'Find a person by handle': 'ابحث عن شخص بالمعرّف', 'Find': 'بحث', 'Follow': 'متابعة', 'Unfollow': 'إلغاء المتابعة', 'Remove': 'إزالة',
     'Block': 'حظر', 'Unblock': 'إلغاء الحظر', 'Leave community': 'مغادرة المجتمع', 'Nobody yet.': 'لا أحد بعد.',
     'Not found. They may not be findable, or the handle is wrong.': 'غير موجود. قد لا يسمح بالعثور عليه، أو المعرّف خطأ.',
@@ -55,9 +57,11 @@
       '<label class="xcheck"><input id="xcm-find" type="checkbox"' + (me.findable ? ' checked' : '') + '> <span>' + esc(t('Let people find me by my handle')) + '</span></label>' +
       '<label class="xcheck"><input id="xcm-mail" type="checkbox"' + (me.notify ? ' checked' : '') + '> <span>' + esc(t('Email me about community activity')) + '</span></label>' +
       '<div class="xrow"><button class="btn sm" type="button" data-cm="save">' + esc(t('Save settings')) + '</button></div>' +
-      '<h3>' + esc(t('Find a person by handle')) + '</h3><div class="xrow"><input id="xcm-q" dir="ltr" maxlength="21" placeholder="@handle" autocomplete="off"><button class="btn sm" type="button" data-cm="find">' + esc(t('Find')) + '</button></div><div id="xcm-res"></div>' +
+      '<h3>' + esc(t('People')) + '</h3><div class="xrow"><input id="xcm-q" dir="ltr" maxlength="21" placeholder="@handle" aria-label="' + esc(t('Search people by name or handle')) + '" autocomplete="off"><button class="btn sm" type="button" data-cm="find">' + esc(t('Find')) + '</button></div><div id="xcm-res"></div>' +
+      ((d.requests || []).length ? '<h3>' + esc(t('Requests for you')) + ' (' + d.requests.length + ')</h3>' + list(d.requests, function (u) { return chip(u, btn('accept', u.handle, 'Accept') + btn('reject', u.handle, 'Reject')); }) : '') +
+      ((d.sent || []).length ? '<h3>' + esc(t('Requests you sent')) + ' (' + d.sent.length + ')</h3>' + list(d.sent, function (u) { return chip(u, btn('cancel', u.handle, 'Cancel request')); }) : '') +
       '<h3>' + esc(t('Following')) + ' (' + fo.length + ')</h3>' + list(fo, function (u) { return chip(u, btn('unfollow', u.handle, 'Unfollow') + btn('block', u.handle, 'Block')); }) +
-      '<h3>' + esc(t('Followers')) + ' (' + fr.length + ')</h3>' + list(fr, function (u) { return chip(u, (fset[u.handle] ? '' : btn('follow', u.handle, 'Follow')) + btn('remove', u.handle, 'Remove') + btn('block', u.handle, 'Block')); }) +
+      '<h3>' + esc(t('Followers')) + ' (' + fr.length + ')</h3>' + list(fr, function (u) { return chip(u, (fset[u.handle] ? '' : btn('follow', u.handle, 'Request to follow')) + btn('remove', u.handle, 'Remove') + btn('block', u.handle, 'Block')); }) +
       (bl.length ? '<h3>' + esc(t('Blocked')) + ' (' + bl.length + ')</h3>' + list(bl, function (u) { return chip(u, btn('unblock', u.handle, 'Unblock')); }) : '') +
       '<div class="xrow"><button class="btn ghost sm xdanger" type="button" data-cm="leave">' + esc(t('Leave community')) + '</button></div>';
   }
@@ -122,9 +126,20 @@
     if (a === 'drep') { await call('/community/d/report', { id: h, rid: r }); b.disabled = true; say(t('Reported. Thank you.'), true); return; }
     if (a === 'ddel') { if (!window.confirm(t('Delete this post?'))) return; await call('/community/d/delete', { id: h, rid: r }); if (r) await dThread(h); else await dList(); return; }
   }
+  var NOTE = { follow: 'wants to follow you', accepted: 'accepted your request', open: 'opened your shared analysis' };
+  function notesHtml(items) {
+    if (!items || !items.length) return '';
+    return '<div class="xcm-notes"><h3>' + esc(t('Notifications')) + '</h3><ul class="xcm-l">' + items.slice(0, 8).map(function (n) {
+      return '<li class="xcm-p' + (n.u ? ' unread' : '') + '"><span class="xcm-n" dir="auto"><b>' + esc(n.who) + '</b> ' + esc(t(NOTE[n.k] || '')) + (n.m ? ' <span dir="ltr" class="xcm-h">' + esc(n.m) + '</span>' : '') + '</span><span class="xcm-h">' + when(n.t) + '</span></li>';
+    }).join('') + '</ul></div>';
+  }
+  async function loadNotes(read) { try { var d = await call('/notify/list', read ? { read: true } : {}); return d; } catch (e) { return { items: [], unread: 0 }; } }
+  function badge(n) { var b = $('xb-community'); if (!b) return; var x = b.querySelector('.xcm-dot'); if (!n) { if (x) x.remove(); return; } if (!x) { x = document.createElement('span'); x.className = 'xcm-dot'; b.appendChild(x); } x.textContent = n > 9 ? '9+' : String(n); }
+  async function refreshBadge() { if (!A.session || !A.session()) return; var d = await loadNotes(false); badge(d.unread || 0); }
   async function load() {
-    try { cache = await call('/community/me'); $('xcm-body').innerHTML = tabsHtml() + '<div id="xcm-pane"></div>'; paint(); }
-    catch (e) { if (e && e.code === 'nojoin') { cache = null; $('xcm-body').innerHTML = joinView(); } else say(errText(e), false); }
+    var nd = await loadNotes(true); badge(0); var nh = notesHtml(nd.items);
+    try { cache = await call('/community/me'); $('xcm-body').innerHTML = nh + tabsHtml() + '<div id="xcm-pane"></div>'; paint(); }
+    catch (e) { if (e && e.code === 'nojoin') { cache = null; $('xcm-body').innerHTML = nh + joinView(); } else say(errText(e), false); }
   }
   async function act(a, h, b) {
     if (b) b.disabled = true;
@@ -135,11 +150,15 @@
       if (a === 'save') { await call('/community/update', { findable: $('xcm-find').checked, notify: $('xcm-mail').checked }); say(t('Done.'), true); return; }
       if (a === 'find') {
         var q = $('xcm-q').value, r = $('xcm-res'); r.innerHTML = '';
-        try { var d = await call('/community/lookup', { handle: q }); r.innerHTML = '<ul class="xcm-l">' + chip(d.user, d.following ? '' : btn('follow', d.user.handle, 'Follow')) + '</ul>'; } catch (e) { r.innerHTML = '<p class="xmsg err">' + esc(errText(e)) + '</p>'; }
+        try {
+          var d = await call('/community/people', { q: q.replace(/^@/, '') });
+          var rows = (d.people || []).map(function (u) { return chip(u, u.state === 'following' ? btn('unfollow', u.handle, 'Unfollow') : u.state === 'pending' ? btn('cancel', u.handle, 'Cancel request') : u.state === 'incoming' ? btn('accept', u.handle, 'Accept') + btn('reject', u.handle, 'Reject') : btn('follow', u.handle, 'Request to follow')); });
+          r.innerHTML = rows.length ? '<ul class="xcm-l">' + rows.join('') + '</ul>' : '<p class="note">' + esc(t('No one found.')) + '</p>';
+        } catch (e) { r.innerHTML = '<p class="xmsg err">' + esc(errText(e)) + '</p>'; }
         return;
       }
       if (a === 'leave') { if (!window.confirm(t('Leave the community and delete your handle and follow links?'))) return; await call('/community/leave'); await load(); return; }
-      await call('/community/' + a, { handle: h }); await load(); say(a === 'follow' ? t('Followed.') : t('Done.'), true);
+      await call('/community/' + a, { handle: h }); await load(); say(a === 'follow' ? t('Request sent. They need to accept it.') : a === 'accept' ? t('Accepted.') : t('Done.'), true);
     } catch (e) { say(errText(e), false); } finally { if (b) b.disabled = false; }
   }
   function open() {
@@ -180,6 +199,7 @@
     b.innerHTML = ICON_PEOPLE + '<span>' + esc(t('Community')) + '</span>'; b.title = t('Community'); b.setAttribute('aria-label', t('Community'));
     b.addEventListener('click', function () { document.querySelectorAll('.xdlg').forEach(function (x) { x.remove(); }); open(); });
     anchor.parentNode.insertBefore(b, anchor);
+    setTimeout(refreshBadge, 2500); setInterval(refreshBadge, 300000);
   }
   topButton();
   window.TabSharkCommunity = { selected: selected, mountPicker: mountPicker, open: open, people: people, view: view, joinView: joinView };

@@ -70,19 +70,19 @@ test('welcome mail is sent once, only from a verified device, from contact@', as
   const tok = (await call('/device/check', { deviceId: DEV, code: c })).j.deviceToken;
   const r = await call('/mail/welcome', { deviceId: DEV, deviceToken: tok });
   assert.equal(r.j.ok, true);
-  assert.equal(mails.length, 2); assert.equal(mails[1].body.sender.email, 'contact@tabshark.qd.je');
-  assert.match(mails[1].body.subject, /TabShark/); assert.match(mails[1].body.htmlContent, /dir="rtl"/);
+  assert.equal(mails.length, 3); assert.equal(mails[2].body.sender.email, 'contact@tabshark.qd.je');
+  assert.match(mails[2].body.subject, /Welcome/); assert.match(mails[2].body.htmlContent, /dir="rtl"/);
   assert.equal((await call('/mail/welcome', { deviceId: DEV, deviceToken: tok })).j.already, true);
-  assert.equal(mails.length, 2);
+  assert.equal(mails.length, 3);
 });
 
-test('second device triggers a new-device notice (escaped label), first does not; mail log list is returned', async () => {
+test('every verified sign-in sends a sign-in notice (escaped label), including the first; mail log list is returned', async () => {
   const { call, mails } = setup();
   const D2 = 'dev_second_0123456789';
   await call('/device/send', { deviceId: DEV });
   let c = mails[0].body.subject.match(/\d{6}/)[0];
   const r1 = await call('/device/check', { deviceId: DEV, code: c, label: 'First' });
-  assert.deepEqual(r1.j.mailed, ['otp']); assert.equal(mails.length, 1);
+  assert.deepEqual(r1.j.mailed, ['otp', 'signin']); assert.equal(mails.length, 2);
   const origNow = Date.now; 
   await new Promise(r => setTimeout(r, 5));
   // wait is rate limited per user, so clear it through a fresh setup-free path: send for second device after rate window is simulated
@@ -90,10 +90,10 @@ test('second device triggers a new-device notice (escaped label), first does not
   await call2('/device/send', { deviceId: DEV }); c = m2[0].body.subject.match(/\d{6}/)[0];
   await call2('/device/check', { deviceId: DEV, code: c });
   store.delete('rl:u1');
-  await call2('/device/send', { deviceId: D2 }); c = m2[1].body.subject.match(/\d{6}/)[0];
+  await call2('/device/send', { deviceId: D2 }); c = m2[2].body.subject.match(/\d{6}/)[0];
   const r2 = await call2('/device/check', { deviceId: D2, code: c, label: '<b>Evil</b> PC' });
-  assert.deepEqual(r2.j.mailed, ['otp', 'newdevice']);
-  const n = m2[2].body; assert.match(n.subject, /TabShark/); assert.ok(!n.htmlContent.includes('<b>Evil'));
+  assert.deepEqual(r2.j.mailed, ['otp', 'signin']);
+  const n = m2[3].body; assert.match(n.subject, /TabShark/); assert.ok(!n.htmlContent.includes('<b>Evil'));
   assert.match(n.htmlContent, /Evil/);
 });
 

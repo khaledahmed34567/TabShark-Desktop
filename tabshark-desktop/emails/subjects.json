@@ -2,6 +2,7 @@
   "activation": "Activate your TabShark account | فعّل حسابك في TabShark",
   "otp": "Your TabShark code: {{code}} | رمز TabShark الخاص بك: {{code}}",
   "welcome": "Welcome to TabShark | أهلاً بك في TabShark",
+  "signin": "New sign-in to your TabShark account | تسجيل دخول جديد إلى حسابك في TabShark",
   "newdevice": "New device signed in to TabShark | تسجيل دخول من جهاز جديد في TabShark",
   "sharecode": "Your code to open a TabShark report: {{code}} | رمزك لفتح تقرير TabShark: {{code}}",
   "shareinvite": "{{owner}} shared a security report with you | شارك {{owner}} معك تقرير أمان",

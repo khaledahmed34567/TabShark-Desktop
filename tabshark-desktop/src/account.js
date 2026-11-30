@@ -33,7 +33,7 @@
     'Enter a valid email address.': 'اكتب بريداً إلكترونياً صحيحاً.',
     'Password must be at least 8 characters.': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل.',
     'Too many tries. Wait a few minutes.': 'محاولات كثيرة. انتظر بضع دقائق.',
-    'Verify this device': 'تأكيد هذا الجهاز', 'This is a new device. We will email a 6-digit code to confirm it is you.': 'هذا جهاز جديد. سنرسل رمزاً من 6 أرقام على بريدك للتأكد أنه أنت.',
+    'Confirm your sign-in': 'تأكيد تسجيل الدخول', 'To sign in, we email you a 6-digit code to confirm it is you.': 'لتسجيل الدخول سنرسل رمزاً من 6 أرقام على بريدك للتأكد أنه أنت.',
     'Send code': 'إرسال الرمز', 'Resend code': 'إعادة إرسال الرمز', 'Verify': 'تأكيد', '6-digit code': 'الرمز (6 أرقام)',
     'Code sent to': 'تم إرسال الرمز إلى', 'Verify this device first.': 'أكّد هذا الجهاز أولاً.',
     'Wrong code.': 'الرمز غير صحيح.', 'Code expired. Send a new one.': 'انتهت صلاحية الرمز. أرسل رمزاً جديداً.',
@@ -47,7 +47,7 @@
     'Welcome back': 'أهلاً بعودتك', 'Sign in to your TabShark account.': 'سجّل الدخول إلى حسابك في TabShark.', 'Create your free account': 'أنشئ حسابك المجاني', 'It takes a minute. Then open any capture.': 'تأخذ دقيقة. بعدها افتح أي ملف التقاط.',
     'Enter the code and choose a new password.': 'اكتب الرمز واختر كلمة مرور جديدة.', 'Show': 'إظهار', 'Hide': 'إخفاء', 'Show password': 'إظهار كلمة المرور',
     'Your captures never leave your device': 'ملفات الالتقاط لا تغادر جهازك أبداً', 'Packets are analysed on your computer. Only your account details are stored.': 'تُحلَّل الحزم على جهازك. نخزّن بيانات حسابك فقط.',
-    'Safe on every device': 'آمن على كل جهاز', 'A short emailed code confirms each new device.': 'رمز قصير بالبريد يؤكد كل جهاز جديد.',
+    'Safe on every sign-in': 'آمن مع كل تسجيل دخول', 'A short emailed code confirms every sign-in.': 'رمز قصير بالبريد يؤكد كل تسجيل دخول.',
     'Arabic and English': 'عربي وإنجليزي', 'A full interface in both languages, including right-to-left.': 'واجهة كاملة باللغتين، بما فيها من اليمين لليسار.',
     'Activate your email': 'فعّل بريدك الإلكتروني', 'We sent an activation email to': 'أرسلنا رسالة التفعيل إلى', 'Open the link in it, then press Continue.': 'افتح الرابط فيها ثم اضغط متابعة.',
     'Email not activated yet. Open the link in the email.': 'لم يتم تفعيل البريد بعد. افتح الرابط في الرسالة.', 'Send again': 'إرسال مرة أخرى', 'Activation email sent.': 'تم إرسال رسالة التفعيل.',
@@ -110,9 +110,14 @@
   async function signIn(email, pw) {
     email = String(email || '').trim(); validate(email, pw, false);
     var d = await post('signInWithPassword', { email: email, password: pw, returnSecureToken: true });
-    adopt(d, email); needCode(true); return session();
+    adopt(d, email);
+    /* Every explicit sign-in needs the emailed code, even on a remembered browser. Forget this browser's trust token so the check cannot be skipped
+       if sessionStorage is blocked, then set the flag. */
+    try { var u = session(); if (u) localStorage.removeItem(devTokKey(u.uid)); } catch (e) { /* none */ }
+    needCode(true); return session();
   }
-  function needCode(on) { try { if (on) sessionStorage.setItem('ts.needcode', '1'); else if (on === false) sessionStorage.removeItem('ts.needcode'); else return sessionStorage.getItem('ts.needcode') === '1'; } catch (e) { /* none */ } return false; }
+  var memNeed = false;
+  function needCode(on) { if (on) memNeed = true; else if (on === false) memNeed = false; else if (memNeed) return true; try { if (on) sessionStorage.setItem('ts.needcode', '1'); else if (on === false) sessionStorage.removeItem('ts.needcode'); else return sessionStorage.getItem('ts.needcode') === '1'; } catch (e) { /* none */ } return false; }
   function deviceLabel() { var u = navigator.userAgent || '', b = /Edg\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser', o = /Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone|iPad|iOS/.test(u) ? 'iOS' : /Mac OS/.test(u) ? 'macOS' : /Linux/.test(u) ? 'Linux' : ''; return b + (o ? ' on ' + o : ''); }
   function signOut() { idToken = ''; idExp = 0; setSession(null); }
   async function resetPassword(email) {
@@ -268,7 +273,7 @@
     });
   }
   function showDevice(justCreated) {
-    var el = dlg('<h3>' + esc(t('Verify this device')) + '</h3><p>' + esc(t('This is a new device. We will email a 6-digit code to confirm it is you.')) + '</p>' +
+    var el = dlg('<h3>' + esc(t('Confirm your sign-in')) + '</h3><p>' + esc(t('To sign in, we email you a 6-digit code to confirm it is you.')) + '</p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-dsend" type="button">' + esc(t('Send code')) + '</button></div>' +
       '<label>' + esc(t('6-digit code')) + '<input id="xa-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
       '<div class="xrow"><button class="btn" id="xa-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xa-out" type="button">' + esc(t('Sign out')) + '</button></div>' +
@@ -284,7 +289,7 @@
   }
   async function showAccount(justCreated) {
     var s = session(); if (!s) { showForm(); return; }
-    if (cfg.otpUrl) { var ok = true; try { ok = await deviceTrusted(); } catch (e) { ok = true; } if (!ok) { showDevice(justCreated); return; } }
+    if (cfg.otpUrl) { var ok = true; try { ok = await deviceTrusted(); } catch (e) { ok = !needCode() && e && e.code === 'offline'; } if (!ok) { showDevice(justCreated); return; } }
     var el = dlg('<p>' + esc(t('Signed in as')) + ' <b dir="ltr">' + esc(s.email) + '</b></p>' +
       '<p id="xa-ver" class="xver"></p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-send" type="button">' + esc(t('Send verification email')) + '</button><button class="btn ghost sm" id="xa-check" type="button">' + esc(t('Check again')) + '</button></div>' +
@@ -348,7 +353,7 @@
     var pt = function (h, p) { return '<li><b>' + esc(t(h)) + '</b><span>' + esc(t(p)) + '</span></li>'; };
     return '<aside class="xg-brand"><img class="xlogo" src="wordmark.png" alt="TabShark" height="38">' +
       '<svg class="xg-radar" viewBox="0 0 240 240" aria-hidden="true"><circle cx="120" cy="120" r="30"/><circle cx="120" cy="120" r="60"/><circle cx="120" cy="120" r="90"/><circle cx="120" cy="120" r="118"/><path d="M120 120 L120 2 A118 118 0 0 1 203 37 Z" class="xg-sweep"/><circle cx="120" cy="120" r="5" class="xg-dot"/><circle cx="165" cy="72" r="5" class="xg-blip"/><circle cx="82" cy="52" r="4" class="xg-blip b2"/></svg>' +
-      '<ul class="xg-points">' + pt('Your captures never leave your device', 'Packets are analysed on your computer. Only your account details are stored.') + pt('Safe on every device', 'A short emailed code confirms each new device.') + pt('Arabic and English', 'A full interface in both languages, including right-to-left.') + '</ul></aside>';
+      '<ul class="xg-points">' + pt('Your captures never leave your device', 'Packets are analysed on your computer. Only your account details are stored.') + pt('Safe on every sign-in', 'A short emailed code confirms every sign-in.') + pt('Arabic and English', 'A full interface in both languages, including right-to-left.') + '</ul></aside>';
   };
   function gateShell(body, title, sub) {
     var old = $('xgate'); if (old) old.remove();
@@ -396,7 +401,7 @@
     var el = gateShell(
       '<div class="xrow"><button class="btn ghost sm" id="xg-dsend" type="button">' + esc(t('Send code')) + '</button></div>' +
       '<label>' + esc(t('6-digit code')) + '<input id="xg-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
-      '<div class="xrow"><button class="btn primary" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div>', 'Verify this device', 'This is a new device. We will email a 6-digit code to confirm it is you.');
+      '<div class="xrow"><button class="btn primary" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div>', 'Confirm your sign-in', 'To sign in, we email you a 6-digit code to confirm it is you.');
     var send = el.querySelector('#xg-dsend');
     if (needCode()) setTimeout(function () { if (send.isConnected && !el.querySelector('.xmsg.ok')) send.click(); }, 150);
     send.addEventListener('click', function () { run(el, send, sendDeviceCode).then(function (r) { send.textContent = t('Resend code'); msg(el, t('Code sent to') + ' ' + r.masked, true); }, function () {}); });

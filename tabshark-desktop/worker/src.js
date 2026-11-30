@@ -523,10 +523,9 @@ async function handle(req, env) {
     await env.OTP.delete(key); await env.OTP.delete('rev:' + me.uid + ':' + b.deviceId);
     await audit(env, req, 'device_verified', { uid: me.uid });
     const mailed = ['otp'];
-    if (await env.OTP.get('hasdev:' + me.uid)) {
-      const label = String(b.label || 'Unknown device').replace(/[<>&"'\r\n]/g, ' ').slice(0, 60);
-      if (await sendMail(env, me.email, '', 'newdevice', { device: label, time: new Date().toISOString().slice(0, 16).replace('T', ' ') })) mailed.push('newdevice');
-    }
+    /* every verified sign-in sends a notice (the first one too); a failed mail never blocks the sign-in */
+    { const label = String(b.label || 'Unknown device').replace(/[<>&"'\r\n]/g, ' ').slice(0, 60);
+      if (await sendMail(env, me.email, '', 'signin', { device: label, time: new Date().toISOString().slice(0, 16).replace('T', ' ') })) mailed.push('signin'); }
     await env.OTP.put('hasdev:' + me.uid, '1');
     return json({ ok: true, deviceToken: trust, mailed });
   }

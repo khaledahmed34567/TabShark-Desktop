@@ -607,3 +607,6 @@ html[data-theme="light"] { --accent-fill: #2563EB; }
 .ssfile { margin: 12px 0; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 12px; background: var(--elevated); } .ssfile h3 { margin: 0 0 6px; font-size: 14px; color: var(--accent); }
 /* Community notifications */
 .xcm-notes { margin: 0 0 12px; } .xcm-notes .unread { border-color: var(--accent); } #xb-community { position: relative; } .xcm-dot { position: absolute; top: -6px; inset-inline-end: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: #DC2626; color: #fff; font: 700 11px/18px system-ui, sans-serif; text-align: center; }
+
+/* Desktop tools: command palette, shortcuts */
+#xdt-q { width: 100%; box-sizing: border-box; margin: 4px 0 10px; } .xdt .xcm-l { max-height: 60vh; overflow: auto; margin: 0; padding: 0; list-style: none; } .xdt kbd { font: 600 12px ui-monospace, Consolas, monospace; padding: 2px 6px; border: 1px solid var(--border, #555); border-radius: 6px; } .xdt .xtbl { width: 100%; border-collapse: collapse; } .xdt .xtbl th, .xdt .xtbl td { text-align: start; padding: 6px 8px; }

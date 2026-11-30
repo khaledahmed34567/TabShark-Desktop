@@ -479,3 +479,14 @@ html.ar .xgate .xg-pw input { padding-inline-end: 10px; padding-inline-start: 64
 h1, h2, h3, .xtitle, .dialog h2, .dialog h3 { font-family: var(--ui); font-weight: 700; }
 .note, .xnote, .pane-meta, .xg-sub, .xver, time, .muted { font-weight: 500; }
 html.ar .drop-target h1, html.ar .xg-card .xtitle, html.ar .xg-brand h2 { font-family: "Khalaya", "RB", "Azer", sans-serif; font-weight: 400; letter-spacing: 0; line-height: 1.5; }
+
+/* Community */
+.xcm-me { display: flex; gap: 12px; align-items: center; margin: 6px 0 12px; }
+.xcm-a { width: 30px; height: 30px; border-radius: 50%; background: rgba(20,184,166,.18); border: 1px solid var(--accent); display: inline-grid; place-items: center; font-weight: 700; font-size: 13px; flex: none; }
+.xcm-a.big { width: 44px; height: 44px; font-size: 18px; }
+.xcm-h { color: var(--text-2); font-size: 12.5px; }
+.xcm-l { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+.xcm-p { display: flex; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.xcm-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.xcm-b { display: flex; gap: 6px; flex-wrap: wrap; }
+#xcommunity input[type=text], #xcommunity input:not([type]) { background: var(--surface-2, #1b1b1b); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 8px 10px; min-width: 0; flex: 1; }

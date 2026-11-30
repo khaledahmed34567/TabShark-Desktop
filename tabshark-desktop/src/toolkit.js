@@ -267,13 +267,13 @@
     { id: 'innet', g: 'k', n: 'Address in network?', form: [{ id: 'ip', label: 'IP address', def: '192.168.1.77', type: 'text' }, { id: 'c', label: 'Network (CIDR)', def: '192.168.1.0/24', type: 'text' }], out: function (v) { var r = inNet(v.ip, v.c); if (r === null) return '<p class="note">Check the address and the CIDR.</p>'; return A.cards([['Result', r ? 'Inside the network' : 'Outside the network']]); } }
   ];
 
-  var GROUPS = [['c', 'Capture tools'], ['p', 'Selected packet'], ['s', 'Session and notes'], ['k', 'Calculators and lookups']];
+  var GROUPS = [['h', 'Threat hunting'], ['c', 'Capture tools'], ['p', 'Selected packet'], ['s', 'Session and notes'], ['k', 'Calculators and lookups']];
   function formHtml(tool) {
     return (tool.form || []).map(function (f) {
       var def = typeof f.def === 'function' ? f.def() : f.def;
-      var ctl = f.type === 'textarea' ? '<textarea data-k="' + f.id + '" rows="5" dir="auto" spellcheck="false">' + esc(def) + '</textarea>' : f.type === 'select' ? '<select data-k="' + f.id + '">' + f.opts.map(function (o) { return '<option' + (o === def ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' :
+      var ctl = f.type === 'textarea' ? '<textarea data-k="' + f.id + '" rows="5" dir="auto" spellcheck="false">' + esc(def) + '</textarea>' : f.type === 'select' ? '<select data-k="' + f.id + '">' + f.opts.map(function (o) { return '<option value="' + esc(o) + '"' + (o === def ? ' selected' : '') + '>' + esc(t(o)) + '</option>'; }).join('') + '</select>' :
         '<input data-k="' + f.id + '" type="' + (f.type === 'number' ? 'number' : 'text') + '" value="' + esc(def) + '" dir="ltr" spellcheck="false" autocomplete="off">';
-      return '<label class="xfield"><span>' + esc(f.label) + '</span>' + ctl + '</label>';
+      return '<label class="xfield"><span>' + esc(t(f.label)) + '</span>' + ctl + '</label>';
     }).join('');
   }
   function values(el) { var v = {}; Array.prototype.forEach.call(el.querySelectorAll('[data-k]'), function (i) { v[i.getAttribute('data-k')] = i.value; }); return v; }

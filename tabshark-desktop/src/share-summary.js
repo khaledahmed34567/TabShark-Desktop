@@ -95,6 +95,7 @@
       fl.addEventListener('change', function () { fb.hidden = !fl.checked; el.querySelector('#ss-appr').checked = false; apprTo(); });
       el.addEventListener('input', function (e) { if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-re')) { el.querySelector('#ss-appr').checked = false; apprTo(); } });
     }
+    try { App.shareInternals.rcMount(el); } catch (e5) { /* optional */ }
     var mk = el.querySelector('#ss-make'); if (mk) mk.addEventListener('click', function () { create(el); });
     return el;
   }
@@ -120,6 +121,7 @@
       var base = (window.TabSharkAccount.cfg && window.TabSharkAccount.cfg.siteUrl) || SITE, link = base.replace(/\/?$/, '/') + '#/r/' + d.id + '~' + enc.key;
       el.querySelector('#ss-out').innerHTML = '<p class="shmsg ok">' + esc(L.invited) + esc(d.invited) + '. ' + esc(L.linkT) + '</p><input class="shlink" id="ss-link" readonly value="' + esc(link) + '"><div class="shrow"><button class="btn sm" id="ss-copy" type="button">' + esc(L.copy) + '</button></div>';
       el.querySelector('#ss-copy').addEventListener('click', function () { var i2 = el.querySelector('#ss-link'); i2.select(); try { if (navigator.clipboard) navigator.clipboard.writeText(i2.value); else document.execCommand('copy'); } catch (e3) { /* manual */ } });
+      try { App.shareInternals.rcSave(rc); if (el._rcDraw) el._rcDraw(); } catch (e6) { /* optional */ }
       Array.prototype.forEach.call(el.querySelectorAll('[data-rn],[data-re]'), function (x) { x.value = ''; });
     } catch (e4) { msg(el, errKey(e4), false); } finally { btn.disabled = false; }
   }

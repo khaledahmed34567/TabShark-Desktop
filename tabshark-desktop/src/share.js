@@ -57,6 +57,44 @@
     document.head.appendChild(st);
   }
 
+
+  /* Saved recipients: names and emails of people you shared with, kept in this browser only (localStorage), so you can pick them next time. Each can be removed. */
+  var RK = 'tabshark.recipients';
+  var RS = { en: { t: 'People you shared with before (saved on this device only)', rm: 'Remove', clear: 'Remove all', add: 'Add' }, ar: { t: 'أشخاص شاركت معهم من قبل (محفوظون على هذا الجهاز فقط)', rm: 'إزالة', clear: 'إزالة الكل', add: 'إضافة' } };
+  function rcLoad() { try { var a = JSON.parse(localStorage.getItem(RK) || '[]'); return (Array.isArray(a) ? a : []).filter(function (x) { return x && typeof x.email === 'string' && typeof x.name === 'string'; }).slice(0, 50); } catch (e) { return []; } }
+  function rcStore(a) { try { if (a.length) localStorage.setItem(RK, JSON.stringify(a.slice(0, 50))); else localStorage.removeItem(RK); } catch (e) { /* storage full or blocked */ } }
+  function rcSave(list) {
+    var cur = rcLoad(), seen = {}, out = [];
+    (list || []).concat(cur).forEach(function (x) { var e = String(x.email || x.e || '').trim().toLowerCase(), n = String(x.name || x.n || '').trim().slice(0, 60); if (e && n && !seen[e]) { seen[e] = 1; out.push({ name: n, email: e }); } });
+    rcStore(out);
+  }
+  function rcRemove(email) { rcStore(rcLoad().filter(function (x) { return x.email !== String(email).toLowerCase(); })); }
+  function rcMount(el) {
+    var first = el.querySelector('[data-rn]'); if (!first) return; var row = first.parentNode, box = el.querySelector('.shsaved');
+    if (!box) { box = document.createElement('div'); box.className = 'shsaved'; row.parentNode.insertBefore(box, row); }
+    function draw() {
+      var L = RS[lang()], list = rcLoad(); box.innerHTML = ''; box.hidden = !list.length; if (!list.length) return;
+      var t = document.createElement('div'); t.className = 'note'; t.textContent = L.t; box.appendChild(t);
+      var ul = document.createElement('div'); ul.className = 'shrow'; box.appendChild(ul);
+      list.forEach(function (x) {
+        var w = document.createElement('span'); w.className = 'shchip'; w.style.cssText = 'display:inline-flex;gap:4px;align-items:center';
+        var b = document.createElement('button'); b.type = 'button'; b.className = 'btn sm'; b.setAttribute('data-rcpick', x.email); b.title = L.add; b.textContent = x.name + ' · ' + x.email; b.setAttribute('dir', 'auto');
+        var r = document.createElement('button'); r.type = 'button'; r.className = 'btn sm'; r.setAttribute('data-rcrm', x.email); r.setAttribute('aria-label', L.rm + ': ' + x.email); r.title = L.rm; r.textContent = '\u00d7';
+        b.addEventListener('click', function () {
+          var ns = el.querySelectorAll('[data-rn]'), es = el.querySelectorAll('[data-re]'), i;
+          for (i = 0; i < es.length; i++) if (es[i].value.trim().toLowerCase() === x.email) return;
+          for (i = 0; i < es.length; i++) if (!es[i].value.trim() && !ns[i].value.trim()) break;
+          if (i >= es.length) return;
+          ns[i].value = x.name; es[i].value = x.email; [ns[i], es[i]].forEach(function (f) { f.dispatchEvent(new Event('input', { bubbles: true })); });
+        });
+        r.addEventListener('click', function () { rcRemove(x.email); draw(); });
+        w.appendChild(b); w.appendChild(r); ul.appendChild(w);
+      });
+      var c = document.createElement('button'); c.type = 'button'; c.className = 'btn sm'; c.setAttribute('data-rcclear', '1'); c.textContent = L.clear; c.addEventListener('click', function () { rcStore([]); draw(); }); ul.appendChild(c);
+    }
+    el._rcDraw = draw; draw();
+  }
+
   function open() {
     css();
     var old = $('sec-dlg'); if (old) old.remove();
@@ -75,6 +113,7 @@
     el.addEventListener('click', function (e) { if (e.target.closest('[data-xclose]')) el.remove(); });
     document.body.appendChild(el);
     var on = el.querySelector('#sh-oname'); if (on) { try { on.value = localStorage.getItem('tabshark.ownername') || ''; } catch (e) { /* ok */ } }
+    rcMount(el);
     var mk = el.querySelector('#sh-make'); if (mk) { mk.addEventListener('click', function () { create(el); }); refresh(el); }
     return el;
   }
@@ -99,6 +138,7 @@
       var base = (window.TabSharkAccount.cfg && window.TabSharkAccount.cfg.siteUrl) || SITE, link = base.replace(/\/?$/, '/') + '#/r/' + d.id + '~' + enc.key;
       el.querySelector('#sh-out').innerHTML = '<p class="shmsg ok">' + esc(L.invited) + esc(d.invited) + '. ' + esc(L.linkT) + '</p><input class="shlink" id="sh-link" readonly value="' + esc(link) + '"><div class="shrow"><button class="btn sm" id="sh-copy" type="button">' + esc(L.copy) + '</button></div><p>' + esc(mailKey ? L.mailKeyWarn : L.linkNote) + '</p>';
       el.querySelector('#sh-copy').addEventListener('click', function () { var i = el.querySelector('#sh-link'); i.select(); try { if (navigator.clipboard) navigator.clipboard.writeText(i.value); else document.execCommand('copy'); } catch (e) { /* manual copy */ } this.textContent = tx('copied'); });
+      rcSave(rc); if (el._rcDraw) el._rcDraw();
       Array.prototype.forEach.call(el.querySelectorAll('[data-rn],[data-re]'), function (x) { x.value = ''; }); refresh(el);
     } catch (e) { msg(el, errKey(e), false); } finally { btn.disabled = false; }
   }
@@ -122,6 +162,6 @@
     new MutationObserver(label).observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'dir'] });
     if (fi) { var sync = function () { b.hidden = fi.hidden; }; sync(); new MutationObserver(sync).observe(fi, { attributes: true, attributeFilter: ['hidden'] }); }
   }
-  App.shareInternals = { encryptReport: encryptReport, reportData: reportData, open: open, css: css };
+  App.shareInternals = { rcLoad: rcLoad, rcSave: rcSave, rcRemove: rcRemove, rcMount: rcMount, encryptReport: encryptReport, reportData: reportData, open: open, css: css };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 })();

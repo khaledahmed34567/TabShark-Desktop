@@ -38,7 +38,7 @@
   function fmtLeft(ms) { if (ms <= 0) return L('expd'); var m = Math.floor(ms / 60000), d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60); m = m % 60; return (d ? d + ' ' + L('d') + ' ' : '') + (d || h ? h + ' ' + L('h') + ' ' : '') + m + ' ' + L('m'); }
   var el = function (tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   function msg(text, ok) { var m = $('sh-msg'); m.textContent = text || ''; m.className = 'msg ' + (ok ? 'ok' : 'err'); }
-  function clock() { var n = $('sh-left'); if (!n) return; var ms = left(); n.textContent = L('left') + fmtLeft(ms); n.className = 'tag ' + (ms < 3600000 ? 'warn' : 'ok'); if (ms <= 0 && st.exp) expire(); }
+  function clock() { var n = $('sh-left'); if (!n) return; var ms = left(); if (!st.exp || isNaN(ms)) { n.textContent = ''; n.hidden = true; return; } n.hidden = false; n.textContent = ms <= 0 ? L('gone') : L('left') + fmtLeft(ms); n.className = 'tag ' + (ms < 3600000 ? 'warn' : 'ok'); if (ms <= 0 && st.exp) expire(); }
   function expire() { clearInterval(st.timer); st.data = null; $('sh-report').textContent = ''; $('sh-gate').hidden = true; $('sh-report').hidden = true; $('sh-left').textContent = ''; msg(L('gone'), false); }
 
   function build() {

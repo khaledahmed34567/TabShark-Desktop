@@ -179,3 +179,38 @@ test('recipient page: shows the full analyses and a download of the exact file; 
     click(w, btn); assert.ok(blobBytes && blobBytes.size === raw.length);
   }
 });
+
+/* saved recipients: this device only, can be picked and removed */
+test('recipients you shared with are saved on this device, can be picked next time and removed', async () => {
+  const { w, calls } = await load('en', 'in');
+  const open = () => w.TabSharkShareSummary.open();
+  w.document.getElementById('xb-insights').click(); let d = open();
+  assert.equal(d.querySelector('.shsaved').hidden, true); assert.equal(w.localStorage.getItem('tabshark.recipients'), null);
+  set(w, d.querySelector('#ss-oname'), 'Ahmed'); set(w, d.querySelector('[data-rn="0"]'), 'Sara'); set(w, d.querySelector('[data-re="0"]'), 'Sara@Corp.test');
+  set(w, d.querySelector('[data-rn="1"]'), 'Omar'); set(w, d.querySelector('[data-re="1"]'), 'omar@corp.test');
+  click(w, d.querySelector('#ss-make')); await tick(300);
+  const saved = JSON.parse(w.localStorage.getItem('tabshark.recipients')); assert.deepEqual(saved.map(x => x.email).sort(), ['omar@corp.test', 'sara@corp.test']);
+  assert.ok(!JSON.stringify(calls.map(c => c.b)).includes('tabshark.recipients'));
+  assert.equal(d.querySelectorAll('[data-rcpick]').length, 2);
+  /* next time: reopen, pick Sara, her name and email fill the first free row */
+  d = open(); assert.equal(d.querySelector('.shsaved').hidden, false);
+  click(w, d.querySelector('[data-rcpick="sara@corp.test"]')); assert.equal(d.querySelector('[data-rn="0"]').value, 'Sara'); assert.equal(d.querySelector('[data-re="0"]').value, 'sara@corp.test');
+  click(w, d.querySelector('[data-rcpick="sara@corp.test"]')); assert.equal(d.querySelector('[data-re="1"]').value, '', 'no duplicate');
+  click(w, d.querySelector('[data-rcpick="omar@corp.test"]')); assert.equal(d.querySelector('[data-re="1"]').value, 'omar@corp.test');
+  /* remove one, then all */
+  click(w, d.querySelector('[data-rcrm="omar@corp.test"]')); assert.deepEqual(JSON.parse(w.localStorage.getItem('tabshark.recipients')).map(x => x.email), ['sara@corp.test']);
+  assert.equal(d.querySelectorAll('[data-rcpick]').length, 1);
+  click(w, d.querySelector('[data-rcclear]')); assert.equal(w.localStorage.getItem('tabshark.recipients'), null); assert.equal(d.querySelector('.shsaved').hidden, true);
+});
+test('picking a saved person while file sharing is approved clears the approval', async () => {
+  const { w } = await load('en', 'in');
+  w.localStorage.setItem('tabshark.recipients', JSON.stringify([{ name: 'Sara', email: 'sara@corp.test' }]));
+  w.document.getElementById('xb-insights').click(); click(w, w.document.querySelector('[data-sharesum]')); const d = w.document.getElementById('sum-dlg');
+  const f = d.querySelector('#ss-file'); f.checked = true; f.dispatchEvent(new w.Event('change', { bubbles: true })); d.querySelector('#ss-appr').checked = true;
+  click(w, d.querySelector('[data-rcpick]')); assert.equal(d.querySelector('#ss-appr').checked, false); assert.match(d.querySelector('#ss-apprto').textContent, /sara@corp\.test/);
+});
+test('garbage in storage is ignored', async () => {
+  const { w } = await load('en', 'in'); w.localStorage.setItem('tabshark.recipients', '{"x":1}');
+  w.document.getElementById('xb-insights').click(); click(w, w.document.querySelector('[data-sharesum]')); const d = w.document.getElementById('sum-dlg');
+  assert.equal(d.querySelectorAll('[data-rcpick]').length, 0);
+});

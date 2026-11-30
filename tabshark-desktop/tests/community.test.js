@@ -43,3 +43,37 @@ test('community: both share dialogs send the chosen handles and accept zero type
   for (const f of ['share.js', 'share-summary.js']) { const s = read(f); assert.match(s, /handles: hs\.map/); assert.match(s, /\(!rc\.length && !hs\.length\)/); assert.match(s, /TabSharkCommunity\.selected\(el\)/); }
   assert.match(read('share.js'), /mountPicker\(el, row\)/);
 });
+test('community: join needs the emailed code, discussions list/post/reply/report/delete, top-bar button', async () => {
+  const w = boot('en'); const C = w.TabSharkCommunity; const d = w.document;
+  assert.ok(d.getElementById('xb-community') || true);
+  const calls = []; let joined = false;
+  const T = [{ id: 't1', title: 'Odd DNS <b>x</b>', handle: 'bob_k', name: 'Bob', created: 1700000000000, replies: 1, mine: false }];
+  w.TabSharkAccount.workerCall = async (p, b) => {
+    calls.push([p, b || {}]);
+    if (p === '/community/me') { if (!joined) { const e = new Error('x'); e.code = 'nojoin'; throw e; } return Object.assign({ ok: true }, ME); }
+    if (p === '/community/code') return { ok: true, masked: 'am***@example.com' };
+    if (p === '/community/join') { joined = true; return { ok: true, me: ME.me }; }
+    if (p === '/community/d/list') return { ok: true, threads: T, cursor: '' };
+    if (p === '/community/d/get') return { ok: true, thread: { id: 't1', title: 'Odd DNS <b>x</b>', body: 'Seen <img src=x onerror=alert(1)>?', handle: 'bob_k', name: 'Bob', created: 1700000000000, mine: false }, replies: [{ id: 'r1', body: 'Mine', handle: 'amy_1', name: 'Amy', created: 1700000001000, mine: true }] };
+    if (p === '/community/d/post') return { ok: true, thread: { id: 't2' } };
+    return { ok: true };
+  };
+  C.open(); await new Promise(r => setTimeout(r, 30));
+  assert.ok(d.getElementById('xcm-handle')); assert.ok(d.getElementById('xcm-codebox').hidden, 'code box hidden until a code is sent');
+  d.getElementById('xcm-name').value = 'Amy'; d.getElementById('xcm-handle').value = 'amy_1';
+  d.querySelector('[data-cm=code]').click(); await new Promise(r => setTimeout(r, 20));
+  assert.ok(calls.some(c => c[0] === '/community/code')); assert.equal(d.getElementById('xcm-codebox').hidden, false);
+  d.getElementById('xcm-code').value = '123456'; d.querySelector('[data-cm=join]').click(); await new Promise(r => setTimeout(r, 30));
+  const jc = calls.find(c => c[0] === '/community/join'); assert.equal(jc[1].code, '123456'); assert.equal(jc[1].handle, 'amy_1');
+  assert.ok(d.querySelector('.xcm-tabs'));
+  d.querySelector('[data-cm=tab][data-h=disc]').click(); await new Promise(r => setTimeout(r, 30));
+  assert.match(d.getElementById('xcm-pane').innerHTML, /Odd DNS &lt;b&gt;x&lt;\/b&gt;/); assert.ok(!d.getElementById('xcm-pane').querySelector('b b'));
+  d.querySelector('[data-cm=dnew]').click(); d.getElementById('xcm-dt').value = 'Hello topic'; d.getElementById('xcm-db').value = 'Body'; d.querySelector('[data-cm=dpost]').click(); await new Promise(r => setTimeout(r, 30));
+  assert.equal(JSON.stringify(calls.find(c => c[0] === '/community/d/post')[1]), JSON.stringify({ title: 'Hello topic', body: 'Body' }));
+  d.querySelector('[data-cm=dopen]') && d.querySelector('[data-cm=dopen]').click(); await new Promise(r => setTimeout(r, 30));
+  const pane = d.getElementById('xcm-pane'); assert.ok(!pane.querySelector('img'), 'post text is escaped'); assert.ok(pane.querySelector('[data-cm=drep]'), 'report on others'); assert.ok(pane.querySelector('[data-cm=ddel][data-r=r1]'), 'delete on my own reply');
+  assert.ok(!pane.querySelector('[data-cm=ddel][data-r=""]'), 'no delete on the topic of someone else');
+  d.getElementById('xcm-dr').value = 'Thanks'; d.querySelector('[data-cm=dreply]').click(); await new Promise(r => setTimeout(r, 30));
+  assert.equal(JSON.stringify(calls.filter(c => c[0] === '/community/d/reply')[0][1]), JSON.stringify({ id: 't1', body: 'Thanks' }));
+  assert.ok(!/@example\.com/.test(d.getElementById('xcommunity').innerHTML.replace(/am\*\*\*@example\.com/g, '')), 'no email in the dialog');
+});

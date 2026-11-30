@@ -495,3 +495,27 @@ html.ar .drop-target h1, html.ar .xg-card .xtitle, html.ar .xg-brand h2 { font-f
 #xcm-body .xcheck { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: 13px; }
 #xcm-body .note { font-weight: 400; color: var(--text-2); font-size: 12px; margin: 4px 0; }
 #xcm-body .xrow { display: flex; gap: 8px; margin-top: 12px; }
+
+/* Community: join design, tabs, discussions */
+.xcm-hero { text-align: center; margin: 2px 0 12px; }
+.xcm-badge { display: inline-grid; place-items: center; width: 56px; height: 56px; border-radius: 18px; background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #fff; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+.xcm-badge .ic { width: 28px; height: 28px; }
+.xcm-hl { margin: 10px 0 4px; font-size: 19px; text-transform: none; letter-spacing: 0; color: var(--text); }
+.xcm-hero p { margin: 0; color: var(--text-2); font-size: 13.5px; }
+.xcm-perks { list-style: none; margin: 0 0 12px; padding: 12px 14px; display: grid; gap: 8px; background: var(--elevated); border: 1px solid var(--border); border-radius: 12px; font-size: 13.5px; }
+.xcm-perks li { display: flex; gap: 10px; align-items: center; }
+.xcm-perks li::before { content: ""; flex: 0 0 18px; height: 18px; border-radius: 50%; background: var(--accent) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center / 12px no-repeat; }
+.xcm-tabs { display: flex; gap: 6px; margin: 0 0 12px; padding: 4px; background: var(--elevated); border: 1px solid var(--border); border-radius: 12px; }
+.xcm-tabs button { flex: 1; border: 0; background: none; color: var(--text-2); padding: 8px 10px; border-radius: 9px; font: inherit; font-weight: 600; cursor: pointer; }
+.xcm-tabs button.on { background: var(--accent); color: #fff; }
+.xcm-post { display: grid; gap: 6px; margin: 10px 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--elevated); }
+.xcm-post[hidden], #xcm-codebox[hidden] { display: none; }
+#xcm-body textarea { width: 100%; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; resize: vertical; }
+.xcm-tl { margin: 10px 0; }
+.xcm-t { list-style: none; }
+.xcm-tb { width: 100%; text-align: start; display: grid; gap: 3px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font: inherit; cursor: pointer; }
+.xcm-tb:hover, .xcm-tb:focus-visible { border-color: var(--accent); outline: 0; }
+.xcm-topic h3 { margin: 6px 0 2px; text-transform: none; letter-spacing: 0; font-size: 17px; color: var(--text); }
+.xcm-body { white-space: pre-wrap; word-break: break-word; margin: 8px 0; }
+.xcm-r { list-style: none; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+#xb-community .ic { width: 16px; height: 16px; }

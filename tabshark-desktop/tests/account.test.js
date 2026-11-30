@@ -10,7 +10,7 @@ const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
 const tick = ms => new Promise(r => setTimeout(r, ms));
 
 function fakeFirebase() {
-  const log = []; const users = {}; const docs = {}; let verified = false; let offline = false;
+  const log = []; const users = {}; const docs = {}; let fb_old = false; let verified = false; let offline = false;
   const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
   const fetch = async (url, opts = {}) => {
     if (offline) throw new TypeError('network');
@@ -28,7 +28,7 @@ function fakeFirebase() {
     }
     if (url.includes('accounts:sendOobCode')) return json(200, { email: body.email || 'x' });
     if (url.includes('accounts:lookup')) return json(200, { users: [{ emailVerified: verified }] });
-    if (url.includes('accounts:delete')) return json(200, {});
+    if (url.includes('accounts:delete')) return fb_old ? json(400, { error: { message: 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN' } }) : json(200, {});
     if (url.includes('securetoken.googleapis.com')) return json(200, { id_token: 'ID3', refresh_token: 'RT3', user_id: 'u0', expires_in: '3600' });
     if (url.includes('firestore.googleapis.com')) {
       const key = url.split('?')[0];
@@ -38,7 +38,7 @@ function fakeFirebase() {
     }
     return json(500, {});
   };
-  return { fetch, log, docs, setVerified: v => { verified = v; }, setOffline: v => { offline = v; } };
+  return { fetch, log, docs, setOld: v => { fb_old = v; }, setVerified: v => { verified = v; }, setOffline: v => { offline = v; } };
 }
 
 function boot(opts = {}) {
@@ -319,4 +319,15 @@ test('gate: sign-in / create account tabs, show password, and the brand panel ar
 test('gate: the store-review account (Worker says review:true) opens without a saved token, a code or activation', async () => {
   const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'store-review@tabshark.qd.je', refreshToken: 'RT' })); w.TABSHARK_CLOUD.otpUrl = 'https://x.example.workers.dev'; const base = w.fetch; w.fetch = async (u, o) => String(u).includes('/device/status') ? { ok: true, status: 200, json: async () => ({ ok: true, trusted: true, review: true }) } : base(u, o); } });
   await tick(100); assert.equal($(w, 'xgate'), null, 'no gate for the review account'); assert.ok(!$(w, 'app').hasAttribute('inert'));
+});
+
+test('delete with an old sign-in changes nothing and asks to sign in again; retry works', async () => {
+  const { fb, A } = boot();
+  await A.signUp('me@example.com', 'password123'); await A.upload();
+  fb.setOld(true);
+  await assert.rejects(A.deleteAccount(), e => e.code === 'reauth' && /sign in again/.test(e.message));
+  assert.equal(Object.keys(fb.docs).length, 1); assert.ok(A.session());
+  assert.ok(!fb.log.some(r => r.method === 'DELETE'));
+  fb.setOld(false); await A.deleteAccount();
+  assert.equal(Object.keys(fb.docs).length, 0); assert.equal(A.session(), null);
 });

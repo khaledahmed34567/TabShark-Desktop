@@ -21,7 +21,7 @@
     'Sync saved filters and language': 'مزامنة الفلاتر المحفوظة واللغة', 'Upload now': 'رفع الآن', 'Download now': 'تنزيل الآن',
     'Synced.': 'تمت المزامنة.', 'Nothing saved in the cloud yet.': 'لا يوجد شيء محفوظ في السحابة بعد.',
     'Delete my account': 'حذف حسابي', 'Delete account and cloud data?': 'حذف الحساب والبيانات السحابية؟',
-    'Account deleted.': 'تم حذف الحساب.',
+    'Account deleted.': 'تم حذف الحساب.', 'For security, sign in again, then delete your account.': 'لأسباب أمنية، سجّل الدخول مرة أخرى ثم احذف حسابك.',
     'Only your email, and the saved filters and language you choose to sync, are stored. Packet captures and their contents never leave your device.': 'نخزّن بريدك فقط، والفلاتر المحفوظة واللغة التي تختار مزامنتها. ملفات الالتقاط ومحتواها لا تغادر جهازك أبداً.',
     'The app works fully without an account.': 'التطبيق يعمل كاملاً بدون حساب.',
     'Accounts are not turned on in this build yet.': 'الحسابات غير مفعّلة في هذه النسخة بعد.',
@@ -207,8 +207,10 @@
   async function deleteAccount() {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
     var tk = await token();
-    try { await call(docUrl(s.uid), { method: 'DELETE', headers: { Authorization: 'Bearer ' + tk } }); } catch (e) { if (e.code === 'offline') throw e; }
-    await post('delete', { idToken: tk });
+    /* Delete the sign-in first: it is the step that can ask for a recent login, so nothing is half-deleted */
+    try { await post('delete', { idToken: tk }); }
+    catch (e) { if (/CREDENTIAL_TOO_OLD/.test(e.code || '')) throw fail('For security, sign in again, then delete your account.', 'reauth'); throw e; }
+    try { await call(docUrl(s.uid), { method: 'DELETE', headers: { Authorization: 'Bearer ' + tk } }); } catch (e) { /* data may already be gone; the sign-in is deleted */ }
     signOut();
   }
 
@@ -295,7 +297,7 @@
     el.querySelector('#xa-out').addEventListener('click', function () { signOut(); if (required()) { var d = $('xaccount'); if (d) d.remove(); gate(); } else showForm(); });
     el.querySelector('#xa-del').addEventListener('click', function () {
       if (!window.confirm(t('Delete account and cloud data?'))) return;
-      run(el, el.querySelector('#xa-del'), deleteAccount).then(function () { if (required()) { var d = $('xaccount'); if (d) d.remove(); gate(); } else { showForm(); msg($('xaccount'), t('Account deleted.'), true); } }, function () {});
+      run(el, el.querySelector('#xa-del'), deleteAccount).then(function () { if (required()) { var d = $('xaccount'); if (d) d.remove(); gate(); } else { showForm(); msg($('xaccount'), t('Account deleted.'), true); } }, function (e) { if (e && e.code === 'reauth') { signOut(); showForm(); msg($('xaccount'), t(e.message), false); } });
     });
     if (justCreated) msg(el, t('Verification email sent. Open the link in it, then press Check again.'), true); else check();
   }

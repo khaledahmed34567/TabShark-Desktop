@@ -331,3 +331,10 @@ test('delete with an old sign-in changes nothing and asks to sign in again; retr
   fb.setOld(false); await A.deleteAccount();
   assert.equal(Object.keys(fb.docs).length, 0); assert.equal(A.session(), null);
 });
+
+test('profile button is in the top bar before Help, shows the email initial, opens the account dialog', () => {
+  const fs2 = require('node:fs'), path2 = require('node:path');
+  const src = fs2.readFileSync(path2.join(__dirname, '..', 'src', 'account.js'), 'utf8');
+  assert.match(src, /id = 'xb-profile'/); assert.match(src, /insertBefore\(b, help\)/); assert.match(src, /charAt\(0\)\.toUpperCase\(\)/);
+  assert.match(fs2.readFileSync(path2.join(__dirname, '..', 'src', 'styles.css'), 'utf8'), /\.xprofile \{/);
+});

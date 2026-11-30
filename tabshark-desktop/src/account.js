@@ -11,6 +11,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var lang = function () { try { return localStorage.getItem(LKEY) === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; } };
   var AR = {
+    'Profile': 'الملف الشخصي',
     'Account': 'الحساب', 'Sign in': 'تسجيل الدخول', 'Create account': 'إنشاء حساب', 'Sign out': 'تسجيل الخروج',
     'Email': 'البريد الإلكتروني', 'Password': 'كلمة المرور', 'At least 8 characters': '8 أحرف على الأقل',
     'Forgot password?': 'نسيت كلمة المرور؟', 'Reset email sent. Check your inbox.': 'تم إرسال رمز إعادة التعيين. افحص بريدك.',
@@ -423,6 +424,23 @@
     wrap.appendChild(b);
   }
   addButton();
+  /* Profile button in the top bar: always visible, shows the first letter of the signed-in email. */
+  function profileButton() {
+    var help = $('btn-help'); if (!help || !help.parentNode) return;
+    var b = $('xb-profile');
+    if (!b) {
+      b = document.createElement('button'); b.type = 'button'; b.id = 'xb-profile'; b.className = 'xprofile';
+      b.addEventListener('click', show); help.parentNode.insertBefore(b, help);
+    }
+    var s = session(), name = s && s.email ? s.email : '';
+    if (name) b.textContent = name.charAt(0).toUpperCase();
+    else b.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>';
+    var lbl = t('Profile') + (name ? ': ' + name : '');
+    b.title = lbl; b.setAttribute('aria-label', lbl); b.className = 'xprofile' + (name ? ' in' : '');
+  }
+  profileButton();
+  document.addEventListener('tabshark:unlocked', profileButton);
+  setInterval(profileButton, 2000);
   if (enabled() && cfg.requireAccount !== false) { lock(true); }
   window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */

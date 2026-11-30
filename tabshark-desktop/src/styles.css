@@ -461,3 +461,8 @@ html.ar .xgate .xg-pw input { padding-inline-end: 10px; padding-inline-start: 64
 /* Capture story */
 .xstory { margin: 8px 0; padding-inline-start: 22px; display: grid; gap: 8px; line-height: 1.55; }
 .xstory li { padding-inline-start: 4px; }
+
+/* Profile button */
+.xprofile { width: 34px; height: 34px; min-width: 34px; border-radius: 50%; border: 1px solid var(--accent); background: rgba(20,184,166,.14); color: var(--text); font-weight: 700; font-size: 14px; cursor: pointer; display: inline-grid; place-items: center; padding: 0; flex: none; }
+.xprofile.in { background: var(--accent); color: #06201d; }
+.xprofile:hover, .xprofile:focus-visible { box-shadow: 0 0 0 3px rgba(20,184,166,.3); outline: 0; }

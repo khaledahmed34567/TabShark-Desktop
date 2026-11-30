@@ -205,7 +205,9 @@
     if (res.status === 404) return null;
     var d = await res.json();
     if (!res.ok) throw fail(mapError(d && d.error && d.error.status), '');
-    var p = JSON.parse(d.fields.prefs.stringValue);
+    /* a first sync: the document can exist (profile fields only) without saved prefs, or hold damaged text. That is "nothing saved", not an error. */
+    var p = null; try { var raw = d && d.fields && d.fields.prefs && d.fields.prefs.stringValue; p = raw ? JSON.parse(raw) : null; } catch (e) { p = null; }
+    if (!p || typeof p !== 'object') return null;
     var f = Array.isArray(p.filters) ? p.filters.filter(function (x) { return typeof x === 'string' && x; }).slice(0, 30) : [];
     try { localStorage.setItem(FKEY, JSON.stringify(f)); } catch (e) { /* session only */ }
     return { filters: f, lang: p.lang === 'ar' ? 'ar' : 'en' };

@@ -361,3 +361,15 @@ test('profile button is in the top bar before Help, shows the email initial, ope
   assert.match(src, /id = 'xb-profile'/); assert.match(src, /insertBefore\(b, help\)/); assert.match(src, /charAt\(0\)\.toUpperCase\(\)/);
   assert.match(fs2.readFileSync(path2.join(__dirname, '..', 'src', 'styles.css'), 'utf8'), /\.xprofile \{/);
 });
+
+test('download when the cloud document has no saved prefs (first sync) or damaged prefs is "nothing saved", not an error', async () => {
+  const { w, A } = boot();
+  await A.signUp('first@example.com', 'password123');
+  const base = w.fetch; let doc;
+  w.fetch = async (u, o) => (String(u).includes('firestore.googleapis.com') && !(o && o.method)) ? { ok: true, status: 200, json: async () => doc } : base(u, o);
+  for (doc of [{ name: 'x' }, { name: 'x', fields: {} }, { fields: { email: { stringValue: 'a@b.c' } } }, { fields: { prefs: { stringValue: '{not json' } } }, { fields: { prefs: { stringValue: '' } } }]) {
+    assert.equal(await A.download(), null);
+  }
+  doc = { fields: { prefs: { stringValue: JSON.stringify({ filters: ['dns'], lang: 'ar' }) } } };
+  assert.equal(JSON.stringify(await A.download()), JSON.stringify({ filters: ['dns'], lang: 'ar' }));
+});

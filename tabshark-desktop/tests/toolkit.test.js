@@ -138,3 +138,13 @@ test('Arabic: button, titles and notes are translated', async () => {
   w.document.getElementById('xb-toolbox').click();
   const dlg = w.document.getElementById('xtoolbox'); assert.match(dlg.textContent, /حاسبة الشبكات الفرعية/); assert.match(dlg.textContent, /نظرة عامة على الالتقاط/);
 });
+test('every Filter button in the capture tools gives at least one packet on the sample (no dead filters)', async () => {
+  const w = await loaded(), d = w.document, I = w.TabSharkInternals;
+  d.getElementById('xb-toolbox').click(); const dlg = d.getElementById('xtoolbox'); let checked = 0;
+  for (const id of ['protocols', 'ports', 'convs', 'ttl', 'inventory', 'dnsnames', 'sni', 'busy', 'peak', 'bcast']) {
+    dlg.querySelector('[data-tool="' + id + '"]').click();
+    dlg.querySelectorAll('.xtbout [data-f]').forEach(b => { const f = b.getAttribute('data-f'); I.applyFilter(f, true); checked++; assert.ok(I.state.view.length > 0, id + ': "' + f + '" matches nothing'); });
+  }
+  assert.ok(checked >= 15, 'checked ' + checked);
+  assert.equal(w.TabSharkToolbox.protoFilter('TLSv1.3'), 'tls');
+});

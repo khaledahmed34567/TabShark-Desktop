@@ -120,6 +120,7 @@
 
   /* ---------- capture analysis ---------- */
   function counter() { var o = {}; return { add: function (k, n) { o[k] = (o[k] || 0) + (n || 1); }, list: function () { return Object.keys(o).map(function (k) { return { k: k, n: o[k] }; }).sort(function (a, b) { return b.n - a.n || (a.k < b.k ? -1 : 1); }); } }; }
+  function protoFilter(k) { k = String(k).toLowerCase(); if (/^tls|^ssl/.test(k)) return 'tls'; if (k === 'icmpv6') return 'icmpv6'; return k.replace(/[^a-z0-9.]/g, ''); }
   function overview(P) {
     if (!P.length) return null;
     var bytes = 0, mn = Infinity, mx = 0, hostsSet = {}, dur = P[P.length - 1].rel_t - P[0].rel_t;
@@ -212,7 +213,7 @@
   var TOOLS = [
     /* capture */
     { id: 'overview', g: 'c', n: 'Capture overview', out: needCap(function (P) { var o = overview(P); return A.cards([['Packets', o.packets], ['Bytes', fmtBytes(o.bytes)], ['Duration', fmtT(o.duration)], ['Hosts', o.hosts], ['Average packet', o.avg + ' B'], ['Smallest', o.min + ' B'], ['Largest', o.max + ' B'], ['Packets per second', o.pps.toFixed(1)], ['Average speed', (o.bps / 1000).toFixed(1) + ' kbps'], ['Problems', o.errors]]); }) },
-    { id: 'protocols', g: 'c', n: 'Protocol breakdown', out: needCap(function (P) { return bars(protoBreakdown(P).map(function (r) { return { k: r.k, n: r.n }; }), null, function (r) { return r.k.toLowerCase(); }); }) },
+    { id: 'protocols', g: 'c', n: 'Protocol breakdown', out: needCap(function (P) { return bars(protoBreakdown(P).map(function (r) { return { k: r.k, n: r.n }; }), null, function (r) { return protoFilter(r.k); }); }) },
     { id: 'ports', g: 'c', n: 'Top ports', out: needCap(function (P) { var r = topPorts(P).slice(0, 15); if (!r.length) return A.none(); return A.table(['Port', 'Packets', '', ''], r.map(function (x) { var p = x.k.split(' '); return [A.mono(x.k) + (x.name ? ' ' + esc(x.name) : ''), x.n, '', A.fbtn(p[0].toLowerCase() + '.port == ' + p[1])]; })); }) },
     { id: 'convs', g: 'c', n: 'Conversations', out: needCap(function (P) { var r = conversations(P).slice(0, 20); if (!r.length) return A.none(); return A.table(['Host', 'Packets', 'Bytes', 'Duration', ''], r.map(function (c) { return [A.mono(c.k), c.packets, fmtBytes(c.bytes), fmtT(c.last - c.first), A.fbtn('ip.addr == ' + c.a + ' && ip.addr == ' + c.b)]; })); }) },
     { id: 'timeline', g: 'c', n: 'Traffic timeline', out: needCap(function (P) { var tl = timeline(P, 40), mx = Math.max.apply(null, tl.map(function (b) { return b.bytes; })) || 1; return '<div class="xspark" dir="ltr">' + tl.map(function (b) { return '<i title="' + esc(fmtT(b.start) + ': ' + b.packets + ' packets, ' + fmtBytes(b.bytes)) + '" style="height:' + Math.max(2, b.bytes / mx * 100).toFixed(0) + '%"></i>'; }).join('') + '</div><p class="note">' + esc(fmtT(P[0].rel_t)) + ' - ' + esc(fmtT(P[P.length - 1].rel_t)) + '</p>'; }) },
@@ -321,5 +322,5 @@
   }
   addButton();
   window.TabSharkToolbox = { register: function (x) { TOOLS.push(x); }, addAR: function (o) { Object.keys(o).forEach(function (k) { AR[k] = o[k]; }); }, A: A, esc: esc, t: t, fmtBytes: fmtBytes, fmtT: fmtT, counter: counter, pktList: pktList, needCap: needCap, bars: bars, PORTS: PORTS, hops: hops, open: open, tools: TOOLS, subnet: subnet, ipConvert: ipConvert, ip6expand: ip6expand, ip6short: ip6short, decodeText: decodeText, checksum: checksum, macFormats: macFormats, transfer: transfer, flagsDecode: flagsDecode, epoch: epoch, hops: hops, baseConv: baseConv, inNet: inNet, mtu: mtu, buildFilter: buildFilter,
-    overview: overview, protoBreakdown: protoBreakdown, topPorts: topPorts, conversations: conversations, timeline: timeline, peak: peak, gaps: gaps, ttls: ttls, inventory: inventory, sniList: sniList, httpHosts: httpHosts, dnsNames: dnsNames, portScans: portScans, halfOpen: halfOpen, bcast: bcast, longConns: longConns, searchPackets: searchPackets, byConnections: byConnections, largest: largest, ipVersions: ipVersions, flagCounts: flagCounts };
+    overview: overview, protoBreakdown: protoBreakdown, protoFilter: protoFilter, topPorts: topPorts, conversations: conversations, timeline: timeline, peak: peak, gaps: gaps, ttls: ttls, inventory: inventory, sniList: sniList, httpHosts: httpHosts, dnsNames: dnsNames, portScans: portScans, halfOpen: halfOpen, bcast: bcast, longConns: longConns, searchPackets: searchPackets, byConnections: byConnections, largest: largest, ipVersions: ipVersions, flagCounts: flagCounts };
 })();

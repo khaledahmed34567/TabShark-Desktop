@@ -6,6 +6,8 @@ const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const SRC = path.join(__dirname, '..', 'src');
 const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
+const OPEN_WINDOWS = [];
+test.after(() => { OPEN_WINDOWS.forEach(w => { try { w.close(); } catch (e) { /* ignore */ } }); });
 function boot(lang) {
   const html = read('index.html').replace(/<script src="[^"]+"><\/script>/g, '');
   const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true,
@@ -14,6 +16,7 @@ function boot(lang) {
   const w = dom.window;
   w.eval('window.TABSHARK_CLOUD = { apiKey: "k", projectId: "p", otpUrl: "https://w.test", requireAccount: false };');
   ['app.js', 'extras.js', 'network.js', 'toolkit.js', 'account.js', 'community.js', 'i18n.js'].forEach(f => w.eval(read(f)));
+  OPEN_WINDOWS.push(w);
   return w;
 }
 const ME = { me: { handle: 'amy_1', name: 'Amy', findable: true, notify: true }, following: [{ handle: 'bob_k', name: 'Bob <img src=x onerror=alert(1)>' }], followers: [{ handle: 'cat_c', name: 'Cat' }], blocked: [] };

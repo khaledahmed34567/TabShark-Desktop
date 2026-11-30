@@ -41,6 +41,8 @@ function fakeFirebase() {
   return { fetch, log, docs, setOld: v => { fb_old = v; }, setVerified: v => { verified = v; }, setOffline: v => { offline = v; } };
 }
 
+const OPEN_WINDOWS = [];
+test.after(() => { OPEN_WINDOWS.forEach(w => { try { w.close(); } catch (e) { /* ignore */ } }); });
 function boot(opts = {}) {
   const html = read('index.html').replace(/<script src="[^"]+"><\/script>/g, '');
   const fb = fakeFirebase();
@@ -62,6 +64,7 @@ function boot(opts = {}) {
   w.TABSHARK_CLOUD.apiKey = opts.key === '' ? '' : (opts.key || 'TESTKEY');
   if (opts.pre) opts.pre(w);
   w.eval(read('account.js')); w.eval(read('i18n.js'));
+  OPEN_WINDOWS.push(w);
   return { w, fb, A: w.TabSharkAccount };
 }
 

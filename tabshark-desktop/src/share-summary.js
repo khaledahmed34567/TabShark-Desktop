@@ -101,23 +101,23 @@
   }
 
   async function create(el) {
-    var L = S[lang()], days = Number(el.querySelector('#ss-days').value), oname = String(el.querySelector('#ss-oname').value || '').trim(), rc = [], bad = false;
+    var L = S[lang()], days = Number(el.querySelector('#ss-days').value), oname = String(el.querySelector('#ss-oname').value || '').trim(), rc = [], bad = false, hs = (window.TabSharkCommunity && window.TabSharkCommunity.selected(el)) || [];
     for (var i = 0; i < 3; i++) {
       var n = String(el.querySelector('[data-rn="' + i + '"]').value || '').trim(), e = String(el.querySelector('[data-re="' + i + '"]').value || '').trim().toLowerCase();
-      if (!n && !e && i) continue;
+      if (!n && !e && (i || hs.length)) continue;
       if (!n || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e.length > 120) bad = true; else rc.push({ name: n.slice(0, 60), email: e });
     }
     if (!oname) { msg(el, 'e_yname', false); return; }
-    if (bad || !rc.length) { msg(el, 'e_email', false); return; }
+    if (bad || (!rc.length && !hs.length)) { msg(el, 'e_email', false); return; }
     var wantFile = el.querySelector('#ss-file').checked;
     if (wantFile && !el.querySelector('#ss-appr').checked) { msg(el, 'e_approve', false); return; }
     if (wantFile && (!fileSize() || fileSize() > FILE_MAX)) { msg(el, 'e_big', false); return; }
     try { localStorage.setItem('tabshark.ownername', oname); } catch (e2) { /* ok */ }
-    var data = summaryData(days, { ownerName: oname.slice(0, 60), recipients: rc, names: el.querySelector('#ss-names').checked, critical: el.querySelector('#ss-crit').checked, file: wantFile });
+    var data = summaryData(days, { ownerName: oname.slice(0, 60), recipients: rc.concat(hs.map(function (h) { return { name: h.name, email: '@' + h.handle }; })), names: el.querySelector('#ss-names').checked, critical: el.querySelector('#ss-crit').checked, file: wantFile });
     var btn = el.querySelector('#ss-make'); btn.disabled = true; msg(el, 'wait', true);
     try {
       var enc = await App.shareInternals.encryptReport(data);
-      var d = await window.TabSharkAccount.workerCall('/share/create', { ct: enc.ct, iv: enc.iv, rcpts: rc, ownerName: oname, days: days, lang: lang(), withKey: false });
+      var d = await window.TabSharkAccount.workerCall('/share/create', { ct: enc.ct, iv: enc.iv, rcpts: rc, handles: hs.map(function (h) { return h.handle; }), ownerName: oname, days: days, lang: lang(), withKey: false });
       var base = (window.TabSharkAccount.cfg && window.TabSharkAccount.cfg.siteUrl) || SITE, link = base.replace(/\/?$/, '/') + '#/r/' + d.id + '~' + enc.key;
       el.querySelector('#ss-out').innerHTML = '<p class="shmsg ok">' + esc(L.invited) + esc(d.invited) + '. ' + esc(L.linkT) + '</p><input class="shlink" id="ss-link" readonly value="' + esc(link) + '"><div class="shrow"><button class="btn sm" id="ss-copy" type="button">' + esc(L.copy) + '</button></div>';
       el.querySelector('#ss-copy').addEventListener('click', function () { var i2 = el.querySelector('#ss-link'); i2.select(); try { if (navigator.clipboard) navigator.clipboard.writeText(i2.value); else document.execCommand('copy'); } catch (e3) { /* manual */ } });

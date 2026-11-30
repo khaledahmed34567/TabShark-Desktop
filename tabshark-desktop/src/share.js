@@ -93,6 +93,7 @@
       var c = document.createElement('button'); c.type = 'button'; c.className = 'btn sm'; c.setAttribute('data-rcclear', '1'); c.textContent = L.clear; c.addEventListener('click', function () { rcStore([]); draw(); }); ul.appendChild(c);
     }
     el._rcDraw = draw; draw();
+    try { if (window.TabSharkCommunity) window.TabSharkCommunity.mountPicker(el, row); } catch (e9) { /* optional */ }
   }
 
   function open() {
@@ -121,20 +122,20 @@
   var errKey = function (e) { return { offline: 'e_offline', rate: 'e_rate', busy: 'e_busy', verify: 'e_verify', many: 'e_many', auth: 'e_auth' }[e && e.code] || 'e_other'; };
 
   async function create(el) {
-    var L = S[lang()], days = Number(el.querySelector('#sh-days').value), oname = String(el.querySelector('#sh-oname').value || '').trim(), rc = [], bad = false;
+    var L = S[lang()], days = Number(el.querySelector('#sh-days').value), oname = String(el.querySelector('#sh-oname').value || '').trim(), rc = [], bad = false, hs = (window.TabSharkCommunity && window.TabSharkCommunity.selected(el)) || [];
     for (var i = 0; i < 3; i++) {
       var n = String(el.querySelector('[data-rn="' + i + '"]').value || '').trim(), e = String(el.querySelector('[data-re="' + i + '"]').value || '').trim().toLowerCase();
-      if (!n && !e && i) continue;
+      if (!n && !e && (i || hs.length)) continue;
       if (!n || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e) || e.length > 120) bad = true; else rc.push({ name: n.slice(0, 60), email: e });
     }
     if (!oname) { msg(el, 'e_yname', false); return; }
-    if (bad || !rc.length) { msg(el, 'e_email', false); return; }
+    if (bad || (!rc.length && !hs.length)) { msg(el, 'e_email', false); return; }
     try { localStorage.setItem('tabshark.ownername', oname); } catch (e2) { /* ok */ }
     var data = reportData(days, { ownerName: oname.slice(0, 60), recipients: rc }); if (!data.items.length) { msg(el, 'e_none', false); return; }
     var mailKey = !!(el.querySelector('#sh-mailkey') || {}).checked; var btn = el.querySelector('#sh-make'); btn.disabled = true; msg(el, 'wait', true);
     try {
       var enc = await encryptReport(data);
-      var d = await window.TabSharkAccount.workerCall('/share/create', { ct: enc.ct, iv: enc.iv, rcpts: rc, ownerName: oname, days: days, lang: lang(), withKey: mailKey, key: mailKey ? enc.key : undefined });
+      var d = await window.TabSharkAccount.workerCall('/share/create', { ct: enc.ct, iv: enc.iv, rcpts: rc, handles: hs.map(function (h) { return h.handle; }), ownerName: oname, days: days, lang: lang(), withKey: mailKey, key: mailKey ? enc.key : undefined });
       var base = (window.TabSharkAccount.cfg && window.TabSharkAccount.cfg.siteUrl) || SITE, link = base.replace(/\/?$/, '/') + '#/r/' + d.id + '~' + enc.key;
       el.querySelector('#sh-out').innerHTML = '<p class="shmsg ok">' + esc(L.invited) + esc(d.invited) + '. ' + esc(L.linkT) + '</p><input class="shlink" id="sh-link" readonly value="' + esc(link) + '"><div class="shrow"><button class="btn sm" id="sh-copy" type="button">' + esc(L.copy) + '</button></div><p>' + esc(mailKey ? L.mailKeyWarn : L.linkNote) + '</p>';
       el.querySelector('#sh-copy').addEventListener('click', function () { var i = el.querySelector('#sh-link'); i.select(); try { if (navigator.clipboard) navigator.clipboard.writeText(i.value); else document.execCommand('copy'); } catch (e) { /* manual copy */ } this.textContent = tx('copied'); });

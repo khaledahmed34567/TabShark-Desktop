@@ -99,5 +99,22 @@
   });
   /* People you follow or who follow you, for the share dialog. Returns [{handle,name}] or []. */
   async function people() { try { var d = await call('/community/me'); var m = {}; (d.following || []).concat(d.followers || []).forEach(function (u) { m[u.handle] = u; }); return Object.keys(m).map(function (k) { return m[k]; }); } catch (e) { return []; } }
-  window.TabSharkCommunity = { open: open, people: people, view: view, joinView: joinView };
+  /* Share dialogs: pick people from the community. The Worker turns handles into emails; the dialog never sees an email. */
+  function selected(el) { return (el && el._cmSel) || []; }
+  async function mountPicker(el, before) {
+    if (!el || !before || !before.parentNode || !A.session || !A.session()) return;
+    var ppl = await people(); if (!ppl.length || !el.isConnected) return;
+    el._cmSel = [];
+    var box = document.createElement('div'); box.className = 'xcm-pick';
+    box.innerHTML = '<div class="note">' + esc(t('From my community')) + '. ' + esc(t('People you follow or who follow you. They get the report invite by email. Your choice only.')) + '</div><div class="shrow">' +
+      ppl.map(function (u) { return '<button type="button" class="btn sm" data-cmpick="' + esc(u.handle) + '" aria-pressed="false" dir="auto">' + esc(u.name) + ' <span dir="ltr">@' + esc(u.handle) + '</span></button>'; }).join('') + '</div>';
+    before.parentNode.insertBefore(box, before);
+    box.addEventListener('click', function (e) {
+      var b = e.target.closest('[data-cmpick]'); if (!b) return;
+      var h = b.getAttribute('data-cmpick'), i = el._cmSel.findIndex(function (x) { return x.handle === h; });
+      if (i >= 0) { el._cmSel.splice(i, 1); b.setAttribute('aria-pressed', 'false'); b.classList.remove('primary'); }
+      else if (el._cmSel.length < 3) { var u = ppl.filter(function (x) { return x.handle === h; })[0]; el._cmSel.push(u); b.setAttribute('aria-pressed', 'true'); b.classList.add('primary'); }
+    });
+  }
+  window.TabSharkCommunity = { selected: selected, mountPicker: mountPicker, open: open, people: people, view: view, joinView: joinView };
 })();

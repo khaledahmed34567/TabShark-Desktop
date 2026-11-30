@@ -216,7 +216,27 @@ test('with the OTP Worker on, a new device must pass the emailed code before any
   assert.equal(await A.deviceTrusted(), true);
   await A.upload();
   assert.ok(workerCalls.every(c => /^Bearer .+/.test(c.auth)));
-  assert.ok(workerCalls.every(c => Object.keys(c.b).every(k => ['deviceId', 'deviceToken', 'lang', 'code'].includes(k))), 'only device fields go to the Worker');
+  assert.ok(workerCalls.every(c => Object.keys(c.b).every(k => ['deviceId', 'deviceToken', 'lang', 'code', 'label'].includes(k))), 'only device fields go to the Worker');
+});
+test('every fresh sign-in asks for the emailed code, even on a remembered browser', async () => {
+  const { w, A } = boot();
+  A.cfg.otpUrl = 'https://tabshark-otp.example.workers.dev';
+  const base = w.fetch; let trusted = '', labels = [];
+  w.fetch = async (url, o) => {
+    if (String(url).startsWith(A.cfg.otpUrl)) {
+      const p = String(url).slice(A.cfg.otpUrl.length), b = JSON.parse(o.body), J = (j, s) => ({ ok: !s, status: s || 200, json: async () => j });
+      if (p === '/device/status') return J({ ok: true, trusted: !!trusted && b.deviceToken === trusted });
+      if (p === '/device/send') return J({ ok: true, masked: 'a***@example.com', wait: 60 });
+      if (p === '/device/check') { labels.push(b.label); trusted = 'tok-' + b.deviceId; return J({ ok: true, deviceToken: trusted }); }
+    }
+    return base(url, o);
+  };
+  await A.signUp('c@example.com', 'password123');
+  await A.checkDeviceCode('123456'); assert.equal(await A.deviceTrusted(), true);
+  A.signOut(); await A.signIn('c@example.com', 'password123');
+  assert.equal(await A.deviceTrusted(), false, 'trusted browser still needs the code after a fresh sign-in');
+  await A.checkDeviceCode('123456'); assert.equal(await A.deviceTrusted(), true);
+  assert.ok(labels.every(l => typeof l === 'string' && l.length > 2 && l.length < 60), 'device label sent for the sign-in mail');
 });
 test('without otpUrl the device check is skipped and the dialog shows the code form for a new device', async () => {
   const { w, A } = boot();

@@ -110,8 +110,10 @@
   async function signIn(email, pw) {
     email = String(email || '').trim(); validate(email, pw, false);
     var d = await post('signInWithPassword', { email: email, password: pw, returnSecureToken: true });
-    adopt(d, email); return session();
+    adopt(d, email); needCode(true); return session();
   }
+  function needCode(on) { try { if (on) sessionStorage.setItem('ts.needcode', '1'); else if (on === false) sessionStorage.removeItem('ts.needcode'); else return sessionStorage.getItem('ts.needcode') === '1'; } catch (e) { /* none */ } return false; }
+  function deviceLabel() { var u = navigator.userAgent || '', b = /Edg\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser', o = /Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone|iPad|iOS/.test(u) ? 'iOS' : /Mac OS/.test(u) ? 'macOS' : /Linux/.test(u) ? 'Linux' : ''; return b + (o ? ' on ' + o : ''); }
   function signOut() { idToken = ''; idExp = 0; setSession(null); }
   async function resetPassword(email) {
     email = String(email || '').trim(); validate(email, '', false);
@@ -170,13 +172,16 @@
     /* always ask the Worker, even without a saved token: the store-review account is trusted without a code */
     var r = await deviceCall('/device/status', { deviceId: deviceId(), deviceToken: tok });
     reviewAcct = !!r.review;
+    /* every fresh sign-in needs the emailed code, even on a remembered browser (store-review account excepted) */
+    if (needCode() && !r.review) return false;
     return !!r.trusted;
   }
   async function requireDevice() { if (!(await deviceTrusted())) throw fail('Verify this device first.', 'device'); }
   function sendDeviceCode() { return deviceCall('/device/send', { deviceId: deviceId(), lang: lang() }); }
   async function checkDeviceCode(code) {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
-    var d = await deviceCall('/device/check', { deviceId: deviceId(), code: String(code || '').replace(/\D/g, '').slice(0, 6) });
+    var d = await deviceCall('/device/check', { deviceId: deviceId(), code: String(code || '').replace(/\D/g, '').slice(0, 6), label: deviceLabel() });
+    needCode(false);
     try { localStorage.setItem(devTokKey(s.uid), d.deviceToken); } catch (e) { /* session only */ }
     return true;
   }
@@ -391,6 +396,7 @@
       '<label>' + esc(t('6-digit code')) + '<input id="xg-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
       '<div class="xrow"><button class="btn primary" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div>', 'Verify this device', 'This is a new device. We will email a 6-digit code to confirm it is you.');
     var send = el.querySelector('#xg-dsend');
+    if (needCode()) setTimeout(function () { if (send.isConnected && !el.querySelector('.xmsg.ok')) send.click(); }, 150);
     send.addEventListener('click', function () { run(el, send, sendDeviceCode).then(function (r) { send.textContent = t('Resend code'); msg(el, t('Code sent to') + ' ' + r.masked, true); }, function () {}); });
     el.querySelector('#xg-dok').addEventListener('click', function () { run(el, el.querySelector('#xg-dok'), function () { return checkDeviceCode(el.querySelector('#xg-code').value); }).then(function () { gate(); }, function () {}); });
     el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });

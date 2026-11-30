@@ -148,3 +148,8 @@ test('every Filter button in the capture tools gives at least one packet on the 
   assert.ok(checked >= 15, 'checked ' + checked);
   assert.equal(w.TabSharkToolbox.protoFilter('TLSv1.3'), 'tls');
 });
+test('responsive CSS only hides labels of icon buttons, so text-only buttons never turn into empty squares', () => {
+  const css = read('styles.css');
+  assert.ok(!/\.btn span \{ display: none; \}/.test(css), 'bare ".btn span" rule hides text-only buttons');
+  assert.match(css, /\.btn \.ic ~ span \{ display: none; \}/);
+});

@@ -256,7 +256,7 @@ img { -webkit-user-drag: none; }
   .guide { grid-template-columns: repeat(2, 1fr); }
   #filterbar { grid-template-columns: 1fr; }
   .fileinfo { display: none; }
-  .btn span { display: none; }
+  .btn .ic ~ span { display: none; }
   #btn-open span, #btn-sample span, .empty-actions .btn span, .dlg-nav .btn span { display: inline; }
   #lower { flex-direction: column; }
   #pane-tree { flex: 0 0 var(--tree-w); }

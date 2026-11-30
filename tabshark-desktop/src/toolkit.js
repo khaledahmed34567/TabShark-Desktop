@@ -266,10 +266,12 @@
     { id: 'innet', g: 'k', n: 'Address in network?', form: [{ id: 'ip', label: 'IP address', def: '192.168.1.77', type: 'text' }, { id: 'c', label: 'Network (CIDR)', def: '192.168.1.0/24', type: 'text' }], out: function (v) { var r = inNet(v.ip, v.c); if (r === null) return '<p class="note">Check the address and the CIDR.</p>'; return A.cards([['Result', r ? 'Inside the network' : 'Outside the network']]); } }
   ];
 
+  var GROUPS = [['c', 'Capture tools'], ['p', 'Selected packet'], ['s', 'Session and notes'], ['k', 'Calculators and lookups']];
   function formHtml(tool) {
     return (tool.form || []).map(function (f) {
-      var ctl = f.type === 'select' ? '<select data-k="' + f.id + '">' + f.opts.map(function (o) { return '<option' + (o === f.def ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' :
-        '<input data-k="' + f.id + '" type="' + (f.type === 'number' ? 'number' : 'text') + '" value="' + esc(f.def) + '" dir="ltr" spellcheck="false" autocomplete="off">';
+      var def = typeof f.def === 'function' ? f.def() : f.def;
+      var ctl = f.type === 'textarea' ? '<textarea data-k="' + f.id + '" rows="5" dir="auto" spellcheck="false">' + esc(def) + '</textarea>' : f.type === 'select' ? '<select data-k="' + f.id + '">' + f.opts.map(function (o) { return '<option' + (o === def ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>' :
+        '<input data-k="' + f.id + '" type="' + (f.type === 'number' ? 'number' : 'text') + '" value="' + esc(def) + '" dir="ltr" spellcheck="false" autocomplete="off">';
       return '<label class="xfield"><span>' + esc(f.label) + '</span>' + ctl + '</label>';
     }).join('');
   }
@@ -287,7 +289,7 @@
       var q = search.value.trim().toLowerCase();
       var show = TOOLS.filter(function (x) { return !q || x.n.toLowerCase().indexOf(q) >= 0 || t(x.n).toLowerCase().indexOf(q) >= 0; });
       var html = '';
-      [['c', 'Capture tools'], ['k', 'Calculators and lookups']].forEach(function (g) {
+      GROUPS.forEach(function (g) {
         var items = show.filter(function (x) { return x.g === g[0]; }); if (!items.length) return;
         html += '<h4>' + esc(t(g[1])) + '</h4>' + items.map(function (x) { return '<button type="button" class="xtbitem' + (cur === x.id ? ' on' : '') + '" data-tool="' + x.id + '">' + esc(t(x.n)) + '</button>'; }).join('');
       });
@@ -318,6 +320,6 @@
     b.addEventListener('click', function () { open(); }); wrap.appendChild(b);
   }
   addButton();
-  window.TabSharkToolbox = { open: open, tools: TOOLS, subnet: subnet, ipConvert: ipConvert, ip6expand: ip6expand, ip6short: ip6short, decodeText: decodeText, checksum: checksum, macFormats: macFormats, transfer: transfer, flagsDecode: flagsDecode, epoch: epoch, hops: hops, baseConv: baseConv, inNet: inNet, mtu: mtu, buildFilter: buildFilter,
+  window.TabSharkToolbox = { register: function (x) { TOOLS.push(x); }, addAR: function (o) { Object.keys(o).forEach(function (k) { AR[k] = o[k]; }); }, A: A, esc: esc, t: t, fmtBytes: fmtBytes, fmtT: fmtT, counter: counter, pktList: pktList, needCap: needCap, bars: bars, PORTS: PORTS, hops: hops, open: open, tools: TOOLS, subnet: subnet, ipConvert: ipConvert, ip6expand: ip6expand, ip6short: ip6short, decodeText: decodeText, checksum: checksum, macFormats: macFormats, transfer: transfer, flagsDecode: flagsDecode, epoch: epoch, hops: hops, baseConv: baseConv, inNet: inNet, mtu: mtu, buildFilter: buildFilter,
     overview: overview, protoBreakdown: protoBreakdown, topPorts: topPorts, conversations: conversations, timeline: timeline, peak: peak, gaps: gaps, ttls: ttls, inventory: inventory, sniList: sniList, httpHosts: httpHosts, dnsNames: dnsNames, portScans: portScans, halfOpen: halfOpen, bcast: bcast, longConns: longConns, searchPackets: searchPackets, byConnections: byConnections, largest: largest, ipVersions: ipVersions, flagCounts: flagCounts };
 })();

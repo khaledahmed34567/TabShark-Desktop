@@ -490,3 +490,8 @@ html.ar .drop-target h1, html.ar .xg-card .xtitle, html.ar .xg-brand h2 { font-f
 .xcm-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .xcm-b { display: flex; gap: 6px; flex-wrap: wrap; }
 #xcommunity input[type=text], #xcommunity input:not([type]) { background: var(--surface-2, #1b1b1b); border: 1px solid var(--border); border-radius: 8px; color: var(--text); padding: 8px 10px; min-width: 0; flex: 1; }
+#xcm-body label:not(.xcheck) { display: grid; gap: 4px; margin: 10px 0 4px; font-size: 13px; color: var(--text-2); }
+#xcm-body input:not([type=checkbox]) { width: 100%; box-sizing: border-box; }
+#xcm-body .xcheck { display: flex; gap: 8px; align-items: center; margin: 8px 0; font-size: 13px; }
+#xcm-body .note { font-weight: 400; color: var(--text-2); font-size: 12px; margin: 4px 0; }
+#xcm-body .xrow { display: flex; gap: 8px; margin-top: 12px; }

@@ -232,6 +232,11 @@
   };
   var TREE_HEADING = { 'Flags': 'الأعلام', 'File Data': 'بيانات الملف', 'Options': 'الخيارات', 'Extension': 'الامتداد' };
   var TREE_FIELD = {
+    'Source': 'المصدر',
+    'Destination': 'الوجهة',
+    'Type': 'النوع',
+    '[Time to retransmission]': '[الوقت حتى إعادة الإرسال]',
+    '[Expert Info (Note/Sequence): This frame is a (suspected) retransmission]': '[معلومات خبيرة (ملاحظة/تسلسل): هذه الحزمة إعادة إرسال (مشتبه بها)]',
     "Hardware type": "نوع العتاد",
     "Hardware size": "حجم العتاد",
     "Protocol type": "نوع البروتوكول",
@@ -393,11 +398,24 @@
     m = /^(Flags|File Data|Options|Extension): (.*)$/.exec(s);
     if (m) return TREE_HEADING[m[1]] + ': ' + FSI + m[2] + PDI;
     if (TREE_FIELD[s]) return TREE_FIELD[s];
+    /* a DNS answer reads as data plus the record's type and class; the name and the codes stay Latin */
+    m = /^(.+): type ([A-Z0-9]+), class ([A-Z]+), addr (.+)$/.exec(s);
+    if (m) return FSI + m[1] + PDI + ': النوع ' + m[2] + '، الفئة ' + m[3] + '، العنوان ' + FSI + m[4] + PDI;
+    m = /^(.+): type ([A-Z0-9]+), class ([A-Z]+)$/.exec(s);
+    if (m) return FSI + m[1] + PDI + ': النوع ' + m[2] + '، الفئة ' + m[3];
+    m = /^Z: reserved \((\d+)\)$/.exec(s);
+    if (m) return FSI + 'Z' + PDI + ': محجوز (' + m[1] + ')';
+    m = /^(.*) = Z: reserved \((\d+)\)$/.exec(s);
+    if (m) return FSI + m[1] + PDI + ' = ' + FSI + 'Z' + PDI + ': محجوز (' + m[2] + ')';
     /* bit-field rows: the bit pattern and the value stay, the label between them moves */
     m = /^(.*) = ([^:]+): (.*)$/.exec(s);
     if (m && TREE_FIELD[m[2]]) return FSI + m[1] + PDI + ' = ' + TREE_FIELD[m[2]] + ': ' + FSI + m[3] + PDI;
     return null;
   }
 
-  window.TabSharkI18n = { getLang: getLang, pick: pick, treeLabel: function (s) { return getLang() === 'ar' ? arTreeLabel(s) : null; } };
+  /* Values are never translated, with one exception the web build made on purpose: the SNMP
+     clear-text sentence, which is prose a reader is meant to read rather than a captured value. */
+  var TREE_VALUE = { 'Anyone who can read this capture can query the device with it': 'أي شخص يمكنه قراءة هذا الالتقاط يستطيع الاستعلام من الجهاز به' };
+  window.TabSharkI18n = { getLang: getLang, pick: pick, treeLabel: function (s) { return getLang() === 'ar' ? arTreeLabel(s) : null; },
+    treeValue: function (s) { return getLang() === 'ar' && TREE_VALUE[s] ? TREE_VALUE[s] : null; } };
 })();

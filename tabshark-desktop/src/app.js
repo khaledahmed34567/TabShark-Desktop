@@ -2831,6 +2831,13 @@
 
   /* The tree's words come from i18n.js when the interface is Arabic: layer names, the frame line,
      the units and the field labels. Anything it does not know stays as the dissector wrote it. */
+  function treeValue(s) {
+    try {
+      const I = window.TabSharkI18n;
+      return (I && I.treeValue ? I.treeValue(s) : null) || s;
+    } catch (e) { return s; }
+  }
+
   function treeLabel(s) {
     try {
       const I = window.TabSharkI18n;
@@ -2854,7 +2861,7 @@
     const lbl = treeLabel(n.label);
     row.setAttribute('aria-label', lbl + (n.value ? ': ' + n.value : ''));
     const has = n.children.length > 0;
-    row.innerHTML = '<span class="tw' + (has ? ' has' : '') + '">' + (has ? icon('right') : '') + '</span><span class="tl">' + esc(lbl) + '</span>' + (n.value ? '<span class="tv">' + esc(n.value) + '</span>' : '');
+    row.innerHTML = '<span class="tw' + (has ? ' has' : '') + '">' + (has ? icon('right') : '') + '</span><span class="tl">' + esc(lbl) + '</span>' + (n.value ? '<span class="tv">' + esc(treeValue(n.value)) + '</span>' : '');
     wrap.appendChild(row);
     row._n = n;
     state.nodeEls.set(n, { wrap, row });

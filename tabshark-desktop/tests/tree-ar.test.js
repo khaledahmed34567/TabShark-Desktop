@@ -64,7 +64,7 @@ test('the frame children use the Arabic labels from the map', async () => {
   w.close();
 });
 
-test('field labels the dictionary covers are Arabic, the ones it does not stay English', async () => {
+test('field labels the dictionary covers are Arabic, captured text stays as captured', async () => {
   const w = await loaded('ar');
   w.TabSharkInternals.selectView(2, true);
   await tick(200);
@@ -72,7 +72,18 @@ test('field labels the dictionary covers are Arabic, the ones it does not stay E
   assert.ok(all.includes('منفذ المصدر'), 'Source Port is Arabic');
   assert.ok(all.includes('منفذ الوجهة'), 'Destination Port is Arabic');
   assert.ok(all.includes('مُعرِّف المعاملة'), 'Transaction ID is Arabic');
-  assert.ok(all.includes('Type'), 'a label with no dictionary entry stays English');
+  assert.ok(all.includes('النوع'), 'Type is Arabic');
+  assert.ok(all.some((s) => s.includes('example.com') && s.includes('النوع') && s.includes('الفئة')), 'a DNS answer keeps the name and translates the words around it');
+  w.close();
+});
+
+test('an HTTP request line is a captured value and stays exactly as captured', async () => {
+  const w = await loaded('ar');
+  w.TabSharkInternals.selectView(7, true);
+  await tick(200);
+  const all = labels(w);
+  assert.ok(all.some((s) => s.includes('GET / HTTP/1.1')), 'the request line is untouched');
+  assert.ok(all.includes('طريقة الطلب'), 'the label beside it is Arabic');
   w.close();
 });
 

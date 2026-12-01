@@ -4,6 +4,39 @@
   <meta charset="utf-8">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://firestore.googleapis.com https://*.workers.dev; object-src 'none'; base-uri 'none'; form-action 'none'">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <style>
+    /* Critical first-paint styles. These land before styles.css and i18n.css have
+       finished loading, so the splash, the theme chooser and the language chooser
+       are legible from the very first frame: dark surfaces with light text, and
+       explicit colours that do not depend on a stylesheet having arrived yet.
+       The full stylesheet refines everything after it loads. */
+    html { background: #262335; color-scheme: dark; }
+    html[data-theme="light"] { background: #FAF7F2; color-scheme: light; }
+    body { margin: 0; background: #262335; color: #FFF8F0; font-family: "Azer", "Segoe UI", system-ui, -apple-system, sans-serif; }
+    html[data-theme="light"] body { background: #FAF7F2; color: #1F2937; }
+    #splash { position: fixed; inset: 0; z-index: 900; display: grid; place-items: center; background: #262335; color: #FFF8F0; }
+    #splash .splash-inner { text-align: center; }
+    html[data-theme="light"] #splash { background: #FAF7F2; color: #1F2937; }
+    #langgate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(8, 8, 8, .94); }
+    .lg-card { width: min(460px, 100%); text-align: center; background: #312D44; color: #FFF8F0; border: 1px solid #4B4565; border-radius: 18px; padding: 28px 28px 24px; box-shadow: 0 24px 80px rgba(0, 0, 0, .6); }
+    .lg-card h2 { margin: 0 0 18px; font-size: 20px; line-height: 1.6; font-weight: 600; color: #FFF8F0; }
+    .lg-card h2 span { display: block; font-size: 22px; font-weight: 700; color: #FFF8F0; }
+    .lg-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .lg-btn { min-width: 150px; font-size: 17px; padding: 12px 22px; border: 1px solid #60A5FA; border-radius: 10px; background: #60A5FA; color: #10181F; font-weight: 600; cursor: pointer; }
+    .lg-btn:hover, .lg-btn:focus-visible { background: #93C5FD; border-color: #93C5FD; color: #10181F; }
+    .lg-note { margin: 18px 0 0; color: #C4BDD6; font-size: 12.5px; line-height: 1.7; }
+    html[data-theme="light"] .lg-card { background: #FFFFFF; color: #1F2937; border-color: #E3DCD0; }
+    html[data-theme="light"] .lg-card h2, html[data-theme="light"] .lg-card h2 span { color: #1F2937; }
+    html[data-theme="light"] .lg-note { color: #5B6472; }
+    html[data-theme="light"] .lg-btn { background: #2563EB; border-color: #2563EB; color: #FFFFFF; }
+    #xtheme { position: fixed; inset: 0; z-index: 99999; display: grid; place-items: center; padding: 16px; background: #262335; color: #FFF8F0; }
+    #xtheme .xth-box { width: min(560px, 100%); text-align: center; }
+    #xtheme h2 { margin: 0 0 6px; font-size: 22px; color: #FFF8F0; }
+    #xtheme p { margin: 0 0 20px; color: #C4BDD6; }
+    html[data-theme="light"] #xtheme { background: #FAF7F2; color: #1F2937; }
+    html[data-theme="light"] #xtheme h2 { color: #1F2937; }
+    html[data-theme="light"] #xtheme p { color: #5B6472; }
+  </style>
   <title>TabShark - Browser-Native PCAP Dissector</title>
   <meta name="description" content="Open and dissect .pcap and .pcapng captures entirely in your browser. No uploads, no servers.">
   <meta name="theme-color" content="#262335">

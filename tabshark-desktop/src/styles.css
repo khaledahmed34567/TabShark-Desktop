@@ -650,3 +650,30 @@ html[data-theme="light"] { --accent-fill: #2563EB; }
 .xcheck input { margin-top: 3px; accent-color: var(--accent); }
 .xcheck b { display: block; font-weight: 600; }
 .xcheck i { display: block; color: var(--text-2); font-style: normal; font-size: 12.5px; }
+
+
+/* ---- Community: a full screen of the app window, not a floating card ---- */
+#xcommunity.xdlg { display: block; padding: 0; }
+#xcommunity .scrim { display: none; }
+#xcommunity .dialog.xcm-full {
+  width: 100%; height: 100%; max-height: none; margin: 0; padding: 0;
+  border: 0; border-radius: 0; box-shadow: none; animation: none;
+  overflow: auto; background: var(--bg);
+}
+#xcommunity .xcm-shell { max-width: 1040px; margin: 0 auto; padding: 22px clamp(16px, 4vw, 44px) 32px; }
+#xcommunity .xcm-head { display: flex; align-items: center; gap: 14px; margin: 0 0 20px; padding: 0 0 14px; border-bottom: 1px solid var(--border); }
+#xcommunity .xcm-head .xlogo { margin: 0; height: 26px; width: auto; }
+#xcommunity .xcm-head .xtitle { margin: 0; font-size: 20px; }
+#xcommunity .dialog > .close { position: fixed; top: 16px; right: 20px; z-index: 2; }
+html[dir="rtl"] #xcommunity .dialog > .close, html.ar #xcommunity .dialog > .close { right: auto; left: 20px; }
+#xcommunity .xcm-tabs { max-width: 420px; }
+#xcommunity .xcm-l, #xcommunity .xcm-tl { max-width: none; }
+#xcommunity .xcm-topic, #xcommunity .xcm-post { max-width: 860px; }
+@media (max-width: 760px) {
+  #xcommunity .xcm-shell { padding: 16px 14px 26px; }
+  #xcommunity .xcm-head { gap: 10px; margin-bottom: 14px; }
+  #xcommunity .xcm-head .xlogo { height: 22px; }
+  #xcommunity .xcm-head .xtitle { font-size: 17px; }
+  #xcommunity .dialog > .close { top: 12px; right: 12px; }
+  html[dir="rtl"] #xcommunity .dialog > .close, html.ar #xcommunity .dialog > .close { right: auto; left: 12px; }
+}

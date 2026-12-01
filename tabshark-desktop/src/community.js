@@ -80,9 +80,11 @@
   function shell(body) {
     var old = $('xcommunity'); if (old) old.remove();
     var el = document.createElement('div'); el.id = 'xcommunity'; el.className = 'xdlg';
-    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog xaccount" role="dialog" aria-modal="true" aria-label="' + esc(t('Community')) + '" style="max-height:90vh;overflow:auto">' +
+    /* the community is a full screen of the app window, not a floating card */
+    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog xcm-full" role="dialog" aria-modal="true" aria-label="' + esc(t('Community')) + '">' +
       '<button class="x close" type="button" data-xclose aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-      '<img class="xlogo" src="wordmark.png" alt="TabShark" height="28"><h2 class="xtitle">' + esc(t('Community')) + '</h2><div id="xcm-body">' + body + '</div><div class="xmsg" id="xcm-msg" role="status"></div></div>';
+      '<div class="xcm-shell"><header class="xcm-head"><img class="xlogo" src="wordmark.png" alt="TabShark" height="26"><h2 class="xtitle">' + esc(t('Community')) + '</h2></header>' +
+      '<div id="xcm-body">' + body + '</div><div class="xmsg" id="xcm-msg" role="status"></div></div></div>';
     document.body.appendChild(el);
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-xclose]')) { el.remove(); return; }

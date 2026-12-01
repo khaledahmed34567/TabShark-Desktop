@@ -40,7 +40,8 @@ main {
   background: var(--card); border: 1px solid var(--line); border-radius: 20px;
   box-shadow: 0 18px 44px rgba(20, 24, 33, .07), 0 2px 6px rgba(20, 24, 33, .04); text-align: center;
 }
-#logo, #logo-dark { display: block; width: min(268px, 62%); height: auto; margin: 0 auto; }
+/* no display here: the id selector would out-rank the .on-light/.on-dark theme switch and show both wordmarks */
+#logo, #logo-dark { width: min(268px, 62%); height: auto; margin: 0 auto; }
 #symbol {
   display: flex; align-items: center; justify-content: center; margin: clamp(20px, 3vh, 30px) auto 0;
   width: 54px; height: 54px; border-radius: 16px; background: var(--accent-soft); color: var(--accent);

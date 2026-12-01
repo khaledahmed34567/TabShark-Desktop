@@ -324,10 +324,83 @@
       n.add('Header Checksum', hex(ck, 4) + (okc ? ' [correct]' : ' [incorrect]'), o + 10, 2, okc ? null : { err: true });
       n.add('Source Address', src, o + 12, 4);
       n.add('Destination Address', dst, o + 16, 4);
-      if (ihl > 20) n.add('Options', (ihl - 20) + ' bytes', o + 20, ihl - 20);
+      if (ihl > 20) {
+        const on = n.add('Options', (ihl - 20) + ' bytes', o + 20, ihl - 20);
+        ip4opts(c, on, o + 20, ihl - 20, end);
+      }
     }
     if (off || mf) { m.info = 'Fragmented IP protocol (proto=' + pname + ' ' + pr + ', off=' + off + ', ID=' + hex(id, 4) + ')'; return; }
+    /* read the options before the transport layer: a payload the decoder rejects should not
+       hide the header fields that came before it */
+    if (ihl > 20) ip4opts(c, null, o + 20, ihl - 20, end);
     l4(c, pr, o + ihl, end);
+    if (m.ip4opts) m.info = (m.info || '') + ' [IPv4 options: ' + m.ip4opts.map(function (x) { return x.name; }).join(', ') + ']';
+  }
+
+  /* IPv4 options sit between the address fields and the payload and are almost never used on
+     the open internet, which is exactly why they are worth reading: a record route lists the
+     routers a packet went through, and a source route is a packet telling routers where to send
+     it, which most networks drop and attackers try anyway. */
+  function ip4opts(c, node, o, len, end) {
+    const { d, dv, m } = c;
+    const stub = { add: function () { return stub; }, label: '' };
+    const top = node || stub;
+    const NAME = { 0: 'End of Option List', 1: 'No Operation', 7: 'Record Route', 68: 'Timestamp', 130: 'Security',
+      131: 'Loose Source Route', 136: 'Stream ID', 137: 'Strict Source Route', 148: 'Router Alert', 82: 'CIPSO' };
+    const list = [];
+    let p = o;
+    const stop = o + len;
+    while (p < stop && p < end) {
+      const t = d[p];
+      if (t === 0) { top.add('End of Option List', '', p, 1); list.push({ type: 0, name: NAME[0], len: 1 }); break; }
+      if (t === 1) { top.add('No Operation', '', p, 1); list.push({ type: 1, name: NAME[1], len: 1 }); p++; continue; }
+      if (p + 2 > end) break;
+      const l = d[p + 1];
+      if (l < 2 || p + l > stop || p + l > end) {
+        top.add('Option ' + t + ', bad length ' + l, '', p, Math.min(stop - p, end - p), { err: true });
+        list.push({ type: t, name: NAME[t] || ('Option ' + t), len: l, bad: true });
+        break;
+      }
+      const name = NAME[t] || ('Option ' + t);
+      const opt = { type: t, name: name, len: l };
+      const on = top.add(name, l + ' bytes', p, l) || stub;
+      if ((t === 7 || t === 131 || t === 137) && l >= 3) {
+        const ptr = d[p + 2], addrs = [];
+        for (let q = p + 3; q + 4 <= p + l; q += 4) addrs.push(ip4(d, q));
+        opt.addrs = addrs; opt.pointer = ptr;
+        on.add('Length', l, p + 1, 1);
+        on.add('Pointer', ptr, p + 2, 1);
+        addrs.forEach(function (a, i) { on.add('Route address ' + (i + 1), a, p + 3 + i * 4, 4); });
+        on.label = name + ': ' + (addrs.length ? addrs.join(' -> ') : 'empty');
+      } else if (t === 68 && l >= 4) {
+        const ptr = d[p + 2], fl = d[p + 3], oflw = fl >> 4, flag = fl & 15, entries = [];
+        on.add('Length', l, p + 1, 1);
+        on.add('Pointer', ptr, p + 2, 1);
+        on.add('Overflow', oflw, p + 3, 1);
+        on.add('Flag', flag === 0 ? 'timestamps only' : flag === 1 ? 'address and timestamp' : flag === 3 ? 'prespecified addresses' : 'flag ' + flag, p + 3, 1);
+        let q = p + 4;
+        if (flag === 0) { while (q + 4 <= p + l) { const ts = dv.getUint32(q); entries.push({ ts: ts }); on.add('Timestamp ' + entries.length, ts + ' ms', q, 4); q += 4; } }
+        else { while (q + 8 <= p + l) { entries.push({ addr: ip4(d, q), ts: dv.getUint32(q + 4) }); on.add('Address and timestamp ' + entries.length, ip4(d, q) + ' at ' + dv.getUint32(q + 4) + ' ms', q, 8); q += 8; } }
+        opt.entries = entries; opt.flag = flag; opt.pointer = ptr; opt.overflow = oflw;
+        on.label = name + ': ' + entries.length + (entries.length === 1 ? ' entry' : ' entries');
+      } else if (t === 148 && l >= 4) {
+        const v = dv.getUint16(p + 2);
+        on.add('Length', l, p + 1, 1);
+        on.add('Router alert', v + (v === 0 ? ' (multicast listener)' : v === 1 ? ' (RSVP)' : v === 2 ? ' (active networks)' : ''), p + 2, 2);
+        opt.value = v;
+      } else {
+        on.add('Length', l, p + 1, 1);
+        if (l > 2) on.add('Data', hex(dv.getUint16(p + 2), 4) + (l > 4 ? '…' : ''), p + 2, Math.min(l - 2, 2));
+      }
+      list.push(opt);
+      p += l;
+    }
+    if (list.length) {
+      m.ip4opts = list;
+      const unusual = list.some(function (x) { return x.type === 131 || x.type === 137; });
+      if (unusual) { m.warn = true; m.warnKind = 'source route'; }
+    }
+    return list;
   }
 
   /* ---------------------------------- IPv6 --------------------------------- */

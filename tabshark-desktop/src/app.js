@@ -352,13 +352,59 @@
       n.add('Source Address', src, o + 8, 16);
       n.add('Destination Address', dst, o + 24, 16);
     }
-    let p = o + 40;
-    while ((nh === 0 || nh === 43 || nh === 60 || nh === 44 || nh === 51) && p + 8 <= end) {
+    let p = o + 40, guard = 0;
+    m.ext = [];
+    /* The extension chain is walked one header at a time. A routing header says how many
+       segments are left, a fragment header says where the piece belongs, and the options
+       headers carry router alerts - each is read where it sits. */
+    while ((nh === 0 || nh === 43 || nh === 60 || nh === 44 || nh === 51) && p + 8 <= end && guard++ < 8) {
       const len = nh === 44 ? 8 : nh === 51 ? (d[p + 1] + 2) * 4 : (d[p + 1] + 1) * 8;
       const names = { 0: 'Hop-by-Hop Options', 43: 'Routing Header', 60: 'Destination Options', 44: 'Fragment Header', 51: 'Authentication Header' };
       const en = c.root.add('IPv6 ' + names[nh], '', p, len);
       en.add('Next Header', (IP_PROTOS[d[p]] || 'Unknown') + ' (' + d[p] + ')', p, 1);
-      if (nh === 44 && (dv.getUint16(p + 2) >> 3) !== 0) { m.info = 'Fragmented IPv6 protocol (off=' + (dv.getUint16(p + 2) >> 3) * 8 + ')'; return; }
+      const rec = { type: nh, name: names[nh].replace(' Options', '').replace(' Header', ''), len: len, segments: null, alert: null, frag: null, routes: 0 };
+      if (nh === 43) {
+        const rt = d[p + 2], seg = d[p + 3];
+        const rtName = rt === 0 ? 'Source Route (0)' : rt === 2 ? 'Type 2 Routing (2)' : rt === 4 ? 'Segment Routing (4)' : 'Type ' + rt;
+        en.add('Routing type', rtName, p + 2, 1);
+        en.add('Segments left', seg, p + 3, 1);
+        const addrs = [];
+        for (let q = p + 8; q + 16 <= p + len; q += 16) addrs.push(ip6(d, q));
+        addrs.forEach((a, i) => en.add('Address ' + (i + 1), a, p + 8 + i * 16, 16));
+        rec.segments = seg;
+        rec.routes = addrs.length;
+      } else if (nh === 44) {
+        const off = dv.getUint16(p + 2), more = off & 1, offBytes = (off >> 3) * 8, id = dv.getUint32(p + 4);
+        en.add('Fragment offset', offBytes + ' bytes', p + 2, 2);
+        en.add('More fragments', more ? 'Yes' : 'No', p + 3, 1);
+        en.add('Identification', hex(id, 8), p + 4, 4);
+        rec.frag = { offset: offBytes, more: more, id: id };
+        if (offBytes !== 0) {
+          m.frag = rec.frag;
+          m.ext.push(rec);
+          m.info = 'Fragmented IPv6 protocol (off=' + offBytes + ')';
+          return;
+        }
+      } else if (nh === 0 || nh === 60) {
+        const optNames = { 0: 'Pad1', 1: 'PadN', 5: 'Router Alert', 99: 'MPL', 194: 'Jumbo Payload', 201: 'Home Address' };
+        let q = p + 2;
+        while (q < p + len) {
+          const ot = d[q];
+          if (ot === 0) { q++; continue; }
+          if (q + 1 >= p + len) break;
+          const ol = d[q + 1];
+          if (q + 2 + ol > p + len) { en.add('Option ' + ot + ' (truncated)', ol + ' bytes claimed, ' + (p + len - q - 2) + ' present', q, p + len - q); break; }
+          let shown = ol <= 4 ? Array.from(d.subarray(q + 2, q + 2 + ol), (b) => hex(b, 2)).join(' ') : ol + ' bytes';
+          if (ot === 5 && ol === 2) {
+            const v = dv.getUint16(q + 2);
+            shown = 'value ' + v + (v === 0 ? ' (multicast listener)' : v === 1 ? ' (RSVP)' : v === 2 ? ' (active networks)' : '');
+            rec.alert = v;
+          }
+          en.add(optNames[ot] || ('Option ' + ot), shown, q, 2 + ol);
+          q += 2 + ol;
+        }
+      }
+      m.ext.push(rec);
       nh = d[p]; p += len;
     }
     l4(c, nh, p, end);
@@ -468,6 +514,28 @@
 
   function ihlOf(c, o) { return ((c.d[o] & 15) * 4) || 20; }
 
+  /* The quoted packet in an ICMPv6 error is an IPv6 header, an optional extension chain and
+     the start of the transport header. Only the first few bytes are guaranteed. */
+  function icmp6Orig(c, o, end) {
+    const { d, dv } = c;
+    if (end - o < 40 || (d[o] >> 4) !== 6) return null;
+    const pl = dv.getUint16(o + 4);
+    let nh = d[o + 6];
+    const out = { src: ip6(d, o + 8), dst: ip6(d, o + 24), proto: nh, len: pl };
+    let p = o + 40, guard = 0;
+    while ((nh === 0 || nh === 43 || nh === 60 || nh === 44 || nh === 51) && p + 8 <= end && guard++ < 8) {
+      const len = nh === 44 ? 8 : nh === 51 ? (d[p + 1] + 2) * 4 : (d[p + 1] + 1) * 8;
+      nh = d[p]; p += len;
+    }
+    out.proto = nh;
+    if ((nh === 6 || nh === 17) && p + 4 <= end) {
+      out.sp = dv.getUint16(p);
+      out.dp = dv.getUint16(p + 2);
+      if (nh === 6 && p + 14 <= end) out.flags = d[p + 13];
+    }
+    return out;
+  }
+
   function icmpv6(c, o, end) {
     need(c, o, 4, 'ICMPv6', end);
     const { d, dv, m } = c;
@@ -483,7 +551,7 @@
       n.add('Checksum', hex(dv.getUint16(o + 2), 4) + (ok ? ' [correct]' : ' [incorrect]'), o + 2, 2);
     }
     m.info = name;
-    m.icmp6 = { type, code, name, target: '', mac: '', flags: 0, router: null };
+    m.icmp6 = { type, code, name, target: '', mac: '', flags: 0, router: null, orig: null, reason: '', mtu: null };
     if ((type === 135 || type === 136) && end - o >= 24) {
       const tgt = ip6(d, o + 8);
       n.add('Target Address', tgt, o + 8, 16);
@@ -513,6 +581,28 @@
     } else if (type === 133 && end - o >= 8) {
       const macC = icmp6Opt(c, n, o + 8, end, 1);
       if (macC) { m.icmp6.mac = macC; m.info = name + ' from ' + macC; }
+    } else if (type >= 1 && type <= 4 && end - o >= 8) {
+      /* an ICMPv6 error quotes the packet that caused it: the router or host sends it back
+         to the sender, so the useful pair is the original flow, not the one that complained */
+      m.error = true; m.errKind = 'ICMPv6';
+      const C6 = { 0: 'no route to destination', 1: 'administratively prohibited', 2: 'beyond scope of source address', 3: 'address unreachable', 4: 'port unreachable' };
+      const T6 = { 0: 'hop limit exceeded in transit', 1: 'fragment reassembly time exceeded' };
+      const P6 = { 0: 'erroneous header field', 1: 'unrecognised next header', 2: 'unrecognised IPv6 option' };
+      if (type === 1) { n.add('Reason', C6[code] || ('code ' + code), o + 1, 1); m.icmp6.reason = C6[code] || ('code ' + code); }
+      else if (type === 2) { const mtu = dv.getUint32(o + 4); n.add('MTU', mtu, o + 4, 4); m.icmp6.mtu = mtu; m.icmp6.reason = 'packet too big'; }
+      else if (type === 3) { n.add('Reason', T6[code] || ('code ' + code), o + 1, 1); m.icmp6.reason = T6[code] || ('code ' + code); }
+      else { const ptr = dv.getUint32(o + 4); n.add('Pointer', ptr, o + 4, 4); n.add('Reason', P6[code] || ('code ' + code), o + 1, 1); m.icmp6.reason = P6[code] || ('code ' + code); }
+      const why = (m.icmp6.reason || ('code ' + code)) + (m.icmp6.mtu ? ', MTU ' + m.icmp6.mtu : '');
+      if (end > o + 8) {
+        n.add('Original packet (' + (end - o - 8) + ' bytes)', '', o + 8, end - o - 8);
+        const oi = icmp6Orig(c, o + 8, end);
+        if (oi) {
+          m.icmp6.orig = oi;
+          const pn = IP_PROTOS[oi.proto] || ('protocol ' + oi.proto);
+          n.add('Original packet: ' + pn + ', ' + oi.src + (oi.sp !== undefined ? ':' + oi.sp : '') + ' -> ' + oi.dst + (oi.dp !== undefined ? ':' + oi.dp : ''), '', o + 8, Math.min(40, end - o - 8));
+          m.info = name + ' (' + why + ') for ' + oi.src + (oi.sp !== undefined ? ':' + oi.sp : '') + ' -> ' + oi.dst + (oi.dp !== undefined ? ':' + oi.dp : '');
+        } else m.info = name + ' (' + why + ')';
+      }
     } else if ((type === 128 || type === 129) && end - o >= 8) {
       const id = dv.getUint16(o + 4), sq = dv.getUint16(o + 6);
       n.add('Identifier', hex(id, 4), o + 4, 2);

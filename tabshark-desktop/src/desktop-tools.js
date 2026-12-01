@@ -23,20 +23,55 @@
     for (var vi = 0; vi < s.view.length; vi++) if (s.packets[s.view[vi]].no === n) return { ok: true, vi: vi };
     return { ok: false, error: 'No such packet.' };
   }
+  /* Every dialog here takes focus when it opens, keeps Tab inside itself, and gives focus
+     back to whatever had it when it closes - Escape or a button, same rule. A dialog that
+     drops focus on the page behind it is a keyboard trap with a friendly face. */
   function dialog(title, body) {
     document.querySelectorAll('.xdlg.xdt').forEach(function (x) { x.remove(); });
+    var prev = document.activeElement;
     var el = document.createElement('div'); el.className = 'xdlg xdt';
-    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><button class="x close" type="button" data-xclose aria-label="' + esc(t('Close')) + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 class="xtitle">' + esc(title) + '</h2>' + body + '</div>';
-    el.addEventListener('click', function (e) { if (e.target.closest('[data-xclose]')) el.remove(); });
-    el.addEventListener('keydown', function (e) { if (e.key === 'Escape') el.remove(); });
-    document.body.appendChild(el); return el;
+    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" tabindex="-1"><button class="x close" type="button" data-xclose aria-label="' + esc(t('Close')) + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 class="xtitle">' + esc(title) + '</h2>' + body + '</div>';
+    function close() {
+      el.remove();
+      /* give focus back where it came from; if that element cannot take it any more, land on
+         the filter bar rather than on the bare page, so the keyboard user keeps their place */
+      try {
+        if (prev && prev.focus && document.contains(prev)) {
+          prev.focus();
+          if (document.activeElement === prev) return;
+        }
+      } catch (e) { /* gone */ }
+      var fb = document.getElementById('filter');
+      if (fb && fb.focus) fb.focus();
+    }
+    function focusables() {
+      return Array.prototype.slice.call(el.querySelectorAll('button, input, select, textarea')).filter(function (x) { return !x.disabled && x.type !== 'hidden'; });
+    }
+    el.addEventListener('click', function (e) { if (e.target.closest('[data-xclose]')) close(); });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); close(); return; }
+      if (e.key === 'Tab') {
+        var f = focusables(); if (!f.length) return;
+        var first = f[0], last = f[f.length - 1];
+        if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        else if (e.shiftKey && (document.activeElement === first || !el.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      }
+    });
+    document.body.appendChild(el);
+    el._close = close;
+    try {
+      var firstInput = el.querySelector('input, textarea, select');
+      var bodyEl = el.querySelector('.dialog');
+      (firstInput || el.querySelector('.x.close') || bodyEl).focus();
+    } catch (e) { /* nothing to focus */ }
+    return el;
   }
   function showGoto() {
     if (!App.state.packets || !App.state.packets.length) { App.toast(t('Open a capture first.'), true); return; }
     var el = dialog(t('Go to packet'), '<label for="xdt-no">' + esc(t('Packet number')) + '</label><div class="xrow"><input id="xdt-no" inputmode="numeric" dir="ltr" maxlength="9" autocomplete="off"><button class="btn primary" id="xdt-go" type="button">' + esc(t('Go')) + '</button></div><div class="xmsg" role="status" id="xdt-msg"></div>');
     var inp = el.querySelector('#xdt-no'), go = function () {
       var r = gotoPacket(inp.value);
-      if (r.ok) { el.remove(); var rows = document.querySelectorAll('#vrows .row'); App.selectView(r.vi, true); } else { var m = el.querySelector('#xdt-msg'); m.textContent = t(r.error); m.className = 'xmsg err'; }
+      if (r.ok) { el._close(); var rows = document.querySelectorAll('#vrows .row'); App.selectView(r.vi, true); } else { var m = el.querySelector('#xdt-msg'); m.textContent = t(r.error); m.className = 'xmsg err'; }
     };
     el.querySelector('#xdt-go').addEventListener('click', go); inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); }); inp.focus();
   }
@@ -101,10 +136,19 @@
     var el = dialog(t('Command palette'), '<input id="xdt-q" placeholder="' + esc(t('Type a command')) + '" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="xdt-l"><ul class="xcm-l" id="xdt-l" role="listbox"></ul>');
     var q = el.querySelector('#xdt-q'), ul = el.querySelector('#xdt-l');
     function paint() { cur = match(all, q.value); sel = Math.min(sel, Math.max(0, cur.length - 1));
-      ul.innerHTML = cur.length ? cur.map(function (c, i) { return '<li role="option" class="xcm-p" aria-selected="' + (i === sel) + '"><button type="button" class="btn ghost sm' + (i === sel ? ' primary' : '') + '" data-xdt-i="' + i + '" style="width:100%;justify-content:space-between"><span>' + esc(t(c.n)) + '</span>' + (c.k ? '<kbd dir="ltr">' + esc(c.k) + '</kbd>' : '') + '</button></li>'; }).join('') : '<li class="note">' + esc(t('No matching command.')) + '</li>'; }
-    function run(i) { var c = cur[i]; if (!c) return; el.remove(); setTimeout(c.run, 0); }
+      ul.innerHTML = cur.length ? cur.map(function (c, i) { return '<li role="option" id="xdt-o' + i + '" class="xcm-p" aria-selected="' + (i === sel) + '"><button type="button" class="btn ghost sm' + (i === sel ? ' primary' : '') + '" data-xdt-i="' + i + '" style="width:100%;justify-content:space-between"><span>' + esc(t(c.n)) + '</span>' + (c.k ? '<kbd dir="ltr">' + esc(c.k) + '</kbd>' : '') + '</button></li>'; }).join('') : '<li class="note">' + esc(t('No matching command.')) + '</li>';
+      /* a screen reader follows the highlighted command, not the cursor */
+      if (cur.length) q.setAttribute('aria-activedescendant', 'xdt-o' + sel); else q.removeAttribute('aria-activedescendant');
+    }
+    function run(i) { var c = cur[i]; if (!c) return; el._close(); setTimeout(c.run, 0); }
     q.addEventListener('input', function () { sel = 0; paint(); });
-    q.addEventListener('keydown', function (e) { if (e.key === 'ArrowDown') { sel = Math.min(cur.length - 1, sel + 1); paint(); e.preventDefault(); } else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); paint(); e.preventDefault(); } else if (e.key === 'Enter') run(sel); });
+    q.addEventListener('keydown', function (e) {
+      if (e.key === 'ArrowDown') { sel = Math.min(cur.length - 1, sel + 1); paint(); e.preventDefault(); }
+      else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); paint(); e.preventDefault(); }
+      else if (e.key === 'Home') { sel = 0; paint(); e.preventDefault(); }
+      else if (e.key === 'End') { sel = Math.max(0, cur.length - 1); paint(); e.preventDefault(); }
+      else if (e.key === 'Enter') run(sel);
+    });
     ul.addEventListener('click', function (e) { var b = e.target.closest('[data-xdt-i]'); if (b) run(+b.getAttribute('data-xdt-i')); });
     paint(); q.focus();
   }

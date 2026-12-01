@@ -11,7 +11,10 @@ test('Store build rejects missing and permissive failure policies and bad build 
   for (const policy of [null, {}, { errorPolicy: 'pending' }, { errorPolicy: 'allow-offline' }]) {
     assert.throws(() => prepareStore(pkg, 3, policy), /policy/);
   }
-  for (const version of [undefined, 0, -1, '3.5', 'junk']) assert.throws(() => prepareStore(pkg, version, { errorPolicy: 'block' }), /number/);
+  for (const version of [0, -1, '3.5', 'junk']) assert.throws(() => prepareStore(pkg, version, { errorPolicy: 'block' }), /number/);
+  /* no build number means the explicit release version in package.json, which must equal the appx identity */
+  assert.equal(prepareStore(pkg, undefined, { errorPolicy: 'block' }).version, pkg.version);
+  assert.match(pkg.version, /^\d+\.\d+\.\d+$/);
 });
 
 test('Store preparation keeps the TabShark Store identity, adds Arabic and embeds the helper and strict policy', () => {

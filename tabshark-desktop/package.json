@@ -1,7 +1,7 @@
 {
   "name": "tabshark",
   "productName": "TabShark",
-  "version": "1.1.27",
+  "version": "1.1.39",
   "description": "TabShark desktop: a PCAP dissector that runs entirely on your device.",
   "main": "main.js",
   "author": "Khaled Ahmed Abdel Razek",

@@ -1200,6 +1200,8 @@
     if (c.pkt.analysis && c.pkt.analysis.retrans) {
       const an = n.add('[SEQ/ACK analysis]', '', o, 0);
       an.add('[TCP Analysis Flags]', '', o, 0).add('[Expert Info (Note/Sequence): This frame is a (suspected) retransmission]', '', o, 0, { err: true });
+      /* how long the sender waited before repeating the data */
+      if (c.pkt.m.retransDelay !== undefined) an.add('[Time to retransmission]', c.pkt.m.retransDelay.toFixed(3) + ' s', o, 0);
     }
 
     /* payload + application layers */
@@ -1970,7 +1972,7 @@
       const k = m.ipSrc + ':' + m.sp + '>' + m.ipDst + ':' + m.dp;
       const rk = m.ipDst + ':' + m.dp + '>' + m.ipSrc + ':' + m.sp;
       let st = this.dirs.get(k);
-      if (!st) { st = { isn: t.seq, next: t.seq }; this.dirs.set(k, st); }
+      if (!st) { st = { isn: t.seq, next: t.seq, segs: new Map() }; this.dirs.set(k, st); }
       const peer = this.dirs.get(rk);
       pkt.rel = { seq: (t.seq - st.isn) >>> 0, ack: (t.flags & 16) && peer ? (t.ack - peer.isn) >>> 0 : t.ack };
       const adv = t.len + (t.flags & 2 ? 1 : 0) + (t.flags & 1 ? 1 : 0);
@@ -1978,7 +1980,17 @@
         if (((t.seq + adv - st.next) | 0) <= 0) {
           m.retrans = true; m.error = true; m.errKind = 'Retransmission';
           pkt.analysis = { retrans: true };
-        } else st.next = (t.seq + adv) >>> 0;
+          /* How long the sender waited before repeating the data. A retransmission that arrives
+             long after the original is a lost segment or a stalled path; one that arrives almost
+             at once is usually a spurious retransmission caused by a late acknowledgement. */
+          const prevSeg = st.segs.get(t.seq);
+          if (prevSeg) m.retransDelay = (pkt.sec + pkt.nsec / 1e9) - prevSeg.t;
+        } else {
+          st.next = (t.seq + adv) >>> 0;
+          if (!st.segs) st.segs = new Map();
+          st.segs.set(t.seq, { t: pkt.sec + pkt.nsec / 1e9 });
+          if (st.segs.size > 64) st.segs.delete(st.segs.keys().next().value);
+        }
       }
       if (!m.appInfo) m.info = tcpInfoStr(m, pkt.rel);
       if (m.retrans) m.info = '[TCP Retransmission] ' + m.info;

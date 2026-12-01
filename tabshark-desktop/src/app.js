@@ -2669,10 +2669,52 @@
     $('filter-clear').hidden = !e.target.value;
     filterTimer = setTimeout(() => applyFilter(e.target.value), 140);
   });
+  /* Filters you type are worth keeping. Arrow up in the box walks back through the filters you
+     used, arrow down walks forward again, and the draft you had typed comes back at the end.
+     Only filters you finished with are stored: Enter, leaving the box, or pressing a chip. */
+  const FH_KEY = 'tabshark.filterHistory';
+  function filterHistory() {
+    try {
+      const v = JSON.parse(localStorage.getItem(FH_KEY) || '[]');
+      return Array.isArray(v) ? v.filter((s) => typeof s === 'string' && s.trim()) : [];
+    } catch (e) { return []; }
+  }
+  function rememberFilter(f) {
+    const t = String(f || '').trim();
+    if (!t) return;
+    const h = filterHistory().filter((s) => s !== t);
+    h.unshift(t);
+    try { localStorage.setItem(FH_KEY, JSON.stringify(h.slice(0, 25))); } catch (e) { /* session only */ }
+  }
+  let histAt = -1, histDraft = '';
+  function setFilterLive(f) {
+    $('filter').value = f;
+    $('filter-clear').hidden = !f;
+    clearTimeout(filterTimer);
+    applyFilter(f);
+  }
+  function walkHistory(step) {
+    const h = filterHistory();
+    if (!h.length) return false;
+    if (step < 0) {
+      if (histAt === -1) { histDraft = $('filter').value; histAt = 0; }
+      else if (histAt < h.length - 1) histAt += 1;
+    } else {
+      if (histAt === -1) return false;
+      histAt -= 1;
+    }
+    setFilterLive(histAt === -1 ? histDraft : h[histAt]);
+    return true;
+  }
+
   $('filter').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') { clearTimeout(filterTimer); applyFilter(e.target.value); plist.focus(); }
-    if (e.key === 'Escape') { setFilter(''); e.target.blur(); }
+    if (e.key === 'Enter') { clearTimeout(filterTimer); applyFilter(e.target.value); rememberFilter(e.target.value); histAt = -1; plist.focus(); return; }
+    if (e.key === 'Escape') { setFilter(''); histAt = -1; e.target.blur(); return; }
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+      if (walkHistory(e.key === 'ArrowUp' ? -1 : 1)) e.preventDefault();
+    }
   });
+  $('filter').addEventListener('blur', () => { rememberFilter($('filter').value); histAt = -1; });
   $('filter-clear').addEventListener('click', () => { setFilter(''); $('filter').focus(); });
 
   /* ============================== packet list ============================= */

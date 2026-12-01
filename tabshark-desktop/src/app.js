@@ -514,6 +514,28 @@
 
   function ihlOf(c, o) { return ((c.d[o] & 15) * 4) || 20; }
 
+  /* The quoted packet in an ICMPv6 error is an IPv6 header, an optional extension chain and
+     the start of the transport header. Only the first few bytes are guaranteed. */
+  function icmp6Orig(c, o, end) {
+    const { d, dv } = c;
+    if (end - o < 40 || (d[o] >> 4) !== 6) return null;
+    const pl = dv.getUint16(o + 4);
+    let nh = d[o + 6];
+    const out = { src: ip6(d, o + 8), dst: ip6(d, o + 24), proto: nh, len: pl };
+    let p = o + 40, guard = 0;
+    while ((nh === 0 || nh === 43 || nh === 60 || nh === 44 || nh === 51) && p + 8 <= end && guard++ < 8) {
+      const len = nh === 44 ? 8 : nh === 51 ? (d[p + 1] + 2) * 4 : (d[p + 1] + 1) * 8;
+      nh = d[p]; p += len;
+    }
+    out.proto = nh;
+    if ((nh === 6 || nh === 17) && p + 4 <= end) {
+      out.sp = dv.getUint16(p);
+      out.dp = dv.getUint16(p + 2);
+      if (nh === 6 && p + 14 <= end) out.flags = d[p + 13];
+    }
+    return out;
+  }
+
   function icmpv6(c, o, end) {
     need(c, o, 4, 'ICMPv6', end);
     const { d, dv, m } = c;
@@ -529,7 +551,7 @@
       n.add('Checksum', hex(dv.getUint16(o + 2), 4) + (ok ? ' [correct]' : ' [incorrect]'), o + 2, 2);
     }
     m.info = name;
-    m.icmp6 = { type, code, name, target: '', mac: '', flags: 0, router: null };
+    m.icmp6 = { type, code, name, target: '', mac: '', flags: 0, router: null, orig: null, reason: '', mtu: null };
     if ((type === 135 || type === 136) && end - o >= 24) {
       const tgt = ip6(d, o + 8);
       n.add('Target Address', tgt, o + 8, 16);
@@ -559,6 +581,28 @@
     } else if (type === 133 && end - o >= 8) {
       const macC = icmp6Opt(c, n, o + 8, end, 1);
       if (macC) { m.icmp6.mac = macC; m.info = name + ' from ' + macC; }
+    } else if (type >= 1 && type <= 4 && end - o >= 8) {
+      /* an ICMPv6 error quotes the packet that caused it: the router or host sends it back
+         to the sender, so the useful pair is the original flow, not the one that complained */
+      m.error = true; m.errKind = 'ICMPv6';
+      const C6 = { 0: 'no route to destination', 1: 'administratively prohibited', 2: 'beyond scope of source address', 3: 'address unreachable', 4: 'port unreachable' };
+      const T6 = { 0: 'hop limit exceeded in transit', 1: 'fragment reassembly time exceeded' };
+      const P6 = { 0: 'erroneous header field', 1: 'unrecognised next header', 2: 'unrecognised IPv6 option' };
+      if (type === 1) { n.add('Reason', C6[code] || ('code ' + code), o + 1, 1); m.icmp6.reason = C6[code] || ('code ' + code); }
+      else if (type === 2) { const mtu = dv.getUint32(o + 4); n.add('MTU', mtu, o + 4, 4); m.icmp6.mtu = mtu; m.icmp6.reason = 'packet too big'; }
+      else if (type === 3) { n.add('Reason', T6[code] || ('code ' + code), o + 1, 1); m.icmp6.reason = T6[code] || ('code ' + code); }
+      else { const ptr = dv.getUint32(o + 4); n.add('Pointer', ptr, o + 4, 4); n.add('Reason', P6[code] || ('code ' + code), o + 1, 1); m.icmp6.reason = P6[code] || ('code ' + code); }
+      const why = (m.icmp6.reason || ('code ' + code)) + (m.icmp6.mtu ? ', MTU ' + m.icmp6.mtu : '');
+      if (end > o + 8) {
+        n.add('Original packet (' + (end - o - 8) + ' bytes)', '', o + 8, end - o - 8);
+        const oi = icmp6Orig(c, o + 8, end);
+        if (oi) {
+          m.icmp6.orig = oi;
+          const pn = IP_PROTOS[oi.proto] || ('protocol ' + oi.proto);
+          n.add('Original packet: ' + pn + ', ' + oi.src + (oi.sp !== undefined ? ':' + oi.sp : '') + ' -> ' + oi.dst + (oi.dp !== undefined ? ':' + oi.dp : ''), '', o + 8, Math.min(40, end - o - 8));
+          m.info = name + ' (' + why + ') for ' + oi.src + (oi.sp !== undefined ? ':' + oi.sp : '') + ' -> ' + oi.dst + (oi.dp !== undefined ? ':' + oi.dp : '');
+        } else m.info = name + ' (' + why + ')';
+      }
     } else if ((type === 128 || type === 129) && end - o >= 8) {
       const id = dv.getUint16(o + 4), sq = dv.getUint16(o + 6);
       n.add('Identifier', hex(id, 4), o + 4, 2);

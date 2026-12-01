@@ -4,6 +4,12 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { JSDOM } = require('jsdom');
+const WEB_DIR = process.env.TS_WEB_DIR || '/tmp/web66';
+const WEBPACK = path.join(WEB_DIR, 'pack11.js');
+if (!fs.existsSync(WEBPACK)) {
+  test('web pack 11 tools (skipped: ' + WEBPACK + ' is not present)', { skip: true }, () => {});
+  return;
+}
 const SRC = path.join(__dirname, '..', 'src');
 const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
 async function boot(lang) {
@@ -19,7 +25,7 @@ async function boot(lang) {
     } });
   const w = dom.window;
   ['app.js', 'extras.js', 'network.js', 'toolkit.js', 'toolbox-more.js', 'analysis-pro.js', 'dns-insight.js', 'tls-insight.js', 'tcp-health.js', 'udp-flows.js', 'perf-tools.js', 'tcp-options.js', 'kit.js', 'pack1.js', 'pack2.js', 'pack3.js', 'pack4.js', 'pack5.js', 'pack6.js', 'pack7.js', 'pack8.js', 'pack9.js', 'pack10.js', 'i18n.js'].forEach(f => w.eval(read(f)));
-  w.eval(require('node:fs').readFileSync('/tmp/web66/pack11.js', 'utf8'));
+  w.eval(require('node:fs').readFileSync(WEBPACK, 'utf8'));
   w.TabSharkApp.loadSample(); for (let i = 0; i < 40 && !(w.TabSharkInternals.state.packets || []).length; i++) await new Promise(r => setTimeout(r, 50));
   return w;
 }

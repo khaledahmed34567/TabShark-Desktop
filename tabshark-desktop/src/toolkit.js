@@ -34,7 +34,10 @@
     'Smallest': 'الأصغر',
     'Largest': 'الأكبر',
     'Request': 'الطلب',
-    'Input': 'المدخل', 'Result': 'النتيجة', 'Name': 'الاسم', 'Meaning': 'المعنى', 'None found.': 'لم يُعثر على شيء.'
+    'Input': 'المدخل', 'Result': 'النتيجة', 'Name': 'الاسم', 'Meaning': 'المعنى', 'None found.': 'لم يُعثر على شيء.',
+    /* the six toolbox group headings, so the sidebar reads as one language */
+    'Threat hunting': 'كشف التهديدات', 'Visual tools': 'أدوات بصرية', 'Capture tools': 'أدوات الالتقاط',
+    'Selected packet': 'الحزمة المختارة', 'Session and notes': 'الجلسة والملاحظات', 'Calculators and lookups': 'حاسبات وبحث'
   };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
   var fmtBytes = function (n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; };

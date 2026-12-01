@@ -556,7 +556,16 @@
     m.icmp = { type, code, name, orig: null };
     const n = c.root.add('Internet Control Message Protocol', '', o, end - o);
     n.add('Type', type + ' (' + name + ')', o, 1);
-    n.add('Code', code + (type === 3 && U[code] ? ' (' + U[code] + ')' : ''), o + 1, 1);
+    const RC = { 0: 'Redirect for network', 1: 'Redirect for host', 2: 'Redirect for TOS and network', 3: 'Redirect for TOS and host' };
+    n.add('Code', code + (type === 3 && U[code] ? ' (' + U[code] + ')' : type === 5 && RC[code] ? ' (' + RC[code] + ')' : ''), o + 1, 1);
+    if (type === 5 && end - o >= 8) {
+      /* A redirect tells the host to send this destination through another router. The router
+         named here is never authenticated, so a forged one quietly reroutes the traffic. */
+      const gw = ip4(d, o + 4);
+      m.icmp.gw = gw; m.icmp.rtype = RC[code] || ('Code ' + code);
+      n.add('Gateway address', gw, o + 4, 4);
+      m.warn = true; m.warnKind = 'ICMP redirect';
+    }
     if (c.tree) {
       const ok = fullFrame(c) ? csum(d, o, end) === 0xffff : null;
       n.add('Checksum', hex(ck, 4) + (ok === null ? '' : ok ? ' [correct]' : ' [incorrect]'), o + 2, 2);
@@ -569,6 +578,7 @@
       m.info = name + '  id=' + hex(id, 4) + ', seq=' + sq + '/' + swap16(sq) + ', ttl=' + m.ttl;
     } else {
       m.info = name + (type === 3 && U[code] ? ' (' + U[code] + ')' : '');
+      if (type === 5 && m.icmp.gw) m.info = 'Redirect to ' + m.icmp.gw + ' (' + m.icmp.rtype + ')';
       if (type === 3 || type === 11 || type === 12 || type === 5) {
         if (type !== 5) { m.error = true; m.errKind = 'ICMP'; }
         if (end > o + 8) {

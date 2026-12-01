@@ -1,8 +1,8 @@
 /* TabShark pack36: the protocol tree in Arabic.
-   Layer names, the frame line, its children, the units and the field labels the web build's
-   dictionary covers. Labels only - values stay exactly as the dissector wrote them, and anything
-   without an entry here stays English. The wording is the web build's own, so both builds agree.
-   app.js calls window.TabSharkTreeAr.label() while it builds each tree row. */
+   Layer names, the frame line, its children, the units, the field labels the web build's
+   dictionary covers, and the one prose value that is meant to be read. Labels only otherwise -
+   values stay exactly as the dissector wrote them, and anything without an entry stays English.
+   app.js calls window.TabSharkTreeAr.label() and .value() while it builds each tree row. */
 (function () {
   'use strict';
   /* ---------------- protocol tree: Arabic names, frame line, units, field labels ----------------
@@ -48,6 +48,23 @@
   };
   var TREE_HEADING = { 'Flags': 'الأعلام', 'File Data': 'بيانات الملف', 'Options': 'الخيارات', 'Extension': 'الامتداد' };
   var TREE_FIELD = {
+    'Source': 'المصدر',
+    'Prefix information': 'معلومات البادئة',
+    'Prefix length': 'طول البادئة',
+    'Prefix': 'البادئة',
+    'On-link': 'على الوصلة',
+    'Autonomous': 'مستقل',
+    'Valid lifetime': 'مدة الصلاحية',
+    'Preferred lifetime': 'المدة المفضّلة',
+    'Route lifetime': 'مدة صلاحية المسار',
+    'Recursive DNS servers': 'خوادم DNS التكرارية',
+    'DNS server': 'خادم DNS',
+    'Route information': 'معلومات المسار',
+    'Preference': 'الأفضلية',
+    'Destination': 'الوجهة',
+    'Type': 'النوع',
+    '[Time to retransmission]': '[الوقت حتى إعادة الإرسال]',
+    '[Expert Info (Note/Sequence): This frame is a (suspected) retransmission]': '[معلومات خبيرة (ملاحظة/تسلسل): هذه الحزمة إعادة إرسال (مشتبه بها)]',
     "Hardware type": "نوع العتاد",
     "Hardware size": "حجم العتاد",
     "Protocol type": "نوع البروتوكول",
@@ -209,11 +226,36 @@
     m = /^(Flags|File Data|Options|Extension): (.*)$/.exec(s);
     if (m) return TREE_HEADING[m[1]] + ': ' + FSI + m[2] + PDI;
     if (TREE_FIELD[s]) return TREE_FIELD[s];
+    /* a DNS answer reads as data plus the record's type and class; the name and the codes stay Latin */
+    m = /^(.+): type ([A-Z0-9]+), class ([A-Z]+), addr (.+)$/.exec(s);
+    if (m) return FSI + m[1] + PDI + ': النوع ' + m[2] + '، الفئة ' + m[3] + '، العنوان ' + FSI + m[4] + PDI;
+    m = /^(.+): type ([A-Z0-9]+), class ([A-Z]+)$/.exec(s);
+    if (m) return FSI + m[1] + PDI + ': النوع ' + m[2] + '، الفئة ' + m[3];
+    m = /^Z: reserved \((\d+)\)$/.exec(s);
+    if (m) return FSI + 'Z' + PDI + ': محجوز (' + m[1] + ')';
+    m = /^(.*) = Z: reserved \((\d+)\)$/.exec(s);
+    if (m) return FSI + m[1] + PDI + ' = ' + FSI + 'Z' + PDI + ': محجوز (' + m[2] + ')';
     /* bit-field rows: the bit pattern and the value stay, the label between them moves */
     m = /^(.*) = ([^:]+): (.*)$/.exec(s);
     if (m && TREE_FIELD[m[2]]) return FSI + m[1] + PDI + ' = ' + TREE_FIELD[m[2]] + ': ' + FSI + m[3] + PDI;
     return null;
   }
+
+  /* Values are never translated, with one exception the web build made on purpose: the SNMP
+     clear-text sentence, which is prose a reader is meant to read rather than a captured value. */
+  var TREE_VALUE = { 'Anyone who can read this capture can query the device with it': 'أي شخص يمكنه قراءة هذا الالتقاط يستطيع الاستعلام من الجهاز به',
+    'Set: the prefix is on this link': 'مضبوط: البادئة على هذه الوصلة',
+    'Set: hosts may form addresses from it': 'مضبوط: يمكن للأجهزة تكوين عناوين منها',
+    'Not set': 'غير مضبوط',
+    'medium': 'متوسطة', 'high': 'عالية', 'low': 'منخفضة', 'reserved': 'محجوزة' };
+
+  /* Values are never translated, with one exception the web build made on purpose: the SNMP
+     clear-text sentence, which is prose a reader is meant to read rather than a captured value. */
+  var TREE_VALUE = { 'Anyone who can read this capture can query the device with it': 'أي شخص يمكنه قراءة هذا الالتقاط يستطيع الاستعلام من الجهاز به',
+    'Set: the prefix is on this link': 'مضبوط: البادئة على هذه الوصلة',
+    'Set: hosts may form addresses from it': 'مضبوط: يمكن للأجهزة تكوين عناوين منها',
+    'Not set': 'غير مضبوط',
+    'medium': 'متوسطة', 'high': 'عالية', 'low': 'منخفضة', 'reserved': 'محجوزة' };
 
   function isAr() {
     try {
@@ -221,7 +263,10 @@
       return localStorage.getItem('tabshark.lang') === 'ar';
     } catch (e) { return false; }
   }
-  window.TabSharkTreeAr = { label: function (s) { return isAr() ? arTreeLabel(s) : null; } };
+  window.TabSharkTreeAr = {
+    label: function (s) { return isAr() ? arTreeLabel(s) : null; },
+    value: function (s) { return isAr() && TREE_VALUE[s] ? TREE_VALUE[s] : null; }
+  };
 
   /* Value cells are monospace and a monospace font cannot shape Arabic, so the tree and the
      metas get a stack whose first fonts shape Arabic, with the monospace faces behind them. */

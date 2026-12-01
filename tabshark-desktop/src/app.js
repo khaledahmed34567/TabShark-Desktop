@@ -661,10 +661,15 @@
       n.add('Router lifetime', life + ' seconds', o + 6, 2);
       n.add('Reachable time', dv.getUint32(o + 8) + ' ms', o + 8, 4);
       n.add('Retrans timer', dv.getUint32(o + 12) + ' ms', o + 12, 4);
-      const macB = icmp6Opt(c, n, o + 16, end, 1);
-      m.icmp6.router = { hop, lifetime: life, managed: (fl >>> 7) & 1, mac: macB || '' };
+      const ra = { prefixes: [], mtu: null, dns: [], routes: [] };
+      const macB = icmp6Opt(c, n, o + 16, end, 1, ra);
+      m.icmp6.router = { hop, lifetime: life, managed: (fl >>> 7) & 1, mac: macB || '', prefixes: ra.prefixes, mtu: ra.mtu, dns: ra.dns, routes: ra.routes };
       m.icmp6.mac = macB || '';
-      m.info = name + ' hop limit=' + hop + ', lifetime=' + life + 's' + (macB ? ', from ' + macB : '');
+      m.info = name + ' hop limit=' + hop + ', lifetime=' + life + 's' +
+        (macB ? ', from ' + macB : '') +
+        (ra.prefixes.length ? ', ' + ra.prefixes.length + ' prefix' + (ra.prefixes.length > 1 ? 'es' : '') + ' ' + ra.prefixes[0].prefix + '/' + ra.prefixes[0].plen : '') +
+        (ra.mtu ? ', MTU ' + ra.mtu : '') +
+        (ra.dns.length ? ', DNS ' + ra.dns[0].addr : '');
     } else if (type === 133 && end - o >= 8) {
       const macC = icmp6Opt(c, n, o + 8, end, 1);
       if (macC) { m.icmp6.mac = macC; m.info = name + ' from ' + macC; }
@@ -738,8 +743,8 @@
 
   /* The link-layer address of an ICMPv6 neighbour message is an option, not a header field:
      type 1 for the sender, type 2 for the target, length in 8-byte units. */
-  function icmp6Opt(c, n, p, end, want) {
-    const { d } = c;
+  function icmp6Opt(c, n, p, end, want, out) {
+    const { d, dv } = c;
     let macA = '';
     while (p + 8 <= end) {
       const t = d[p], len = d[p + 1] * 8;
@@ -748,6 +753,41 @@
         const hw = mac(d, p + 2);
         n.add((t === 1 ? 'Source' : 'Target') + ' link-layer address', hw, p, Math.min(len, end - p));
         if (t === want) macA = hw;
+      } else if (t === 3 && len >= 32 && p + 32 <= end) {
+        /* a router hands a host its prefix here: the address the host may form, how long it
+           stays valid and preferred, and whether it is on-link and usable for autoconfiguration */
+        const plen = d[p + 2], f = d[p + 3];
+        const valid = dv.getUint32(p + 4), pref = dv.getUint32(p + 8), prefix = ip6(d, p + 16);
+        const pn = n.add('Prefix information', prefix + '/' + plen, p, 32);
+        pn.add('Prefix length', plen, p + 2, 1);
+        const fl2 = pn.add('Flags', hex(f, 2) + ' (On-link ' + ((f >>> 7) & 1) + ', Autonomous ' + ((f >>> 6) & 1) + ')', p + 3, 1);
+        fl2.add('On-link', (f >>> 7) & 1 ? 'Set: the prefix is on this link' : 'Not set', p + 3, 1);
+        fl2.add('Autonomous', (f >>> 6) & 1 ? 'Set: hosts may form addresses from it' : 'Not set', p + 3, 1);
+        pn.add('Valid lifetime', valid + ' seconds', p + 4, 4);
+        pn.add('Preferred lifetime', pref + ' seconds', p + 8, 4);
+        pn.add('Prefix', prefix, p + 16, 16);
+        if (out) out.prefixes.push({ prefix, plen, valid, pref, onlink: (f >>> 7) & 1, auto: (f >>> 6) & 1 });
+      } else if (t === 5 && len >= 8 && p + 8 <= end) {
+        const mtu = dv.getUint32(p + 4);
+        n.add('MTU', mtu + ' bytes', p + 4, 4);
+        if (out) out.mtu = mtu;
+      } else if (t === 25 && len >= 24 && p + 8 <= end) {
+        /* RDNSS: the DNS servers a host should use, and how long the offer stands */
+        const life2 = dv.getUint32(p + 4);
+        const dn = n.add('Recursive DNS servers', life2 + ' seconds lifetime', p, Math.min(len, end - p));
+        for (let q = p + 8; q + 16 <= p + len && q + 16 <= end; q += 16) {
+          const a = ip6(d, q);
+          dn.add('DNS server', a, q, 16);
+          if (out) out.dns.push({ addr: a, lifetime: life2 });
+        }
+      } else if (t === 24 && len >= 8 && p + 8 <= end) {
+        const plen = d[p + 2], prefB = (d[p + 3] >>> 3) & 3, rlife = dv.getUint32(p + 4);
+        const rp = p + 24 <= end ? ip6(d, p + 8) : '';
+        const rn = n.add('Route information', rp + '/' + plen, p, Math.min(len, end - p));
+        rn.add('Prefix length', plen, p + 2, 1);
+        rn.add('Preference', ['medium', 'high', 'low', 'reserved'][prefB], p + 3, 1);
+        rn.add('Route lifetime', rlife + ' seconds', p + 4, 4);
+        if (out) out.routes.push({ prefix: rp, plen, pref: prefB, lifetime: rlife });
       }
       p += len;
     }
@@ -2834,7 +2874,11 @@
   function treeValue(s) {
     try {
       const I = window.TabSharkI18n;
-      return (I && I.treeValue ? I.treeValue(s) : null) || s;
+      const t = I && I.treeValue ? I.treeValue(s) : null;
+      if (t) return t;
+      const P = window.TabSharkTreeAr;
+      const u = P && P.value ? P.value(s) : null;
+      return u || s;
     } catch (e) { return s; }
   }
 

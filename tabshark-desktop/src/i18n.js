@@ -233,6 +233,18 @@
   var TREE_HEADING = { 'Flags': 'الأعلام', 'File Data': 'بيانات الملف', 'Options': 'الخيارات', 'Extension': 'الامتداد' };
   var TREE_FIELD = {
     'Source': 'المصدر',
+    'Prefix information': 'معلومات البادئة',
+    'Prefix length': 'طول البادئة',
+    'Prefix': 'البادئة',
+    'On-link': 'على الوصلة',
+    'Autonomous': 'مستقل',
+    'Valid lifetime': 'مدة الصلاحية',
+    'Preferred lifetime': 'المدة المفضّلة',
+    'Route lifetime': 'مدة صلاحية المسار',
+    'Recursive DNS servers': 'خوادم DNS التكرارية',
+    'DNS server': 'خادم DNS',
+    'Route information': 'معلومات المسار',
+    'Preference': 'الأفضلية',
     'Destination': 'الوجهة',
     'Type': 'النوع',
     '[Time to retransmission]': '[الوقت حتى إعادة الإرسال]',
@@ -415,7 +427,11 @@
 
   /* Values are never translated, with one exception the web build made on purpose: the SNMP
      clear-text sentence, which is prose a reader is meant to read rather than a captured value. */
-  var TREE_VALUE = { 'Anyone who can read this capture can query the device with it': 'أي شخص يمكنه قراءة هذا الالتقاط يستطيع الاستعلام من الجهاز به' };
+  var TREE_VALUE = { 'Anyone who can read this capture can query the device with it': 'أي شخص يمكنه قراءة هذا الالتقاط يستطيع الاستعلام من الجهاز به',
+    'Set: the prefix is on this link': 'مضبوط: البادئة على هذه الوصلة',
+    'Set: hosts may form addresses from it': 'مضبوط: يمكن للأجهزة تكوين عناوين منها',
+    'Not set': 'غير مضبوط',
+    'medium': 'متوسطة', 'high': 'عالية', 'low': 'منخفضة', 'reserved': 'محجوزة' };
   window.TabSharkI18n = { getLang: getLang, pick: pick, treeLabel: function (s) { return getLang() === 'ar' ? arTreeLabel(s) : null; },
     treeValue: function (s) { return getLang() === 'ar' && TREE_VALUE[s] ? TREE_VALUE[s] : null; } };
 })();

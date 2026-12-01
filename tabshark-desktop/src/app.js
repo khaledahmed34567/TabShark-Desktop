@@ -1434,6 +1434,14 @@
   /* ----------------------------------- TLS --------------------------------- */
   const TLSV = { 0x0300: 'SSLv3', 0x0301: 'TLSv1', 0x0302: 'TLSv1.1', 0x0303: 'TLSv1.2', 0x0304: 'TLSv1.3' };
   const TLS_CT = { 20: 'Change Cipher Spec', 21: 'Alert', 22: 'Handshake Protocol', 23: 'Application Data' };
+  const TLS_ALERT = { 0: 'close_notify', 10: 'unexpected_message', 20: 'bad_record_mac', 21: 'decryption_failed',
+    22: 'record_overflow', 30: 'decompression_failure', 40: 'handshake_failure', 41: 'no_certificate',
+    42: 'bad_certificate', 43: 'unsupported_certificate', 44: 'certificate_revoked', 45: 'certificate_expired',
+    46: 'certificate_unknown', 47: 'illegal_parameter', 48: 'unknown_ca', 49: 'access_denied', 50: 'decode_error',
+    51: 'decrypt_error', 60: 'export_restriction', 70: 'protocol_version', 71: 'insufficient_security',
+    80: 'internal_error', 86: 'inappropriate_fallback', 90: 'user_canceled', 100: 'no_renegotiation',
+    109: 'missing_extension', 110: 'unsupported_extension', 112: 'unrecognized_name', 113: 'bad_certificate_status_response',
+    115: 'unknown_psk_identity', 116: 'certificate_required', 120: 'no_application_protocol' };
   const TLS_HS = { 0: 'Hello Request', 1: 'Client Hello', 2: 'Server Hello', 4: 'New Session Ticket', 8: 'Encrypted Extensions', 11: 'Certificate', 12: 'Server Key Exchange', 13: 'Certificate Request', 14: 'Server Hello Done', 15: 'Certificate Verify', 16: 'Client Key Exchange', 20: 'Finished' };
   const TLS_EXT = { 0: 'server_name', 5: 'status_request', 10: 'supported_groups', 11: 'ec_point_formats', 13: 'signature_algorithms', 16: 'application_layer_protocol_negotiation', 23: 'extended_master_secret', 35: 'session_ticket', 43: 'supported_versions', 45: 'psk_key_exchange_modes', 51: 'key_share', 65281: 'renegotiation_info' };
   const TLS_GROUP = { 22: 'secp256k1', 23: 'secp256r1', 24: 'secp384r1', 25: 'secp521r1', 29: 'x25519', 256: 'ffdhe2048', 257: 'ffdhe3072', 25497: 'x25519kyber768' };
@@ -1728,9 +1736,14 @@
         rec.add('Change Cipher Spec Message', '', p + 5, rend - p - 5);
         infos.push('Change Cipher Spec');
       } else {
+        /* An alert record is two bytes: a level and a description. Both are small numbers, and the
+           description is the only place a session says why it gave up, so it is decoded by name. */
         const lvl = rend - p >= 7 ? d[p + 5] : 0, desc = rend - p >= 7 ? d[p + 6] : 0;
-        rec.add('Alert Message', 'Level ' + lvl + ', Description ' + desc, p + 5, Math.max(0, rend - p - 5));
-        infos.push('Encrypted Alert');
+        const lvlName = lvl === 1 ? 'warning' : lvl === 2 ? 'fatal' : 'level ' + lvl;
+        const descName = TLS_ALERT[desc] || ('description ' + desc);
+        rec.add('Alert Message', lvlName + ' (' + lvl + '), ' + descName + ' (' + desc + ')', p + 5, Math.max(0, rend - p - 5));
+        infos.push('Alert ' + lvlName + ': ' + descName);
+        m.tlsAlert = { level: lvl, levelName: lvlName, desc: desc, name: descName };
         if (lvl === 2) { m.error = true; m.errKind = 'TLS Alert'; }
       }
       if (rend >= end) break;

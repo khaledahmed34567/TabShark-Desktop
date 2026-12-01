@@ -5,6 +5,17 @@
 (function () {
   'use strict';
   var T = {};
+  /* A lifetime is a number and a unit, and a reader reads the unit. ms stays as ms: it is an SI
+     symbol like MTU. The column header names the unit, and the cell repeats it in Arabic so a
+     row read on its own still says what the number means. */
+  function isAr() {
+    try {
+      var de = document.documentElement;
+      if (de.classList.contains('ar') || de.getAttribute('lang') === 'ar') return true;
+      return localStorage.getItem('tabshark.lang') === 'ar';
+    } catch (e) { return false; }
+  }
+  function secs(n) { return isAr() && typeof n === 'number' && n > 0 ? n + ' ثانية' : n; }
 
   T.routers = function (P) {
     var rows = [], order = [], byKey = {}, routers = {}, prefixes = 0, withDns = {}, withMtu = {}, hops = {};
@@ -26,7 +37,7 @@
         prefixes++;
         var key = from + '|' + x.prefix + '/' + x.plen;
         if (byKey[key]) return;
-        byKey[key] = { c: [from, x.prefix + '/' + x.plen, x.valid, x.pref, r.mtu || '', dns], idx: P.indexOf(p), no: p.no };
+        byKey[key] = { c: [from, x.prefix + '/' + x.plen, secs(x.valid), secs(x.pref), r.mtu || '', dns], idx: P.indexOf(p), no: p.no };
         order.push(key);
       });
     });

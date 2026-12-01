@@ -28,6 +28,8 @@ html.ar .pane-head h2, html.ar #steps-nav span, html.ar .btn span, html.ar .dlg-
    "ثانية" come out torn. In Arabic the tree uses a stack whose first fonts shape Arabic, with
    the monospace faces kept behind them for the hex, addresses and numbers that stay Latin. */
 html.ar #tree .tl, html.ar #tree .tv, html.ar #hex, html.ar #hex-meta,
-html.ar #list-meta, html.ar #st-main, html.ar #st-field {
+html.ar #list-meta, html.ar #st-main, html.ar #st-field,
+html[lang="ar"] #tree .tl, html[lang="ar"] #tree .tv, html[lang="ar"] #hex,
+html[lang="ar"] #hex-meta, html[lang="ar"] #list-meta {
   font-family: 'Noto Naskh Arabic', 'Segoe UI', 'Tahoma', 'Geeza Pro', var(--mono);
 }

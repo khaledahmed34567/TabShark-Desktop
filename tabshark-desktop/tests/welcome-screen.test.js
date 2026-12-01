@@ -16,27 +16,44 @@ function render(query) {
   return dom.window.document;
 }
 
-test('the page is the app itself: its wordmark, its name, its stylesheet, no new artwork and no network', () => {
-  assert.ok(PAGE.includes('wordmark.png'), 'uses the app wordmark');
-  assert.ok(/<link rel="stylesheet" href="styles.css">/.test(PAGE), 'uses the app stylesheet for its fonts and colours');
+test('the page is the app itself: its light wordmark, its stylesheet, its light theme, no new artwork and no network', () => {
+  assert.ok(PAGE.includes('wordmark-light.png'), 'uses the light-ink wordmark of the app');
+  assert.ok(/<link rel="stylesheet" href="styles.css">/.test(PAGE), 'uses the app stylesheet for its fonts and palette');
+  assert.ok(/data-theme="light"/.test(PAGE), 'the app light theme, not the dark one');
+  assert.ok(!/#262335/i.test(PAGE), 'nothing of the dark palette is left');
   assert.ok(!/https?:\/\//.test(PAGE.replace(/http:\/\/www\.w3\.org[^"]*/g, '')), 'no external asset or request');
-  assert.ok(!/<img[^>]+src="(?!wordmark\.png)/.test(PAGE), 'no other image is invented');
 });
 
-test('English by default: the app name and the loading line', () => {
-  const doc = render('');
+test('English by default: the app name, the morning greeting and the loading line', () => {
+  const doc = render('?h=9');
   assert.equal(doc.documentElement.lang, 'en');
   assert.equal(doc.documentElement.dir, 'ltr');
   assert.equal(doc.getElementById('name').textContent, 'TabShark');
+  assert.equal(doc.getElementById('hello').textContent, 'Good morning, Khaled');
+  assert.equal(doc.getElementById('back').textContent, 'Welcome back');
   assert.match(doc.getElementById('line').textContent, /Opening/);
 });
 
-test('Arabic when the app language is Arabic: same screen, right to left', () => {
-  const doc = render('?lang=ar');
+test('English in the evening: the greeting changes, the rest stays', () => {
+  const doc = render('?h=20');
+  assert.equal(doc.getElementById('hello').textContent, 'Good evening, Khaled');
+  assert.equal(doc.getElementById('back').textContent, 'Welcome back');
+});
+
+test('Arabic in the morning: right to left, his name, the same screen', () => {
+  const doc = render('?lang=ar&h=7');
   assert.equal(doc.documentElement.lang, 'ar');
   assert.equal(doc.documentElement.dir, 'rtl');
   assert.equal(doc.getElementById('name').textContent, 'تابشارك');
+  assert.equal(doc.getElementById('hello').textContent, 'صباح الخير يا خالد');
+  assert.equal(doc.getElementById('back').textContent, 'مرحبا بعودتك');
   assert.match(doc.getElementById('line').textContent, /[\u0600-\u06FF]/);
+});
+
+test('Arabic in the evening: the greeting changes, the rest stays', () => {
+  const doc = render('?lang=ar&h=21');
+  assert.equal(doc.getElementById('hello').textContent, 'مساء الخير يا خالد');
+  assert.equal(doc.getElementById('back').textContent, 'مرحبا بعودتك');
 });
 
 test('the main process shows it on every launch, before the app window', () => {

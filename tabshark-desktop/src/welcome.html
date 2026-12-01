@@ -1,47 +1,60 @@
 <!doctype html>
-<html lang="en" dir="ltr">
+<html lang="en" dir="ltr" data-theme="light">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>TabShark</title>
-<!-- the app's own stylesheet, for its fonts and colours -->
+<!-- the app's own stylesheet, for its fonts and its light palette -->
 <link rel="stylesheet" href="styles.css">
 <style>
   html, body { height: 100%; margin: 0; }
   body {
-    display: grid; place-items: center; background: #262335; color: #FAF7F2;
+    display: grid; place-items: center; background: var(--bg, #FAF7F2); color: var(--text, #1F2937);
     font-family: "RB", "Azer", "Khalaya", system-ui, -apple-system, sans-serif;
     -webkit-user-select: none; user-select: none; overflow: hidden;
   }
-  .wrap { display: grid; justify-items: center; gap: 14px; padding: 24px; }
-  .mark { width: 232px; max-width: 70vw; height: auto; }
-  .name { font-size: 22px; font-weight: 600; letter-spacing: .2px; margin: 2px 0 0; }
-  .line { font-size: 13px; color: #B9B3D0; margin: 0; }
-  .bar { width: 168px; height: 3px; border-radius: 3px; background: rgba(255,255,255,.12); overflow: hidden; }
-  .bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: #60A5FA; animation: slide 1.1s ease-in-out infinite; }
+  .wrap { display: grid; justify-items: center; gap: 10px; padding: 26px; text-align: center; }
+  .mark { width: 232px; max-width: 70vw; height: auto; filter: none; }
+  .name { font-size: 19px; font-weight: 600; letter-spacing: .2px; margin: 2px 0 0; color: var(--text, #1F2937); }
+  .hello { font-size: 21px; font-weight: 600; margin: 8px 0 0; color: var(--text, #1F2937); }
+  .back { font-size: 14px; margin: 0; color: var(--text-2, #5B6472); }
+  .line { font-size: 12px; color: var(--text-2, #5B6472); margin: 6px 0 2px; }
+  .bar { width: 168px; height: 3px; border-radius: 3px; background: rgba(31, 41, 55, .14); overflow: hidden; }
+  .bar i { display: block; width: 40%; height: 100%; border-radius: 3px; background: var(--accent, #2563EB); animation: slide 1.1s ease-in-out infinite; }
   @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(320%); } }
   @media (prefers-reduced-motion: reduce) { .bar i { animation: none; width: 100%; opacity: .6; } }
 </style>
 </head>
 <body>
   <div class="wrap">
-    <img class="mark" src="wordmark.png" alt="TabShark">
+    <img class="mark" src="../gate/wordmark-light.png" alt="TabShark" width="232">
     <h1 class="name" id="name">TabShark</h1>
+    <p class="hello" id="hello">Good morning, Khaled</p>
+    <p class="back" id="back">Welcome back</p>
     <p class="line" id="line">Opening your workspace...</p>
     <div class="bar" aria-hidden="true"><i></i></div>
   </div>
 <script>
   /* the window is opened with ?lang=ar or ?lang=en, decided by the main process from the
-     language the user picked in the app; the page itself never waits for anything */
+     language the user picked in the app. The greeting follows the machine's local clock:
+     morning from 05:00 to 17:59, evening and night after that. ?h= only exists so the
+     screenshots and the tests can pin an hour. */
   (function () {
-    var m = /[?&]lang=(ar|en)\b/.exec(String(location.search || ''));
+    var q = String(location.search || '');
+    var m = /[?&]lang=(ar|en)\b/.exec(q);
     var lang = m ? m[1] : 'en';
-    if (lang === 'ar') {
-      document.documentElement.lang = 'ar';
-      document.documentElement.dir = 'rtl';
-      document.getElementById('name').textContent = 'تابشارك';
-      document.getElementById('line').textContent = 'جارٍ فتح مساحة العمل...';
-    }
+    var mh = /[?&]h=(\d{1,2})\b/.exec(q);
+    var hour = mh ? Number(mh[1]) : new Date().getHours();
+    var morning = hour >= 5 && hour < 18;
+    var text = {
+      en: { name: 'TabShark', hello: morning ? 'Good morning, Khaled' : 'Good evening, Khaled', back: 'Welcome back', line: 'Opening your workspace...' },
+      ar: { name: 'تابشارك', hello: morning ? 'صباح الخير يا خالد' : 'مساء الخير يا خالد', back: 'مرحبا بعودتك', line: 'جارٍ فتح مساحة العمل...' }
+    }[lang];
+    if (lang === 'ar') { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; }
+    document.getElementById('name').textContent = text.name;
+    document.getElementById('hello').textContent = text.hello;
+    document.getElementById('back').textContent = text.back;
+    document.getElementById('line').textContent = text.line;
   })();
 </script>
 </body>

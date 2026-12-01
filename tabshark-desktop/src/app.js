@@ -563,6 +563,7 @@
       if (sp === 53 || dp === 53 || sp === 5353 || dp === 5353) dns(c, o + 8, pend);
       else if (isDhcpPort(sp, dp) && pend - (o + 8) >= 240 && dv.getUint32(o + 8 + 236) === 0x63825363) dhcp(c, o + 8, pend);
       else if ((sp === 161 || dp === 161 || sp === 162 || dp === 162) && plen > 8) snmp(c, o + 8, pend);
+      else if (isDhcp6Port(sp, dp) && plen >= 4) dhcp6(c, o + 8, pend);
       else c.root.add('Data (' + plen + ' bytes)', ascii(d, o + 8, Math.min(pend, o + 8 + 32)), o + 8, plen);
     }
   }
@@ -639,6 +640,134 @@
       t1: u32(58), t2: u32(59)
     };
     m.info = 'DHCP ' + name + ' xid=' + hex(xid, 8) + (yiaddr !== '0.0.0.0' ? ' yiaddr=' + yiaddr : '') + ' ' + chaddr;
+  }
+
+  /* -------------------------------- DHCPv6 -------------------------------- */
+  /* DHCPv6 has no BOOTP header: a one-byte message type, a 24-bit transaction id, then
+     options in 16-bit code/length pairs. Addresses and DUIDs are nested in those options. */
+  const DHCP6_MSG = { 1: 'Solicit', 2: 'Advertise', 3: 'Request', 4: 'Confirm', 5: 'Renew', 6: 'Rebind', 7: 'Reply', 8: 'Release', 9: 'Decline', 10: 'Reconfigure', 11: 'Information-request', 12: 'Relay-forward', 13: 'Relay-reply' };
+  const DHCP6_OPT = {
+    1: 'Client Identifier', 2: 'Server Identifier', 3: 'Identity Association for Non-temporary Addresses',
+    4: 'Identity Association for Temporary Addresses', 5: 'IA Address', 6: 'Option Request', 7: 'Preference',
+    8: 'Elapsed Time', 9: 'Relay Message', 11: 'Authentication', 12: 'Server Unicast', 13: 'Status Code',
+    14: 'Rapid Commit', 15: 'User Class', 16: 'Vendor Class', 17: 'Vendor-specific Information', 18: 'Interface ID',
+    19: 'Reconfigure Message', 20: 'Reconfigure Accept', 21: 'SIP Servers Domain Name List', 22: 'SIP Servers Address List',
+    23: 'DNS Servers', 24: 'Domain Search List', 25: 'Identity Association for Prefix Delegation', 26: 'IA Prefix',
+    31: 'SNTP Servers', 32: 'Information Refresh Time', 39: 'Client FQDN', 59: 'Bootfile URL'
+  };
+  const DHCP6_STATUS = { 0: 'Success', 1: 'UnspecFail', 2: 'NoAddrsAvail', 3: 'NoBinding', 4: 'NotOnLink', 5: 'UseMulticast' };
+  const DUID_KIND = { 1: 'DUID-LLT', 2: 'DUID-EN', 3: 'DUID-LL', 4: 'DUID-UUID' };
+  const isDhcp6Port = (sp, dp) => sp === 546 || dp === 546 || sp === 547 || dp === 547;
+
+  /* DUID-LLT carries a time and a hardware type before the address, DUID-LL only the
+     hardware type, so the address starts at a different offset in each. */
+  function duid(v) {
+    if (!v.length) return '';
+    if (v.length < 4) return hexStr(v, 0, v.length);
+    const kind = (v[0] << 8) | v[1];
+    const label = DUID_KIND[kind] || 'DUID type ' + kind;
+    const hwName = (hw) => (hw === 1 ? 'Ethernet' : 'hw ' + hw);
+    if (kind === 3 && v.length >= 8) return label + ' ' + hwName((v[2] << 8) | v[3]) + ' ' + Array.from(v.subarray(4), hx2).join(':');
+    if (kind === 1 && v.length >= 10) {
+      const t = ((v[2] << 24) >>> 0) + (v[3] << 16) + (v[4] << 8) + v[5];
+      return label + ' ' + hwName((v[6] << 8) | v[7]) + ' ' + Array.from(v.subarray(8), hx2).join(':') + ' (time ' + t + ')';
+    }
+    return label + ' ' + Array.from(v.subarray(2), hx2).join(':');
+  }
+
+  function dhcp6Opts(c, n, p, end, out, depth) {
+    const { d, dv } = c;
+    while (p + 4 <= end) {
+      const code = dv.getUint16(p), len = dv.getUint16(p + 2);
+      if (p + 4 + len > end) {
+        n.add('Option ' + code + ' (truncated)', len + ' bytes claimed, ' + (end - p - 4) + ' present', p, end - p);
+        return;
+      }
+      const vp = p + 4, v = d.subarray(vp, vp + len);
+      const label = DHCP6_OPT[code] || ('Option ' + code);
+      let shown = '';
+      if (code === 1 || code === 2) {
+        shown = duid(v);
+        if (code === 1) out.clientId = shown; else out.serverId = shown;
+      } else if (code === 3 || code === 4 || code === 25) {
+        const iaid = len >= 4 ? dv.getUint32(vp) : 0, t1 = len >= 8 ? dv.getUint32(vp + 4) : 0, t2 = len >= 12 ? dv.getUint32(vp + 8) : 0;
+        shown = 'IAID ' + hex(iaid, 8) + ', T1 ' + t1 + 's, T2 ' + t2 + 's';
+        if (!out.iaid) { out.iaid = iaid; out.t1 = t1; out.t2 = t2; }
+        const sub = n.add(label, shown, p, 4 + len);
+        if (depth < 4 && len > 12) dhcp6Opts(c, sub, vp + 12, vp + len, out, depth + 1);
+        p += 4 + len;
+        continue;
+      } else if (code === 5 || code === 26) {
+        const addr = len >= 16 ? ip6(d, vp) : '';
+        const pref = len >= 20 ? dv.getUint32(vp + 16) : 0, valid = len >= 24 ? dv.getUint32(vp + 20) : 0;
+        const plen = len >= 25 ? d[vp + 24] : 0;
+        shown = addr + ' preferred ' + pref + 's, valid ' + valid + 's' + (code === 26 ? ', /' + plen : '');
+        if (addr && code === 5) out.addrs.push({ addr, preferred: pref, valid });
+        if (addr && code === 26) out.prefixes.push(addr + '/' + plen);
+      } else if (code === 6) {
+        const codes = [];
+        for (let i = 0; i + 1 < len; i += 2) codes.push(dv.getUint16(vp + i));
+        out.oro = codes;
+        shown = codes.map((x) => (DHCP6_OPT[x] ? DHCP6_OPT[x] + ' (' + x + ')' : String(x))).join(', ');
+      } else if (code === 23 || code === 31 || code === 22) {
+        const ips = [];
+        for (let i = 0; i + 15 < len; i += 16) ips.push(ip6(d, vp + i));
+        if (code === 23) out.dns = ips;
+        shown = ips.join(', ');
+      } else if (code === 24 || code === 21) {
+        const names = [];
+        let q = vp;
+        try {
+          while (q < vp + len) { const r = dnsName(d, q, vp, vp + len); names.push(r.name); q = r.next; }
+        } catch (e) { /* a malformed name list keeps whatever was read */ }
+        if (code === 24) out.domain = names;
+        shown = names.join(', ');
+      } else if (code === 39) {
+        const flags = len ? d[vp] : 0;
+        let fq = '';
+        try { fq = dnsName(d, vp + 1, vp, vp + len).name; } catch (e) { fq = ''; }
+        out.fqdn = fq;
+        shown = 'flags ' + hex(flags, 2) + (fq ? ', ' + fq : '');
+      } else if (code === 13) {
+        const sc = len >= 2 ? dv.getUint16(vp) : 0;
+        const txt = len > 2 ? ascii(d, vp + 2, vp + len) : '';
+        out.status = DHCP6_STATUS[sc] || ('status ' + sc);
+        shown = out.status + (txt ? ': ' + txt : '');
+      } else if (code === 59 || code === 18 || code === 15) {
+        shown = ascii(d, vp, vp + len);
+      } else if (code === 7 || code === 32) {
+        shown = len >= 4 ? dv.getUint32(vp) + 's' : Array.from(v, (b) => hex(b, 2)).join(' ');
+      } else shown = len <= 8 ? Array.from(v, (b) => hex(b, 2)).join(' ') : len + ' bytes';
+      n.add(label, shown, p, 4 + len);
+      p += 4 + len;
+    }
+  }
+
+  function dhcp6(c, o, end) {
+    need(c, o, 4, 'DHCPv6', end);
+    const { d, dv, m } = c;
+    const type = d[o], xid = (d[o + 1] << 16) | (d[o + 2] << 8) | d[o + 3];
+    const name = DHCP6_MSG[type] || 'Message type ' + type;
+    m.protos.push('dhcp6');
+    const n = c.root.add('Dynamic Host Configuration Protocol for IPv6', '', o, end - o);
+    n.add('Message type', name + ' (' + type + ')', o, 1);
+    const out = { clientId: '', serverId: '', iaid: 0, t1: 0, t2: 0, addrs: [], prefixes: [], dns: [], domain: [], oro: [], fqdn: '', status: '' };
+    let optAt = o + 4;
+    if (type === 12 || type === 13) {
+      /* a relay wraps the client's own message: hop count, the link it came from, the peer */
+      n.add('Hop count', d[o + 1], o + 1, 1);
+      n.add('Link address', ip6(d, o + 2), o + 2, 16);
+      n.add('Peer address', ip6(d, o + 18), o + 18, 16);
+      optAt = o + 34;
+    } else {
+      n.add('Transaction ID', hex(xid, 6), o + 1, 3);
+    }
+    dhcp6Opts(c, n, optAt, end, out, 0);
+    m.dhcp6 = {
+      type, name, xid, clientId: out.clientId, serverId: out.serverId, iaid: out.iaid, t1: out.t1, t2: out.t2,
+      addrs: out.addrs, prefixes: out.prefixes, dns: out.dns, domain: out.domain, fqdn: out.fqdn, status: out.status, oro: out.oro
+    };
+    m.info = 'DHCPv6 ' + name + ' xid=' + hex(xid, 6) + (out.addrs[0] ? ' ' + out.addrs[0].addr : '') + (out.status ? ' ' + out.status : '');
   }
 
   /* ----------------------------------- TCP --------------------------------- */

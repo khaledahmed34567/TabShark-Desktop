@@ -483,16 +483,60 @@
       n.add('Checksum', hex(dv.getUint16(o + 2), 4) + (ok ? ' [correct]' : ' [incorrect]'), o + 2, 2);
     }
     m.info = name;
+    m.icmp6 = { type, code, name, target: '', mac: '', flags: 0, router: null };
     if ((type === 135 || type === 136) && end - o >= 24) {
       const tgt = ip6(d, o + 8);
       n.add('Target Address', tgt, o + 8, 16);
-      m.info = name + (type === 135 ? ' for ' : ' ') + tgt;
+      m.icmp6.target = tgt;
+      if (type === 136) {
+        const fl = dv.getUint32(o + 4);
+        m.icmp6.flags = (fl >>> 29) & 7;
+        const fn = n.add('Flags', hex(fl >>> 29, 1) + ' (Router ' + ((fl >>> 31) & 1) + ', Solicited ' + ((fl >>> 30) & 1) + ', Override ' + ((fl >>> 29) & 1) + ')', '', o + 4, 1);
+        fn.add('Router', (fl >>> 31) & 1 ? 'Set: the sender is a router' : 'Not set', '', o + 4, 1);
+        fn.add('Solicited', (fl >>> 30) & 1 ? 'Set: answers a solicitation' : 'Not set: unsolicited', '', o + 4, 1);
+        fn.add('Override', (fl >>> 29) & 1 ? 'Set: replace the cached address' : 'Not set', '', o + 4, 1);
+      }
+      const macA = icmp6Opt(c, n, o + 24, end, type === 135 ? 1 : 2);
+      if (macA) m.icmp6.mac = macA;
+      m.info = name + (type === 135 ? ' for ' : ' ') + tgt + (macA ? ' at ' + macA : '');
+    } else if (type === 134 && end - o >= 16) {
+      const hop = d[o + 4], fl = d[o + 5], life = dv.getUint16(o + 6);
+      n.add('Cur hop limit', hop, o + 4, 1);
+      n.add('Flags', hex(fl, 2) + ' (Managed ' + ((fl >>> 7) & 1) + ', Other ' + ((fl >>> 6) & 1) + ')', o + 5, 1);
+      n.add('Router lifetime', life + ' seconds', o + 6, 2);
+      n.add('Reachable time', dv.getUint32(o + 8) + ' ms', o + 8, 4);
+      n.add('Retrans timer', dv.getUint32(o + 12) + ' ms', o + 12, 4);
+      const macB = icmp6Opt(c, n, o + 16, end, 1);
+      m.icmp6.router = { hop, lifetime: life, managed: (fl >>> 7) & 1, mac: macB || '' };
+      m.icmp6.mac = macB || '';
+      m.info = name + ' hop limit=' + hop + ', lifetime=' + life + 's' + (macB ? ', from ' + macB : '');
+    } else if (type === 133 && end - o >= 8) {
+      const macC = icmp6Opt(c, n, o + 8, end, 1);
+      if (macC) { m.icmp6.mac = macC; m.info = name + ' from ' + macC; }
     } else if ((type === 128 || type === 129) && end - o >= 8) {
       const id = dv.getUint16(o + 4), sq = dv.getUint16(o + 6);
       n.add('Identifier', hex(id, 4), o + 4, 2);
       n.add('Sequence', sq, o + 6, 2);
       m.info = name + ' id=' + hex(id, 4) + ', seq=' + sq + ', hop limit=' + m.ttl;
     } else if (type >= 1 && type <= 4) { m.error = true; m.errKind = 'ICMP'; }
+  }
+
+  /* The link-layer address of an ICMPv6 neighbour message is an option, not a header field:
+     type 1 for the sender, type 2 for the target, length in 8-byte units. */
+  function icmp6Opt(c, n, p, end, want) {
+    const { d } = c;
+    let macA = '';
+    while (p + 8 <= end) {
+      const t = d[p], len = d[p + 1] * 8;
+      if (len <= 0) break;
+      if (t === 1 || t === 2) {
+        const hw = mac(d, p + 2);
+        n.add((t === 1 ? 'Source' : 'Target') + ' link-layer address', hw, p, Math.min(len, end - p));
+        if (t === want) macA = hw;
+      }
+      p += len;
+    }
+    return macA;
   }
 
   /* ----------------------------------- UDP --------------------------------- */

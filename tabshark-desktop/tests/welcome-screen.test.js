@@ -29,31 +29,42 @@ test('English by default: the app name, the morning greeting and the loading lin
   assert.equal(doc.documentElement.lang, 'en');
   assert.equal(doc.documentElement.dir, 'ltr');
   assert.equal(doc.getElementById('name').textContent, 'TabShark');
-  assert.equal(doc.getElementById('hello').textContent, 'Good morning, Khaled');
+  assert.equal(doc.getElementById('hello').textContent, 'Good morning');
   assert.equal(doc.getElementById('back').textContent, 'Welcome back');
   assert.match(doc.getElementById('line').textContent, /Opening/);
 });
 
 test('English in the evening: the greeting changes, the rest stays', () => {
   const doc = render('?h=20');
-  assert.equal(doc.getElementById('hello').textContent, 'Good evening, Khaled');
+  assert.equal(doc.getElementById('hello').textContent, 'Good evening');
   assert.equal(doc.getElementById('back').textContent, 'Welcome back');
 });
 
-test('Arabic in the morning: right to left, his name, the same screen', () => {
+test('Arabic in the morning: right to left, no name on the screen', () => {
   const doc = render('?lang=ar&h=7');
   assert.equal(doc.documentElement.lang, 'ar');
   assert.equal(doc.documentElement.dir, 'rtl');
-  assert.equal(doc.getElementById('name').textContent, 'تابشارك');
-  assert.equal(doc.getElementById('hello').textContent, 'صباح الخير يا خالد');
+  assert.equal(doc.getElementById('name').textContent, 'TabShark');
+  assert.equal(doc.getElementById('hello').textContent, 'صباح الخير');
   assert.equal(doc.getElementById('back').textContent, 'مرحبا بعودتك');
   assert.match(doc.getElementById('line').textContent, /[\u0600-\u06FF]/);
 });
 
 test('Arabic in the evening: the greeting changes, the rest stays', () => {
   const doc = render('?lang=ar&h=21');
-  assert.equal(doc.getElementById('hello').textContent, 'مساء الخير يا خالد');
+  assert.equal(doc.getElementById('hello').textContent, 'مساء الخير');
   assert.equal(doc.getElementById('back').textContent, 'مرحبا بعودتك');
+});
+
+test('no name and no Arabic brand line anywhere on the screen, in either language', () => {
+  for (const q of ['?h=9', '?h=20', '?lang=ar&h=7', '?lang=ar&h=21']) {
+    const doc = render(q);
+    const text = doc.body.textContent;
+    assert.ok(!/Khaled/.test(text), 'no name in ' + q);
+    assert.ok(!/خالد/.test(text), 'no name in Arabic in ' + q);
+    assert.ok(!/تابشارك/.test(text), 'no Arabic brand line in ' + q);
+    assert.equal(doc.getElementById('name').textContent, 'TabShark', 'the name line is the Latin name in ' + q);
+  }
 });
 
 test('the main process shows it on every launch, before the app window', () => {

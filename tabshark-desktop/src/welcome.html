@@ -29,7 +29,7 @@
   <div class="wrap">
     <img class="mark" src="../gate/wordmark-light.png" alt="TabShark" width="232">
     <h1 class="name" id="name">TabShark</h1>
-    <p class="hello" id="hello">Good morning, Khaled</p>
+    <p class="hello" id="hello">Good morning</p>
     <p class="back" id="back">Welcome back</p>
     <p class="line" id="line">Opening your workspace...</p>
     <div class="bar" aria-hidden="true"><i></i></div>
@@ -46,12 +46,13 @@
     var mh = /[?&]h=(\d{1,2})\b/.exec(q);
     var hour = mh ? Number(mh[1]) : new Date().getHours();
     var morning = hour >= 5 && hour < 18;
+    /* the name line is always the Latin wordmark name, in both languages, and the greeting
+       carries no name at all */
     var text = {
-      en: { name: 'TabShark', hello: morning ? 'Good morning, Khaled' : 'Good evening, Khaled', back: 'Welcome back', line: 'Opening your workspace...' },
-      ar: { name: 'تابشارك', hello: morning ? 'صباح الخير يا خالد' : 'مساء الخير يا خالد', back: 'مرحبا بعودتك', line: 'جارٍ فتح مساحة العمل...' }
+      en: { hello: morning ? 'Good morning' : 'Good evening', back: 'Welcome back', line: 'Opening your workspace...' },
+      ar: { hello: morning ? 'صباح الخير' : 'مساء الخير', back: 'مرحبا بعودتك', line: 'جارٍ فتح مساحة العمل...' }
     }[lang];
     if (lang === 'ar') { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; }
-    document.getElementById('name').textContent = text.name;
     document.getElementById('hello').textContent = text.hello;
     document.getElementById('back').textContent = text.back;
     document.getElementById('line').textContent = text.line;

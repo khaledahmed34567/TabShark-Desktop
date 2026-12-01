@@ -93,7 +93,7 @@
     return dt.toISOString().slice(0, 19).replace('T', ' ') + '.' + String(pkt.nsec).padStart(9, '0') + ' UTC';
   }
 
-  const ETH_TYPES = { 0x0800: 'IPv4', 0x0806: 'ARP', 0x86dd: 'IPv6', 0x8100: '802.1Q Virtual LAN', 0x88cc: 'LLDP', 0x8847: 'MPLS' };
+  const ETH_TYPES = { 0x0800: 'IPv4', 0x0806: 'ARP', 0x86dd: 'IPv6', 0x8100: '802.1Q Virtual LAN', 0x88a8: '802.1ad Provider Bridging', 0x9100: '802.1Q legacy QinQ', 0x88cc: 'LLDP', 0x8847: 'MPLS' };
   const IP_PROTOS = { 1: 'ICMP', 2: 'IGMP', 6: 'TCP', 17: 'UDP', 41: 'IPv6', 47: 'GRE', 50: 'ESP', 51: 'AH', 58: 'ICMPv6', 89: 'OSPF', 132: 'SCTP' };
   const BCAST = 'ff:ff:ff:ff:ff:ff';
 
@@ -198,18 +198,31 @@
     need(c, o, 14, 'Ethernet');
     const { d, dv, m } = c;
     m.ethDst = mac(d, o); m.ethSrc = mac(d, o + 6);
-    let type = dv.getUint16(o + 12), hl = 14, vlan = -1;
-    if (type === 0x8100) { need(c, o, 18, '802.1Q'); vlan = dv.getUint16(o + 14); type = dv.getUint16(o + 16); hl = 18; }
+    let type = dv.getUint16(o + 12), hl = 14;
+    /* stacked tags: 802.1Q (0x8100), 802.1ad provider bridging (0x88a8) and the legacy 0x9100 QinQ tag */
+    const vlans = [];
+    while ((type === 0x8100 || type === 0x88a8 || type === 0x9100) && vlans.length < 4) {
+      need(c, o, hl + 4, '802.1Q');
+      const tci = dv.getUint16(o + hl);
+      vlans.push({ tpid: type, pcp: tci >> 13, dei: (tci >> 12) & 1, vid: tci & 0xfff });
+      type = dv.getUint16(o + hl + 2);
+      hl += 4;
+    }
+    if (vlans.length) { m.vlans = vlans; m.vlan = vlans[vlans.length - 1].vid; m.vlanStack = vlans.map((v) => v.vid); }
     m.src = m.ethSrc; m.dst = m.ethDst === BCAST ? 'Broadcast' : m.ethDst;
     m.proto = 'Ethernet'; m.protos.push('eth');
     const n = c.root.add('Ethernet II, Src: ' + m.ethSrc + ', Dst: ' + m.ethDst, '', o, hl);
     n.add('Destination', m.ethDst + (m.ethDst === BCAST ? ' (Broadcast)' : (d[o] & 1 ? ' (Multicast)' : '')), o, 6);
     n.add('Source', m.ethSrc, o + 6, 6);
-    if (vlan >= 0) {
-      const v = n.add('802.1Q Virtual LAN, ID: ' + (vlan & 0xfff), '', o + 12, 4);
-      v.add('Priority', vlan >> 13, o + 14, 2);
-      v.add('VLAN ID', vlan & 0xfff, o + 14, 2);
-    }
+    vlans.forEach((v, i) => {
+      const at = o + 12 + i * 4;
+      const label = v.tpid === 0x88a8 ? '802.1ad Provider Bridging (QinQ)' : v.tpid === 0x9100 ? '802.1Q legacy QinQ tag' : '802.1Q Virtual LAN';
+      const vn = n.add(label + ', PRI: ' + v.pcp + ', DEI: ' + v.dei + ', ID: ' + v.vid, '', at, 4);
+      vn.add('Type', (ETH_TYPES[v.tpid] || 'Unknown') + ' (' + hex(v.tpid, 4) + ')', at, 2);
+      vn.add('Priority', v.pcp, at + 2, 2);
+      vn.add('DEI', v.dei, at + 2, 2);
+      vn.add('VLAN ID', v.vid, at + 2, 2);
+    });
     if (type <= 1500) { m.proto = '802.3'; m.info = 'IEEE 802.3 frame, length ' + type; n.add('Length', type, o + hl - 2, 2); return; }
     n.add('Type', (ETH_TYPES[type] || 'Unknown') + ' (' + hex(type, 4) + ')', o + hl - 2, 2);
     etherPayload(c, type, o + hl);
@@ -411,8 +424,83 @@
     if (plen > 0) {
       n.add('UDP payload (' + plen + ' bytes)', '', o + 8, plen);
       if (sp === 53 || dp === 53 || sp === 5353 || dp === 5353) dns(c, o + 8, pend);
+      else if (isDhcpPort(sp, dp) && pend - (o + 8) >= 240 && dv.getUint32(o + 8 + 236) === 0x63825363) dhcp(c, o + 8, pend);
       else c.root.add('Data (' + plen + ' bytes)', ascii(d, o + 8, Math.min(pend, o + 8 + 32)), o + 8, plen);
     }
+  }
+
+  /* ---------------------------------- DHCP --------------------------------- */
+  const DHCP_MSG = { 1: 'Discover', 2: 'Offer', 3: 'Request', 4: 'Decline', 5: 'ACK', 6: 'NAK', 7: 'Release', 8: 'Inform' };
+  const DHCP_OPT = {
+    1: 'Subnet Mask', 3: 'Router', 6: 'Domain Name Server', 12: 'Host Name', 15: 'Domain Name',
+    28: 'Broadcast Address', 42: 'NTP Servers', 43: 'Vendor Specific Information', 50: 'Requested IP Address',
+    51: 'IP Address Lease Time', 52: 'Option Overload', 53: 'DHCP Message Type', 54: 'Server Identifier',
+    55: 'Parameter Request List', 57: 'Maximum DHCP Message Size', 58: 'Renewal (T1) Time Value',
+    59: 'Rebinding (T2) Time Value', 61: 'Client Identifier', 66: 'TFTP Server Name', 67: 'Bootfile Name',
+    81: 'Client Fully Qualified Domain Name', 82: 'Relay Agent Information', 119: 'Domain Search List', 121: 'Classless Static Route'
+  };
+  const isDhcpPort = (sp, dp) => sp === 67 || dp === 67 || sp === 68 || dp === 68;
+  function dhcp(c, o, end) {
+    need(c, o, 240, 'BOOTP', end);
+    const { d, dv, m } = c;
+    const op = d[o], htype = d[o + 1], hlen = d[o + 2], hops = d[o + 3];
+    const xid = dv.getUint32(o + 4), secs = dv.getUint16(o + 8), flags = dv.getUint16(o + 10);
+    const ciaddr = ip4(d, o + 12), yiaddr = ip4(d, o + 16), siaddr = ip4(d, o + 20), giaddr = ip4(d, o + 24);
+    const chaddr = mac(d, o + 28);
+    m.protos.push('dhcp');
+    const n = c.root.add('Dynamic Host Configuration Protocol (BOOTP)', '', o, end - o);
+    n.add('Message type', (op === 1 ? 'Boot Request (1)' : op === 2 ? 'Boot Reply (2)' : 'Op ' + op), o, 1);
+    n.add('Hardware type', htype === 1 ? 'Ethernet (1)' : String(htype), o + 1, 1);
+    n.add('Hardware address length', hlen, o + 2, 1);
+    n.add('Hops', hops, o + 3, 1);
+    n.add('Transaction ID', hex(xid, 8), o + 4, 4);
+    n.add('Seconds since client started', secs, o + 8, 2);
+    n.add('Flags', hex(flags, 4) + (flags & 0x8000 ? ' (Broadcast)' : ' (Unicast)'), o + 10, 2);
+    n.add('Client IP address', ciaddr, o + 12, 4);
+    n.add('Your (client) IP address', yiaddr, o + 16, 4);
+    n.add('Next server IP address', siaddr, o + 20, 4);
+    n.add('Relay agent IP address', giaddr, o + 24, 4);
+    n.add('Client MAC address', chaddr, o + 28, 6);
+    n.add('Magic cookie', 'DHCP (' + hex(0x63825363, 8) + ')', o + 236, 4);
+    const opt = n.add('Options', '', o + 240, Math.max(0, end - o - 240));
+    const seen = {};
+    let p = o + 240;
+    while (p < end) {
+      const code = d[p];
+      if (code === 0) { p++; continue; }
+      if (code === 255) { opt.add('End', '', p, 1); break; }
+      if (p + 1 >= end) break;
+      const len = d[p + 1];
+      if (p + 2 + len > end) { opt.add('Option ' + code + ' (truncated)', len + ' bytes claimed, ' + (end - p - 2) + ' present', p, end - p); break; }
+      const at = p, val = d.subarray(p + 2, p + 2 + len);
+      const name = DHCP_OPT[code] || ('Option ' + code);
+      let shown;
+      if (code === 53) shown = (DHCP_MSG[val[0]] || 'Type ' + val[0]) + ' (' + val[0] + ')';
+      else if (code === 1 || code === 3 || code === 6 || code === 28 || code === 42 || code === 50 || code === 54) {
+        const ips = []; for (let i = 0; i + 3 < val.length; i += 4) ips.push(ip4(val, i)); shown = ips.join(', ');
+      } else if (code === 51 || code === 58 || code === 59) {
+        shown = dv.getUint32(at + 2) + 's (' + Math.round(dv.getUint32(at + 2) / 60) + ' min)';
+      } else if (code === 52 || code === 55 || code === 61) {
+        shown = Array.from(val, (b) => hex(b, 2)).join(' ');
+      } else if (code === 12 || code === 15 || code === 66 || code === 67 || code === 81) {
+        shown = ascii(val, 0, val.length) || Array.from(val, (b) => hex(b, 2)).join(' ');
+      } else shown = val.length <= 4 ? Array.from(val, (b) => hex(b, 2)).join(' ') : val.length + ' bytes';
+      opt.add(name, shown, at, 2 + len);
+      if (seen[code] === undefined) seen[code] = val;
+      p += 2 + len;
+    }
+    const u32 = (code) => (seen[code] && seen[code].length >= 4 ? ((seen[code][0] << 24) >>> 0) + (seen[code][1] << 16) + (seen[code][2] << 8) + seen[code][3] : 0);
+    const ipList = (code) => { const v = seen[code] || []; const out = []; for (let i = 0; i + 3 < v.length; i += 4) out.push(ip4(v, i)); return out; };
+    const type = seen[53] ? seen[53][0] : 0;
+    const name = DHCP_MSG[type] || (type ? 'Type ' + type : 'BOOTP');
+    m.dhcp = {
+      op, type, name, xid, ciaddr, yiaddr, siaddr, giaddr, chaddr,
+      hostname: seen[12] ? ascii(seen[12], 0, seen[12].length) : '',
+      lease: u32(51), server: ipList(54)[0] || '', requested: ipList(50)[0] || '',
+      mask: ipList(1)[0] || '', routers: ipList(3), dns: ipList(6), domain: seen[15] ? ascii(seen[15], 0, seen[15].length) : '',
+      t1: u32(58), t2: u32(59)
+    };
+    m.info = 'DHCP ' + name + ' xid=' + hex(xid, 8) + (yiaddr !== '0.0.0.0' ? ' yiaddr=' + yiaddr : '') + ' ' + chaddr;
   }
 
   /* ----------------------------------- TCP --------------------------------- */

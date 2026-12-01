@@ -12,7 +12,7 @@
     'Let people find me by my handle': 'اسمح للناس بالعثور علي عبر معرّفي', 'Email me about community activity': 'راسلني عن نشاط المجتمع',
     'Join': 'انضم', 'Save settings': 'حفظ الإعدادات', 'Following': 'أتابعهم', 'Followers': 'المتابعون', 'Blocked': 'المحظورون',
     'Notifications': 'الإشعارات', 'wants to follow you': 'يريد متابعتك', 'accepted your request': 'قبل طلبك', 'opened your shared analysis': 'فتح التحليل الذي شاركته',
-    'Request to follow': 'طلب متابعة', 'Cancel request': 'إلغاء الطلب', 'Accept': 'قبول', 'Reject': 'رفض', 'Requests for you': 'طلبات المتابعة إليك', 'Requests you sent': 'طلبات أرسلتها', 'People': 'الأشخاص', 'Search people by name or handle': 'ابحث عن الأشخاص بالاسم أو المعرّف', 'Request sent. They need to accept it.': 'تم إرسال الطلب. يجب أن يقبله.', 'No one found.': 'لم يتم العثور على أحد.', 'Accepted.': 'تم القبول.', 'They asked to follow you': 'طلب متابعتك',
+    'Request to follow': 'طلب متابعة', 'Cancel request': 'إلغاء الطلب', 'Accept': 'قبول', 'Reject': 'رفض', 'Requests for you': 'طلبات المتابعة إليك', 'Requests you sent': 'طلبات أرسلتها', 'People': 'أشخاص يمكنك متابعتهم', 'Search people by name or handle': 'ابحث عن الأشخاص بالاسم أو المعرّف', 'Request sent. They need to accept it.': 'تم إرسال الطلب. يجب أن يقبله.', 'No one found.': 'لم يتم العثور على أحد.', 'Accepted.': 'تم القبول.', 'They asked to follow you': 'طلب متابعتك',
     'Find a person by handle': 'ابحث عن شخص بالمعرّف', 'Find': 'بحث', 'Follow': 'متابعة', 'Unfollow': 'إلغاء المتابعة', 'Remove': 'إزالة',
     'Block': 'حظر', 'Unblock': 'إلغاء الحظر', 'Leave community': 'مغادرة المجتمع', 'Nobody yet.': 'لا أحد بعد.',
     'Not found. They may not be findable, or the handle is wrong.': 'غير موجود. قد لا يسمح بالعثور عليه، أو المعرّف خطأ.',
@@ -24,7 +24,7 @@
     'People you follow or who follow you. They get the report invite by email. Your choice only.': 'من تتابعهم أو يتابعونك. تصلهم دعوة التقرير بالبريد. باختيارك فقط.'
   };
   Object.assign(AR, {
-    'Discussions': 'النقاشات', 'People': 'الناس', 'New topic': 'موضوع جديد', 'Title': 'العنوان', 'Write your topic': 'اكتب موضوعك', 'Post': 'نشر', 'Cancel': 'إلغاء',
+    'Discussions': 'النقاشات', 'People': 'أشخاص يمكنك متابعتهم', 'New topic': 'موضوع جديد', 'Title': 'العنوان', 'Write your topic': 'اكتب موضوعك', 'Post': 'نشر', 'Cancel': 'إلغاء',
     'Reply': 'رد', 'Write a reply': 'اكتب ردًا', 'Back': 'رجوع', 'Report': 'إبلاغ', 'Delete': 'حذف', 'Load more': 'عرض المزيد', 'No topics yet. Start the first one.': 'لا توجد مواضيع بعد. ابدأ أول موضوع.',
     'No replies yet.': 'لا توجد ردود بعد.', 'replies': 'ردود', 'Reported. Thank you.': 'تم الإبلاغ. شكرًا لك.', 'Delete this post?': 'حذف هذا المنشور؟',
     'Send me a code': 'أرسل لي رمزًا', 'Email code': 'رمز البريد', 'Code sent to': 'تم إرسال الرمز إلى', 'Wrong code.': 'رمز خاطئ.', 'Code expired. Send a new one.': 'انتهى الرمز. أرسل رمزًا جديدًا.',

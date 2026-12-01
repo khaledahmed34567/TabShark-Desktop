@@ -556,7 +556,16 @@
     m.icmp = { type, code, name, orig: null };
     const n = c.root.add('Internet Control Message Protocol', '', o, end - o);
     n.add('Type', type + ' (' + name + ')', o, 1);
-    n.add('Code', code + (type === 3 && U[code] ? ' (' + U[code] + ')' : ''), o + 1, 1);
+    const RC = { 0: 'Redirect for network', 1: 'Redirect for host', 2: 'Redirect for TOS and network', 3: 'Redirect for TOS and host' };
+    n.add('Code', code + (type === 3 && U[code] ? ' (' + U[code] + ')' : type === 5 && RC[code] ? ' (' + RC[code] + ')' : ''), o + 1, 1);
+    if (type === 5 && end - o >= 8) {
+      /* A redirect tells the host to send this destination through another router. The router
+         named here is never authenticated, so a forged one quietly reroutes the traffic. */
+      const gw = ip4(d, o + 4);
+      m.icmp.gw = gw; m.icmp.rtype = RC[code] || ('Code ' + code);
+      n.add('Gateway address', gw, o + 4, 4);
+      m.warn = true; m.warnKind = 'ICMP redirect';
+    }
     if (c.tree) {
       const ok = fullFrame(c) ? csum(d, o, end) === 0xffff : null;
       n.add('Checksum', hex(ck, 4) + (ok === null ? '' : ok ? ' [correct]' : ' [incorrect]'), o + 2, 2);
@@ -569,6 +578,7 @@
       m.info = name + '  id=' + hex(id, 4) + ', seq=' + sq + '/' + swap16(sq) + ', ttl=' + m.ttl;
     } else {
       m.info = name + (type === 3 && U[code] ? ' (' + U[code] + ')' : '');
+      if (type === 5 && m.icmp.gw) m.info = 'Redirect to ' + m.icmp.gw + ' (' + m.icmp.rtype + ')';
       if (type === 3 || type === 11 || type === 12 || type === 5) {
         if (type !== 5) { m.error = true; m.errKind = 'ICMP'; }
         if (end > o + 8) {
@@ -1198,6 +1208,7 @@
       n.add('TCP payload (' + plen + ' bytes)', '', p, plen);
       if (http(c, p, end)) app = true;
       else if (tls(c, p, end)) app = true;
+      else if (ssh(c, p, end, sp, dp)) app = true;
       else if (sp === 53 || dp === 53) {
         if (plen > 2) { dns(c, p + 2, end); app = true; }
       }
@@ -1205,6 +1216,94 @@
     }
     m.appInfo = app;
     if (!app) m.info = tcpInfoStr(m, null);
+  }
+
+  /* ----------------------------------- SSH --------------------------------- */
+  /* SSH starts with a plain version line and then a binary packet that lists every algorithm
+     each side is willing to use. That list is the whole security posture of the session, and it
+     is sent in the clear, so a capture shows which old algorithms a client still offers. */
+  const SSH_WEAK = ['diffie-hellman-group1-sha1', 'diffie-hellman-group14-sha1', 'ssh-dss', 'ssh-rsa', 'arcfour', 'arcfour128', 'arcfour256',
+    '3des-cbc', 'blowfish-cbc', 'cast128-cbc', 'hmac-md5', 'hmac-md5-96', 'hmac-sha1-96', 'none'];
+  function sshDetect(d, o, end) {
+    return end - o >= 8 && d[o] === 0x53 && d[o + 1] === 0x53 && d[o + 2] === 0x48 && d[o + 3] === 0x2d;
+  }
+  function ssh(c, o, end, sp, dp) {
+    const { d, dv, m } = c;
+    /* a session starts with the banner, but the key exchange arrives in its own segment, so a
+       binary packet on port 22 with a key exchange message type is SSH too */
+    const banner = sshDetect(d, o, end);
+    const binary = !banner && (sp === 22 || dp === 22) && end - o >= 6 && d[o] < 0x40 && d[o + 5] === 20;
+    if (!banner && !binary) return false;
+    m.protos.push('ssh');
+    m.proto = 'SSH';
+    if (!banner) {
+      const q0 = o, plen0 = dv.getUint32(q0), pad0 = d[q0 + 4];
+      const pstart0 = q0 + 5, pend0 = Math.min(pstart0 + plen0 - pad0 - 1, end);
+      const out0 = { banner: '', version: '', software: '', kex: [], hostKey: [], encC2S: [], encS2C: [], macC2S: [], macS2C: [], compC2S: [], compS2C: [], weak: [], msg: 'Key Exchange Init' };
+      const root0 = c.root.add('SSH Protocol', '', o, end - o);
+      const mn0 = root0.add('SSH packet: Key Exchange Init', plen0 + ' bytes', q0, Math.min(end - q0, 5 + plen0));
+      mn0.add('Packet length', plen0, q0, 4);
+      mn0.add('Padding length', pad0, q0 + 4, 1);
+      mn0.add('Message type', 'Key Exchange Init (20)', pstart0, 1);
+      const F0 = [['kex', 'Key exchange algorithms'], ['hostKey', 'Host key algorithms'], ['encC2S', 'Encryption client to server'],
+        ['encS2C', 'Encryption server to client'], ['macC2S', 'MAC client to server'], ['macS2C', 'MAC server to client'],
+        ['compC2S', 'Compression client to server'], ['compS2C', 'Compression server to client']];
+      let r0 = pstart0 + 17;
+      for (let i = 0; i < F0.length && r0 + 4 <= pend0; i++) {
+        const len0 = dv.getUint32(r0);
+        const vals0 = ascii(d, r0 + 4, Math.min(r0 + 4 + len0, pend0)).split(',').filter(Boolean);
+        out0[F0[i][0]] = vals0;
+        mn0.add(F0[i][1], vals0.join(', ') || '-', r0, Math.min(len0 + 4, pend0 - r0));
+        r0 += 4 + len0;
+      }
+      out0.weak = [].concat(out0.kex, out0.hostKey, out0.encC2S, out0.encS2C, out0.macC2S, out0.macS2C).filter(function (a) { return SSH_WEAK.indexOf(a) >= 0; });
+      if (out0.weak.length) { m.warn = true; m.warnKind = 'weak SSH algorithms'; }
+      m.ssh = out0;
+      m.info = 'SSH Key Exchange Init' + (out0.weak.length ? ' (weak algorithms offered)' : '');
+      return true;
+    }
+    /* the banner runs to the first line feed */
+    let e = o;
+    while (e < end && d[e] !== 0x0a && d[e] !== 0x0d && e - o < 255) e++;
+    const bannerText = ascii(d, o, e);
+    const n = c.root.add('SSH Protocol', '', o, end - o);
+    n.add('Protocol version exchange', bannerText, o, Math.max(1, e - o));
+    const ver = /^SSH-([\d.]+)-(.*)$/.exec(bannerText);
+    const out = { banner: bannerText, version: ver ? ver[1] : '', software: ver ? ver[2] : '', kex: [], hostKey: [], encC2S: [], encS2C: [], macC2S: [], macS2C: [], compC2S: [], compS2C: [], weak: [], msg: '' };
+    /* then the binary packet: 4 bytes of length, 1 of padding length, the payload */
+    let q = e + 1;
+    if (q + 6 <= end && d[q] !== 0x53) {
+      const plen = dv.getUint32(q), pad = d[q + 4];
+      const pstart = q + 5, pend = Math.min(pstart + plen - pad - 1, end);
+      const msg = d[pstart];
+      const MSG = { 20: 'Key Exchange Init', 21: 'New Keys', 30: 'Service Request', 31: 'Service Accept', 50: 'User Auth Request', 51: 'User Auth Failure', 52: 'User Auth Success' };
+      out.msg = MSG[msg] || ('Message ' + msg);
+      const mn = n.add('SSH packet: ' + out.msg, plen + ' bytes', q, Math.min(end - q, 5 + plen));
+      mn.add('Packet length', plen, q, 4);
+      mn.add('Padding length', pad, q + 4, 1);
+      mn.add('Message type', out.msg + ' (' + msg + ')', pstart, 1);
+      if (msg === 20) {
+        let r = pstart + 17; /* message type + 16 byte cookie */
+        const FIELDS = [['kex', 'Key exchange algorithms'], ['hostKey', 'Host key algorithms'], ['encC2S', 'Encryption client to server'],
+          ['encS2C', 'Encryption server to client'], ['macC2S', 'MAC client to server'], ['macS2C', 'MAC server to client'],
+          ['compC2S', 'Compression client to server'], ['compS2C', 'Compression server to client']];
+        for (let i = 0; i < FIELDS.length && r + 4 <= pend; i++) {
+          const len = dv.getUint32(r);
+          const vals = ascii(d, r + 4, Math.min(r + 4 + len, pend)).split(',').filter(Boolean);
+          out[FIELDS[i][0]] = vals;
+          mn.add(FIELDS[i][1], vals.join(', ') || '-', r, Math.min(len + 4, pend - r));
+          r += 4 + len;
+        }
+        out.weak = [].concat(out.kex, out.hostKey, out.encC2S, out.encS2C, out.macC2S, out.macS2C).filter(function (a) { return SSH_WEAK.indexOf(a) >= 0; });
+        if (out.weak.length) { m.warn = true; m.warnKind = 'weak SSH algorithms'; }
+      }
+      m.ssh = out;
+      m.info = 'SSH ' + out.msg + (out.software ? ', ' + out.software : '') + (out.weak.length ? ' (weak algorithms offered)' : '');
+    } else {
+      m.ssh = out;
+      m.info = 'SSH ' + (out.software || 'protocol exchange');
+    }
+    return true;
   }
 
   /* ----------------------------------- HTTP -------------------------------- */

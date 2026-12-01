@@ -1197,6 +1197,9 @@
       on.label = 'Options: (' + (hl - 20) + ' bytes), ' + names.join(', ');
     }
     m.opts = oi.join(' ');
+    if (m.keepalive || m.zeroWinProbe) {
+      n.add(m.zeroWinProbe ? '[TCP ZeroWindowProbe]' : '[TCP Keep-Alive]', m.zeroWinProbe ? 'The receiver advertised no window, so the sender is checking whether it opened' : 'Repeats the last acknowledged byte to keep an idle connection alive', o, 0);
+    }
     if (c.pkt.analysis && c.pkt.analysis.retrans) {
       const an = n.add('[SEQ/ACK analysis]', '', o, 0);
       an.add('[TCP Analysis Flags]', '', o, 0).add('[Expert Info (Note/Sequence): This frame is a (suspected) retransmission]', '', o, 0, { err: true });
@@ -1976,6 +1979,16 @@
       const peer = this.dirs.get(rk);
       pkt.rel = { seq: (t.seq - st.isn) >>> 0, ack: (t.flags & 16) && peer ? (t.ack - peer.isn) >>> 0 : t.ack };
       const adv = t.len + (t.flags & 2 ? 1 : 0) + (t.flags & 1 ? 1 : 0);
+      /* A keepalive repeats the last byte the peer already acknowledged: one byte or none, with
+         a sequence number one behind the next expected one. Without this it looks exactly like a
+         retransmission, which is why keepalives used to be counted as one. When the receiver has
+         advertised no window at all, the same shape is a zero window probe instead. */
+      if (st.data && !(t.flags & 6) && t.len <= 1 && t.seq === ((st.next - 1) >>> 0)) {
+        if (t.win === 0) m.zeroWinProbe = true; else m.keepalive = true;
+        if (!m.appInfo) m.info = tcpInfoStr(m, pkt.rel);
+        if (m.zeroWinProbe) m.info = '[TCP ZeroWindowProbe] ' + m.info; else m.info = '[TCP Keep-Alive] ' + m.info;
+        return;
+      }
       if (adv > 0 && !(t.flags & 4)) {
         if (((t.seq + adv - st.next) | 0) <= 0) {
           m.retrans = true; m.error = true; m.errKind = 'Retransmission';
@@ -1987,6 +2000,7 @@
           if (prevSeg) m.retransDelay = (pkt.sec + pkt.nsec / 1e9) - prevSeg.t;
         } else {
           st.next = (t.seq + adv) >>> 0;
+          if (adv > 1) st.data = true;
           if (!st.segs) st.segs = new Map();
           st.segs.set(t.seq, { t: pkt.sec + pkt.nsec / 1e9 });
           if (st.segs.size > 64) st.segs.delete(st.segs.keys().next().value);

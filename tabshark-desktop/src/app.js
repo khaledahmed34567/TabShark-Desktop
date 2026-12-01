@@ -2691,6 +2691,16 @@
   }
   function setTimeMode(m) { state.timeMode = m === 'delta' || m === 'utc' ? m : 'rel'; renderRows(); }
 
+  /* A screen reader cannot read a row of divs as a sentence, so each packet carries a spoken
+     label of its own: number, protocol, endpoints and the summary line. The two words it needs
+     come from the interface language; the protocol names and the summary stay as they are. */
+  function uiLang() { try { return (window.TabSharkI18n && window.TabSharkI18n.getLang && window.TabSharkI18n.getLang()) || 'en'; } catch (e) { return 'en'; } }
+  function rowLabel(p) {
+    const m = p.m || {}, ar = uiLang() === 'ar';
+    const arrow = ar ? ' إلى ' : ' to ';
+    return (ar ? 'حزمة ' : 'Packet ') + p.no + (ar ? '، ' : ', ') + (m.proto || '?') + (ar ? '، ' : ', ') + (m.src || '') + arrow + (m.dst || '') + (m.info ? '. ' + m.info : '');
+  }
+
   function renderRows() {
     rafPending = false;
     const n = state.view.length;
@@ -2704,7 +2714,7 @@
       const idx = state.view[vi], p = state.packets[idx], m = p.m, st = protoStyle(m);
       const cls = 'row p-' + (m.error ? 'err' : st.cls) + (idx === state.sel ? ' sel' : '') + (p.marked ? ' marked' : '') + (state.matchSet.has(idx) ? ' match' : '') + (anim ? ' enter' : '');
       const d = anim ? ' --d:' + Math.min(420, (vi - first) * 16) + 'ms;' : '';
-      html += '<div class="' + cls + '" role="row" data-v="' + vi + '" style="top:' + vi * ROW + 'px;' + d + '">' +
+      html += '<div class="' + cls + '" role="row" aria-label="' + esc(rowLabel(p)) + '" aria-selected="' + (idx === state.sel ? 'true' : 'false') + '" data-v="' + vi + '" style="top:' + vi * ROW + 'px;' + d + '">' +
         '<div class="c-no">' + p.no + '</div><div class="c-time">' + timeCell(p) + '</div>' +
         '<div class="c-src" title="' + esc(m.src) + '">' + esc(m.src) + '</div><div class="c-dst" title="' + esc(m.dst) + '">' + esc(m.dst) + '</div>' +
         '<div><span class="badge b-' + st.cls + '">' + icon(st.icon) + esc(m.proto) + '</span></div>' +
@@ -2775,6 +2785,8 @@
     $('st-field').textContent = '';
   }
 
+  const has0 = (n) => n.children.length > 0;
+
   function buildNode(n, depth, collapsed) {
     const wrap = document.createElement('div');
     wrap.className = 'tnode' + (depth === 0 ? ' layer' : '') + (n.bit ? ' bit' : '') + (depth === 0 && !collapsed ? ' open' : '');
@@ -2782,6 +2794,9 @@
     row.className = 'trow' + (n.err ? ' err' : '');
     row.style.paddingLeft = depth * 16 + 4 + 'px';
     row.setAttribute('role', 'treeitem');
+    /* a treeitem that can open says whether it is open, and reads as its label and value */
+    if (has0(n)) row.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
+    row.setAttribute('aria-label', n.label + (n.value ? ': ' + n.value : ''));
     const has = n.children.length > 0;
     row.innerHTML = '<span class="tw' + (has ? ' has' : '') + '">' + (has ? icon('right') : '') + '</span><span class="tl">' + esc(n.label) + '</span>' + (n.value ? '<span class="tv">' + esc(n.value) + '</span>' : '');
     wrap.appendChild(row);
@@ -2801,7 +2816,12 @@
     const row = e.target.closest('.trow');
     if (!row) return;
     const wrap = row.parentElement;
-    if (e.target.closest('.tw.has')) { wrap.classList.toggle('open'); return; }
+    if (e.target.closest('.tw.has')) {
+      wrap.classList.toggle('open');
+      const tr = wrap.querySelector('.trow');
+      if (tr) tr.setAttribute('aria-expanded', wrap.classList.contains('open') ? 'true' : 'false');
+      return;
+    }
     selectNode(row._n, false);
   });
   treeEl.addEventListener('dblclick', (e) => {

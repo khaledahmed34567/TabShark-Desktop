@@ -81,6 +81,34 @@ async function openDialog() {
   if (!res.canceled && res.filePaths[0]) await sendFile(res.filePaths[0]);
 }
 
+/* The welcome screen: shown on every launch, before the main window, and never able to
+   hold the app back - a failed load or a slow main window closes it, it never waits. */
+let splash = null, splashAt = 0, splashCap = null;
+
+function createSplash() {
+  try {
+    splash = new BrowserWindow({
+      width: 480, height: 320, frame: false, resizable: false, movable: true, center: true,
+      show: true, backgroundColor: '#262335', title: 'TabShark', skipTaskbar: true,
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false }
+    });
+    splashAt = Date.now();
+    splash.loadFile(path.join(__dirname, 'src', 'welcome.html'), { query: { lang: lang || 'en' } });
+    /* a missing or broken asset closes the welcome screen instead of leaving an empty box */
+    splash.webContents.on('did-fail-load', () => closeSplash());
+    splash.on('closed', () => { splash = null; });
+    splashCap = setTimeout(() => { closeSplash(); if (win && !win.isVisible()) win.show(); }, 10000);
+    if (splashCap.unref) splashCap.unref();
+  } catch (_) { splash = null; }
+}
+
+function closeSplash() {
+  if (splashCap) { clearTimeout(splashCap); splashCap = null; }
+  const s = splash;
+  splash = null;
+  if (s && !s.isDestroyed()) s.close();
+}
+
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 960, minHeight: 600,
@@ -91,7 +119,12 @@ function createWindow() {
       contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false
     }
   });
-  win.once('ready-to-show', () => win.show());
+  win.once('ready-to-show', () => {
+    /* the welcome screen stays just long enough not to flash, then hands over to the app */
+    const wait = splash ? Math.max(0, 900 - (Date.now() - splashAt)) : 0;
+    if (splash) setTimeout(() => { closeSplash(); win.show(); }, wait);
+    else win.show();
+  });
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
 
   win.webContents.on('did-finish-load', () => {
@@ -175,6 +208,7 @@ if (!app.requestSingleInstanceLock()) {
     loadLang();
     pendingPath = pendingPath || pathFromArgv(process.argv);
     buildMenu();
+    createSplash();
     createWindow();
     starting = false;
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

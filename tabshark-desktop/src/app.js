@@ -383,7 +383,49 @@
   }
   const fullFrame = (c) => c.pkt.capLen === c.pkt.origLen;
 
+  /* BER (ASN.1) is how SNMP is written on the wire: tag, length, value, all nested. */
+  function berTlv(d, p, end) {
+    if (p + 2 > end) return null;
+    const tag = d[p];
+    let len = d[p + 1], vs = p + 2;
+    if (len & 0x80) {
+      const n = len & 0x7f;
+      if (n < 1 || n > 3 || vs + n > end) return null;
+      len = 0;
+      for (let i = 0; i < n; i++) len = (len << 8) | d[vs + i];
+      vs += n;
+    }
+    const ve = vs + len;
+    if (ve > end) return null;
+    return { tag, start: p, vstart: vs, vend: ve, next: ve };
+  }
+
+  function berInt(d, t) {
+    let v = 0;
+    for (let i = t.vstart; i < t.vend; i++) v = (v << 8) | d[i];
+    return v;
+  }
+
   /* ---------------------------------- ICMP --------------------------------- */
+  /* An ICMP error carries the start of the packet that caused it. Reading it is what
+     turns "destination unreachable" into "the DNS query to 8.8.8.8:53 never left". */
+  function icmpOrig(c, o, end) {
+    const { d, dv } = c;
+    if (end - o < 20) return null;
+    if ((d[o] >> 4) !== 4) return null;
+    const ihl = (d[o] & 15) * 4;
+    if (ihl < 20 || o + ihl > end) return null;
+    const proto = d[o + 9];
+    const out = { src: ip4(d, o + 12), dst: ip4(d, o + 16), proto, len: dv.getUint16(o + 2) };
+    const t = o + ihl;
+    if ((proto === 6 || proto === 17) && t + 4 <= end) {
+      out.sp = dv.getUint16(t);
+      out.dp = dv.getUint16(t + 2);
+      if (proto === 6 && t + 14 <= end) out.flags = d[t + 13];
+    }
+    return out;
+  }
+
   function icmp(c, o, end) {
     need(c, o, 4, 'ICMP', end);
     const { d, dv, m } = c;
@@ -392,6 +434,7 @@
     const U = { 0: 'Network unreachable', 1: 'Host unreachable', 2: 'Protocol unreachable', 3: 'Port unreachable', 4: 'Fragmentation needed', 5: 'Source route failed', 13: 'Communication administratively filtered' };
     const name = T[type] || 'Type ' + type;
     m.proto = 'ICMP'; m.l4 = 'icmp'; m.protos.push('icmp');
+    m.icmp = { type, code, name, orig: null };
     const n = c.root.add('Internet Control Message Protocol', '', o, end - o);
     n.add('Type', type + ' (' + name + ')', o, 1);
     n.add('Code', code + (type === 3 && U[code] ? ' (' + U[code] + ')' : ''), o + 1, 1);
@@ -409,10 +452,21 @@
       m.info = name + (type === 3 && U[code] ? ' (' + U[code] + ')' : '');
       if (type === 3 || type === 11 || type === 12 || type === 5) {
         if (type !== 5) { m.error = true; m.errKind = 'ICMP'; }
-        if (end > o + 8) n.add('Original packet header and data (' + (end - o - 8) + ' bytes)', '', o + 8, end - o - 8);
+        if (end > o + 8) {
+          n.add('Original packet header and data (' + (end - o - 8) + ' bytes)', '', o + 8, end - o - 8);
+          const oi = icmpOrig(c, o + 8, end);
+          if (oi) {
+            m.icmp.orig = oi;
+            const pn = IP_PROTOS[oi.proto] || ('protocol ' + oi.proto);
+            n.add('Original packet: ' + pn + ', ' + oi.src + (oi.sp !== undefined ? ':' + oi.sp : '') + ' -> ' + oi.dst + (oi.dp !== undefined ? ':' + oi.dp : ''), '', o + 8, Math.min(ihlOf(c, o + 8), end - o - 8));
+            m.info += ' for ' + oi.src + (oi.sp !== undefined ? ':' + oi.sp : '') + ' -> ' + oi.dst + (oi.dp !== undefined ? ':' + oi.dp : '');
+          }
+        }
       }
     }
   }
+
+  function ihlOf(c, o) { return ((c.d[o] & 15) * 4) || 20; }
 
   function icmpv6(c, o, end) {
     need(c, o, 4, 'ICMPv6', end);
@@ -464,6 +518,7 @@
       n.add('UDP payload (' + plen + ' bytes)', '', o + 8, plen);
       if (sp === 53 || dp === 53 || sp === 5353 || dp === 5353) dns(c, o + 8, pend);
       else if (isDhcpPort(sp, dp) && pend - (o + 8) >= 240 && dv.getUint32(o + 8 + 236) === 0x63825363) dhcp(c, o + 8, pend);
+      else if ((sp === 161 || dp === 161 || sp === 162 || dp === 162) && plen > 8) snmp(c, o + 8, pend);
       else c.root.add('Data (' + plen + ' bytes)', ascii(d, o + 8, Math.min(pend, o + 8 + 32)), o + 8, plen);
     }
   }
@@ -546,6 +601,48 @@
   const TCP_FLAGS = ['FIN', 'SYN', 'RST', 'PSH', 'ACK', 'URG', 'ECE', 'CWR', 'NS'];
   const TCP_FLAG_LABEL = { FIN: 'Fin', SYN: 'Syn', RST: 'Reset', PSH: 'Push', ACK: 'Acknowledgment', URG: 'Urgent', ECE: 'ECN-Echo', CWR: 'Congestion Window Reduced', NS: 'Accurate ECN' };
   const flagList = (fl) => TCP_FLAGS.filter((_, i) => (fl >> i) & 1);
+
+  /* -------------------------------- SNMP ---------------------------------- */
+  const SNMP_VER = { 0: 'v1', 1: 'v2c', 3: 'v3' };
+  const SNMP_PDU = { 0xa0: 'GetRequest', 0xa1: 'GetNextRequest', 0xa2: 'Response', 0xa3: 'SetRequest', 0xa4: 'Trap', 0xa5: 'GetBulkRequest', 0xa6: 'InformRequest', 0xa7: 'Trap v2', 0xa8: 'Report' };
+
+  function snmp(c, o, end) {
+    const { d, m } = c;
+    const seq = berTlv(d, o, end);
+    if (!seq || seq.tag !== 0x30) return false;
+    const ver = berTlv(d, seq.vstart, seq.vend);
+    if (!ver || ver.tag !== 0x02) return false;
+    const version = berInt(d, ver);
+    const com = berTlv(d, ver.next, seq.vend);
+    if (!com) return false;
+    const verName = SNMP_VER[version] || ('version ' + version);
+    m.protos.push('snmp');
+    m.proto = 'SNMP';
+    const n = c.root.add('Simple Network Management Protocol', '', o, end - o);
+    n.add('Version', verName + ' (' + version + ')', ver.vstart, ver.vend - ver.vstart);
+    if (com.tag !== 0x04) {
+      /* v3 wraps everything after the version in a sequence, so there is no readable community */
+      n.add('Message', 'v3 header and security parameters - the rest is authenticated or encrypted', com.vstart, com.vend - com.vstart);
+      m.snmp = { ver: version, verName, community: '', pdu: 'v3 message', reqid: 0 };
+      m.info = 'SNMP ' + verName + ' message';
+      return true;
+    }
+    const community = ascii(d, com.vstart, com.vend);
+    const pdu = berTlv(d, com.next, seq.vend);
+    const pduName = pdu ? (SNMP_PDU[pdu.tag] || 'PDU 0x' + pdu.tag.toString(16)) : 'unknown PDU';
+    let reqid = 0, rid = null;
+    if (pdu) {
+      rid = berTlv(d, pdu.vstart, pdu.vend);
+      if (rid && rid.tag === 0x02) reqid = berInt(d, rid);
+    }
+    m.snmp = { ver: version, verName, community, pdu: pduName, reqid };
+    m.info = 'SNMP ' + verName + ' ' + pduName + ' community "' + community + '"';
+    n.add('Community', community, com.vstart, com.vend - com.vstart);
+    n.add('Community is in clear text', 'Anyone who can read this capture can query the device with it', com.vstart, com.vend - com.vstart);
+    if (pdu) n.add('PDU type', pduName, pdu.start, Math.max(1, pdu.vstart - pdu.start));
+    if (rid) n.add('Request ID', reqid, rid.vstart, rid.vend - rid.vstart);
+    return true;
+  }
 
   function tcpInfoStr(m, rel) {
     const t = m.tcp, fl = flagList(t.flags);

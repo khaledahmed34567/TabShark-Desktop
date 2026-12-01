@@ -104,6 +104,10 @@
     if (tg.poll) { clearInterval(tg.poll); tg.poll = 0; }
   }
 
+  /* The page can be closed while a request is still in flight; a late answer must not
+     reach for a document that is gone. */
+  function live() { return typeof document !== 'undefined' && !!document && !!document.getElementById; }
+
   function tgSay(text, kind) { tg.note = text; tg.noteKind = kind || ''; paintTg(); }
 
   function tgError(e) {
@@ -127,6 +131,7 @@
   }
 
   function paintTg() {
+    if (!live()) return;
     var body = document.getElementById('xp-body');
     if (!body) return;
     var byId = function (id) { return document.getElementById(id); };
@@ -152,6 +157,7 @@
   }
 
   function tgTick() {
+    if (!live()) { tgStop(); return; }
     var left = document.getElementById('xp-tg-left');
     if (left) left.textContent = tgLeft();
     if (!tg.until || Date.now() >= tg.until) {

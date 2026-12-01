@@ -924,7 +924,13 @@
         const ips = []; for (let i = 0; i + 3 < val.length; i += 4) ips.push(ip4(val, i)); shown = ips.join(', ');
       } else if (code === 51 || code === 58 || code === 59) {
         shown = dv.getUint32(at + 2) + 's (' + Math.round(dv.getUint32(at + 2) / 60) + ' min)';
-      } else if (code === 52 || code === 55 || code === 61) {
+      } else if (code === 55) {
+        /* the parameter request list is a list of option numbers; show what was asked for */
+        const asked = Array.from(val, (b) => DHCP_OPT[b] || ('Option ' + b));
+        shown = asked.slice(0, 8).join(', ') + (asked.length > 8 ? ' (+' + (asked.length - 8) + ' more)' : '');
+      } else if (code === 61) {
+        shown = val[0] === 1 && val.length >= 7 ? 'Ethernet ' + mac(val, 1) : Array.from(val, (b) => hex(b, 2)).join(' ');
+      } else if (code === 52) {
         shown = Array.from(val, (b) => hex(b, 2)).join(' ');
       } else if (code === 12 || code === 15 || code === 66 || code === 67 || code === 81) {
         shown = ascii(val, 0, val.length) || Array.from(val, (b) => hex(b, 2)).join(' ');
@@ -942,7 +948,9 @@
       hostname: seen[12] ? ascii(seen[12], 0, seen[12].length) : '',
       lease: u32(51), server: ipList(54)[0] || '', requested: ipList(50)[0] || '',
       mask: ipList(1)[0] || '', routers: ipList(3), dns: ipList(6), domain: seen[15] ? ascii(seen[15], 0, seen[15].length) : '',
-      t1: u32(58), t2: u32(59)
+      t1: u32(58), t2: u32(59),
+      requested_options: Array.from(seen[55] || [], (b) => DHCP_OPT[b] || ('Option ' + b)),
+      clientId: seen[61] && seen[61][0] === 1 && seen[61].length >= 7 ? 'Ethernet ' + mac(seen[61], 1) : ''
     };
     m.info = 'DHCP ' + name + ' xid=' + hex(xid, 8) + (yiaddr !== '0.0.0.0' ? ' yiaddr=' + yiaddr : '') + ' ' + chaddr;
   }

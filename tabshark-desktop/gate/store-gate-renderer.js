@@ -3,7 +3,10 @@
   const api = window.storeGate;
   const el = id => document.getElementById(id);
   const store = el('store'), retry = el('retry'), exit = el('exit');
-  const param = new URLSearchParams(location.search).get('lang');
+  const q = new URLSearchParams(location.search);
+  const param = q.get('lang');
+  /* the app defaults to dark, so the screen does too unless the user chose light */
+  document.documentElement.setAttribute('data-theme', q.get('theme') === 'light' ? 'light' : 'dark');
   const lang = param === 'ar' || param === 'en' ? param : '';
   const T = {
     ar: {

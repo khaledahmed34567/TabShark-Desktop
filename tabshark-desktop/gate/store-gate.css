@@ -11,6 +11,12 @@
   --muted: #6B7280; --faint: #9AA1AC; --accent: #2563EB; --accent-soft: #EEF3FF;
   --ui: "Azer", "Segoe UI", system-ui, sans-serif; --display: "Azal Display", "Azer", "Segoe UI", system-ui, sans-serif;
 }
+/* the app defaults to dark, so dark is the same design in the app's dark palette, not a second layout */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #101014; --card: #171A21; --line: #2A2F3A; --ink: #F2F4F8; --ink-2: #C9CFDB;
+  --muted: #98A0AE; --faint: #6B7280; --accent: #60A5FA; --accent-soft: #1B2436;
+}
 * { box-sizing: border-box; }
 html, body { height: 100%; }
 body {
@@ -18,12 +24,19 @@ body {
   font-family: var(--ui); font-weight: 400; -webkit-font-smoothing: antialiased;
   background-image: radial-gradient(900px 420px at 50% -180px, #FFFFFF 0, rgba(255,255,255,0) 70%);
 }
+[data-theme="dark"] body { background-image: radial-gradient(900px 420px at 50% -180px, #1B1F29 0, rgba(27,31,41,0) 70%); }
+[data-theme="dark"] main { box-shadow: 0 18px 44px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .35); }
+[data-theme="dark"] #store { color: #0B1220; box-shadow: 0 8px 18px rgba(96, 165, 250, .20); }
+[data-theme="dark"] #retry { background: #20242E; border-color: #333947; color: #E6EAF2; }
+.on-dark { display: none; }
+[data-theme="dark"] .on-dark { display: block; }
+[data-theme="dark"] .on-light { display: none; }
 main {
   width: min(100%, 620px); margin: 24px; padding: clamp(26px, 4vh, 46px) clamp(22px, 4.5vw, 48px) clamp(22px, 3.4vh, 34px);
   background: var(--card); border: 1px solid var(--line); border-radius: 20px;
   box-shadow: 0 18px 44px rgba(20, 24, 33, .07), 0 2px 6px rgba(20, 24, 33, .04); text-align: center;
 }
-#logo { display: block; width: min(268px, 62%); height: auto; margin: 0 auto; }
+#logo, #logo-dark { display: block; width: min(268px, 62%); height: auto; margin: 0 auto; }
 #symbol {
   display: flex; align-items: center; justify-content: center; margin: clamp(20px, 3vh, 30px) auto 0;
   width: 54px; height: 54px; border-radius: 16px; background: var(--accent-soft); color: var(--accent);
@@ -58,7 +71,14 @@ button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 
 /* a small laptop: same layout, tighter rhythm */
 @media (max-height: 700px), (max-width: 820px) {
-  main { margin: 14px; border-radius: 16px; padding: 20px 26px 18px; }
+  [data-theme="dark"] body { background-image: radial-gradient(900px 420px at 50% -180px, #1B1F29 0, rgba(27,31,41,0) 70%); }
+[data-theme="dark"] main { box-shadow: 0 18px 44px rgba(0, 0, 0, .45), 0 2px 6px rgba(0, 0, 0, .35); }
+[data-theme="dark"] #store { color: #0B1220; box-shadow: 0 8px 18px rgba(96, 165, 250, .20); }
+[data-theme="dark"] #retry { background: #20242E; border-color: #333947; color: #E6EAF2; }
+.on-dark { display: none; }
+[data-theme="dark"] .on-dark { display: block; }
+[data-theme="dark"] .on-light { display: none; }
+main { margin: 14px; border-radius: 16px; padding: 20px 26px 18px; }
   #logo { width: min(210px, 54%); }
   #symbol { width: 46px; height: 46px; margin-top: 14px; font-size: 21px; border-radius: 14px; }
   h1 { margin: 10px 0 6px; }

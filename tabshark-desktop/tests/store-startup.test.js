@@ -88,7 +88,19 @@ test('closing the gate on a Store error quits, never starts the app', async () =
 test('the update screen opens in the language the user picked in the app', async () => {
   let seen;
   await scenario({ status: 'update_available' }, async ({ window }) => { seen = window.loadOptions; window.destroy(); }, { lang: 'ar' });
-  assert.deepEqual(seen, { query: { lang: 'ar' } });
+  assert.deepEqual(seen, { query: { lang: 'ar', theme: '' } });
   await scenario({ status: 'update_available' }, async ({ window }) => { seen = window.loadOptions; window.destroy(); });
-  assert.deepEqual(seen, { query: { lang: '' } }, 'no choice yet: the screen shows both languages');
+  assert.deepEqual(seen, { query: { lang: '', theme: '' } }, 'no choice yet: the screen shows both languages, and the app default theme');
+});
+
+test('the update screen is given the saved theme, and nothing when none was saved', () => {
+  const { savedTheme } = require('../store-startup');
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'dw-theme-test-'));
+  assert.equal(savedTheme(directory), '', 'no file yet: the screen uses the app default');
+  fs.writeFileSync(path.join(directory, 'theme.json'), JSON.stringify({ theme: 'light' }));
+  assert.equal(savedTheme(directory), 'light');
+  fs.writeFileSync(path.join(directory, 'theme.json'), JSON.stringify({ theme: 'dark' }));
+  assert.equal(savedTheme(directory), 'dark');
+  fs.writeFileSync(path.join(directory, 'theme.json'), 'not json');
+  assert.equal(savedTheme(directory), '', 'a broken file never breaks the screen');
 });

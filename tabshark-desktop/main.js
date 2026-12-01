@@ -19,6 +19,8 @@ let starting = true;
 
 /* the language the user chose in the app is kept in userData/lang.json so the menu and the update screen can use it */
 const LANG_FILE = () => path.join(app.getPath('userData'), 'lang.json');
+/* the theme the user chose in the app, kept the same way so the update screen can match it */
+const THEME_FILE = () => path.join(app.getPath('userData'), 'theme.json');
 function loadLang() {
   try { const v = JSON.parse(fsSync.readFileSync(LANG_FILE(), 'utf8')).lang; if (v === 'ar' || v === 'en') lang = v; } catch (_) { /* none yet */ }
 }
@@ -155,6 +157,10 @@ if (!app.requestSingleInstanceLock()) {
   ipcMain.on('set-language', (event, v) => {
     if (!win || event.sender !== win.webContents || (v !== 'ar' && v !== 'en')) return;
     lang = v; saveLang(v); buildMenu();
+  });
+  ipcMain.on('set-theme', (event, v) => {
+    if (!win || event.sender !== win.webContents || (v !== 'light' && v !== 'dark')) return;
+    try { fsSync.mkdirSync(app.getPath('userData'), { recursive: true }); fsSync.writeFileSync(THEME_FILE(), JSON.stringify({ theme: v })); } catch (_) { /* the screen falls back to dark */ }
   });
 
   app.whenReady().then(async () => {

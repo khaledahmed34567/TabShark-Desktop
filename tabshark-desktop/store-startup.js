@@ -12,6 +12,12 @@ function needsStoreGate(platform, windowsStore, resourcesPath) {
 }
 
 /* the language the user picked in the app (main.js saves it to userData/lang.json), or '' if none yet */
+function savedTheme(userData) {
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(userData, 'theme.json'), 'utf8')).theme;
+    return v === 'light' || v === 'dark' ? v : '';
+  } catch (_) { return ''; }
+}
 function savedLanguage(userData) {
   try {
     const v = JSON.parse(fs.readFileSync(path.join(userData, 'lang.json'), 'utf8')).lang;
@@ -100,7 +106,8 @@ async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, resourc
   gateWindow.on('closed', () => { if (!settled) resolve(false); });
   gateWindow.once('ready-to-show', () => { gateWindow.show(); check(); });
   gateWindow.webContents.once('did-fail-load', () => resolve(false));
-  await gateWindow.loadFile(path.join(GATE_DIR, 'store-gate.html'), { query: { lang: savedLanguage(app.getPath('userData')) } });
+  const userData = app.getPath('userData');
+  await gateWindow.loadFile(path.join(GATE_DIR, 'store-gate.html'), { query: { lang: savedLanguage(userData), theme: savedTheme(userData) } });
   return done;
 }
-module.exports = { needsStoreGate, enforceStoreStartup, savedLanguage };
+module.exports = { needsStoreGate, enforceStoreStartup, savedLanguage, savedTheme };

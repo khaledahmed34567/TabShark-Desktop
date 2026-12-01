@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('tabshark', {
   /* ask the main process to show the native "Open" dialog */
   /* tell the main process which language the user chose ('ar' or 'en') */
   setLanguage: (lang) => ipcRenderer.send('set-language', lang),
+  /* the theme the user chose, so the update screen before the app opens can match it */
+  setTheme: (theme) => ipcRenderer.send('set-theme', theme),
   openFile: () => ipcRenderer.invoke('open-dialog'),
   /* called with { name, data } whenever a capture is opened from the OS */
   onFileOpened: (cb) => { ipcRenderer.on('file-opened', (_e, payload) => cb(payload)); },

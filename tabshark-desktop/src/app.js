@@ -1282,6 +1282,242 @@
   const TLS_GROUP = { 22: 'secp256k1', 23: 'secp256r1', 24: 'secp384r1', 25: 'secp521r1', 29: 'x25519', 256: 'ffdhe2048', 257: 'ffdhe3072', 25497: 'x25519kyber768' };
   const TLS_CS = { 0x1301: 'TLS_AES_128_GCM_SHA256', 0x1302: 'TLS_AES_256_GCM_SHA384', 0x1303: 'TLS_CHACHA20_POLY1305_SHA256', 0xc02b: 'TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256', 0xc02f: 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256', 0xc02c: 'TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384', 0xc030: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384', 0xcca9: 'TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256', 0xcca8: 'TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256', 0x009c: 'TLS_RSA_WITH_AES_128_GCM_SHA256', 0x002f: 'TLS_RSA_WITH_AES_128_CBC_SHA', 0x0035: 'TLS_RSA_WITH_AES_256_CBC_SHA' };
 
+  /* The Certificate message is a list: in TLS 1.3 a one byte context length comes first, in
+     TLS 1.2 it does not. Each entry is three bytes of length and then the DER certificate. */
+  function certificates(c, hn, o, end, st) {
+    const { d, m } = c;
+    let p = o;
+    if (st.ver13) {
+      if (p >= end) return;
+      p += 1 + d[p];
+    }
+    if (p + 3 > end) return;
+    const total = (d[p] << 16) | (d[p + 1] << 8) | d[p + 2];
+    hn.add('Certificate list length', total, p, 3);
+    p += 3;
+    const listEnd = Math.min(p + total, end);
+    let i = 0;
+    while (p + 3 <= listEnd && i < 12) {
+      const len = (d[p] << 16) | (d[p + 1] << 8) | d[p + 2];
+      const cend = Math.min(p + 3 + len, listEnd);
+      const info = x509(d, p + 3, cend);
+      const label = 'Certificate' + (i === 0 ? ' (server)' : ' ' + (i + 1));
+      const node = hn.add(label, info ? (info.subject.filter(function (x) { return x.key === 'CN'; })[0] || {}).value || '' : '', p, cend - p);
+      if (info) {
+        node.add('Version', 'v' + info.version, '', 0);
+        node.add('Serial Number', info.serial, '', 0);
+        node.add('Signature Algorithm', info.sigAlg, '', 0);
+        const inode = node.add('Issuer', info.issuer.map(function (x) { return x.key + '=' + x.value; }).join(', '), '', 0);
+        info.issuer.forEach(function (x) { inode.add(x.key, x.value, '', 0); });
+        const snode = node.add('Subject', info.subject.map(function (x) { return x.key + '=' + x.value; }).join(', '), '', 0);
+        info.subject.forEach(function (x) { snode.add(x.key, x.value, '', 0); });
+        node.add('Not valid before', info.notBefore, '', 0);
+        node.add('Not valid after', info.notAfter, '', 0);
+        node.add('Public key', info.keyType + (info.curve ? ' ' + info.curve : '') + (info.keyBits ? ', ' + info.keyBits + ' bits' : ''), '', 0);
+        node.add('Subject Alternative Names', info.sans.join(', ') || '-', '', 0);
+        node.add('CA flag', info.isCA ? 'Set: this certificate can sign other certificates' : 'Not set: leaf certificate', '', 0);
+        node.add('Extensions', info.extCount, '', 0);
+        const cnOf = function (list) { const f = list.filter(function (x) { return x.key === 'CN'; })[0]; return f ? f.value : ''; };
+        m.certs = m.certs || [];
+        m.certs.push({ subject: cnOf(info.subject), subjectAll: info.subject.map(function (x) { return x.key + '=' + x.value; }).join(', '),
+          issuer: cnOf(info.issuer), notBefore: info.notBefore, notAfter: info.notAfter,
+          notAfterMs: info.notAfterMs, keyType: info.keyType, keyBits: info.keyBits, curve: info.curve,
+          isCA: info.isCA, sans: info.sans, serial: info.serial, sigAlg: info.sigAlg, depth: i });
+      }
+      p += 3 + len;
+      i++;
+    }
+  }
+
+  /* ------------------------------ X.509 certificates ------------------------------
+     A TLS handshake carries certificates as DER, which is a small tagged tree: every field is
+     a tag, a length and a value. Reading it by hand is the only way to see whose certificate a
+     server presented, when it expires, and whether it is allowed to sign other certificates,
+     without decrypting anything else in the capture. */
+  const DER_NAME = { '2.5.4.3': 'CN', '2.5.4.6': 'C', '2.5.4.7': 'L', '2.5.4.8': 'ST', '2.5.4.10': 'O', '2.5.4.11': 'OU',
+    '2.5.4.5': 'serialNumber', '1.2.840.113549.1.9.1': 'emailAddress', '0.9.2342.19200300.100.1.25': 'DC' };
+  const DER_SIG = { '1.2.840.113549.1.1.11': 'sha256WithRSAEncryption', '1.2.840.113549.1.1.12': 'sha384WithRSAEncryption',
+    '1.2.840.113549.1.1.13': 'sha512WithRSAEncryption', '1.2.840.113549.1.1.5': 'sha1WithRSAEncryption',
+    '1.2.840.10045.4.3.2': 'ecdsa-with-SHA256', '1.2.840.10045.4.3.3': 'ecdsa-with-SHA384',
+    '1.2.840.10045.4.3.4': 'ecdsa-with-SHA512', '1.3.101.112': 'Ed25519' };
+  function derTLV(d, o, end) {
+    if (o + 2 > end) return null;
+    const tag = d[o];
+    let len = d[o + 1], p = o + 2;
+    if (len & 0x80) {
+      const n = len & 0x7f;
+      if (n === 0 || n > 4 || p + n > end) return null;
+      len = 0;
+      for (let i = 0; i < n; i++) len = len * 256 + d[p + i];
+      p += n;
+    }
+    if (p + len > end) return null;
+    return { tag: tag, start: p, len: len, end: p + len, next: p + len };
+  }
+  function derOid(d, o, len) {
+    if (len < 1) return '';
+    const parts = [Math.floor(d[o] / 40), d[o] % 40];
+    let v = 0;
+    for (let i = 1; i < len; i++) {
+      v = v * 128 + (d[o + i] & 0x7f);
+      if (!(d[o + i] & 0x80)) { parts.push(v); v = 0; }
+    }
+    return parts.join('.');
+  }
+  function derStr(d, o, len) { let s = ''; for (let i = 0; i < len && o + i < d.length; i++) s += String.fromCharCode(d[o + i]); return s; }
+  function derTime(d, o, len) {
+    const raw = derStr(d, o, len);
+    if (/^\d{12}Z$/.test(raw)) return '20' + raw.slice(0, 2) + '-' + raw.slice(2, 4) + '-' + raw.slice(4, 6) + ' ' + raw.slice(6, 8) + ':' + raw.slice(8, 10) + ':' + raw.slice(10, 12) + ' UTC';
+    if (/^\d{14}Z$/.test(raw)) return raw.slice(0, 4) + '-' + raw.slice(4, 6) + '-' + raw.slice(6, 8) + ' ' + raw.slice(8, 10) + ':' + raw.slice(10, 12) + ':' + raw.slice(12, 14) + ' UTC';
+    return raw;
+  }
+  function derTimeMs(d, o, len) {
+    const raw = derStr(d, o, len);
+    const two = (x) => String(x).padStart(2, '0');
+    if (/^\d{12}Z$/.test(raw)) { const y = 2000 + +raw.slice(0, 2); return Date.UTC(y, +raw.slice(2, 4) - 1, +raw.slice(4, 6), +raw.slice(6, 8), +raw.slice(8, 10), +raw.slice(10, 12)); }
+    if (/^\d{14}Z$/.test(raw)) return Date.UTC(+raw.slice(0, 4), +raw.slice(4, 6) - 1, +raw.slice(6, 8), +raw.slice(8, 10), +raw.slice(10, 12), +raw.slice(12, 14));
+    return null;
+  }
+  function derName(d, o, len) {
+    /* a Name is a list of sets, each holding one attribute: the RDN order is the reading order */
+    const out = [];
+    const seq = derTLV(d, o - 2 >= 0 ? o - 2 : o, o + len);
+    let p = o, end = o + len;
+    while (p + 2 <= end) {
+      const set = derTLV(d, p, end);
+      if (!set) break;
+      let q = set.start;
+      while (q + 2 <= set.end) {
+        const atv = derTLV(d, q, set.end);
+        if (!atv) break;
+        const oid = derTLV(d, atv.start, atv.end);
+        const val = oid ? derTLV(d, oid.next, atv.end) : null;
+        if (oid && val) {
+          const id = derOid(d, oid.start, oid.len);
+          out.push({ id: id, key: DER_NAME[id] || id, value: derStr(d, val.start, val.len) });
+        }
+        q = atv.next;
+      }
+      p = set.next;
+    }
+    return out;
+  }
+  function x509(d, o, end) {
+    const cert = derTLV(d, o, end);
+    if (!cert || cert.tag !== 0x30) return null;
+    const out = { subject: [], issuer: [], serial: '', notBefore: '', notAfter: '', notBeforeMs: null, notAfterMs: null,
+      sigAlg: '', keyType: '', keyBits: 0, curve: '', sans: [], isCA: false, extCount: 0, selfIssued: false, version: 1 };
+    const tbs = derTLV(d, cert.start, cert.end);
+    if (!tbs || tbs.tag !== 0x30) return null;
+    let p = tbs.start;
+    /* version is optional and tagged [0] */
+    const maybeVer = derTLV(d, p, tbs.end);
+    if (maybeVer && maybeVer.tag === 0xa0) { out.version = d[maybeVer.start] + 1; p = maybeVer.next; }
+    const serial = derTLV(d, p, tbs.end); if (!serial) return out;
+    out.serial = hexBytes(d, serial.start, serial.len).replace(/^0+/, '') || '0';
+    p = serial.next;
+    const sig = derTLV(d, p, tbs.end); if (!sig) return out;
+    const sigOid = derTLV(d, sig.start, sig.end);
+    if (sigOid && sigOid.tag === 0x06) out.sigAlg = DER_SIG[derOid(d, sigOid.start, sigOid.len)] || derOid(d, sigOid.start, sigOid.len);
+    p = sig.next;
+    const issuer = derTLV(d, p, tbs.end); if (!issuer) return out;
+    out.issuer = derName(d, issuer.start, issuer.len);
+    p = issuer.next;
+    const validity = derTLV(d, p, tbs.end); if (!validity) return out;
+    const nb = derTLV(d, validity.start, validity.end);
+    const na = nb ? derTLV(d, nb.next, validity.end) : null;
+    if (nb) { out.notBefore = derTime(d, nb.start, nb.len); out.notBeforeMs = derTimeMs(d, nb.start, nb.len); }
+    if (na) { out.notAfter = derTime(d, na.start, na.len); out.notAfterMs = derTimeMs(d, na.start, na.len); }
+    p = validity.next;
+    const subject = derTLV(d, p, tbs.end); if (!subject) return out;
+    out.subject = derName(d, subject.start, subject.len);
+    p = subject.next;
+    const spki = derTLV(d, p, tbs.end);
+    if (spki && spki.tag === 0x30) {
+      const alg = derTLV(d, spki.start, spki.end);
+      const algOid = alg ? derTLV(d, alg.start, alg.end) : null;
+      const bits = alg ? derTLV(d, alg.next, spki.end) : null;
+      const id = algOid ? derOid(d, algOid.start, algOid.len) : '';
+      if (id === '1.2.840.113549.1.1.1') {
+        out.keyType = 'RSA';
+        /* the key bit string holds an RSAPublicKey: the modulus length is the key size, and the
+           bit string's own length would count the whole structure instead */
+        if (bits && bits.len > 1) {
+          const inner = derTLV(d, bits.start + 1, bits.end);
+          const mod = inner && inner.tag === 0x30 ? derTLV(d, inner.start, inner.end) : null;
+          if (mod && mod.tag === 0x02) {
+            let i0 = 0;
+            while (i0 < mod.len && d[mod.start + i0] === 0) i0++;
+            if (i0 < mod.len) {
+              let b = d[mod.start + i0], top = 0;
+              while (b) { top++; b >>= 1; }
+              out.keyBits = (mod.len - i0 - 1) * 8 + top;
+            }
+          }
+        }
+      }
+      else if (id === '1.2.840.10045.2.1') {
+        out.keyType = 'EC';
+        const curveOid = alg && algOid ? derTLV(d, algOid.next, alg.end) : null;
+        const cid = curveOid ? derOid(d, curveOid.start, curveOid.len) : '';
+        out.curve = cid === '1.2.840.10045.3.1.7' ? 'P-256' : cid === '1.3.132.0.34' ? 'P-384' : cid === '1.3.132.0.35' ? 'P-521' : cid;
+        out.keyBits = out.curve === 'P-256' ? 256 : out.curve === 'P-384' ? 384 : out.curve === 'P-521' ? 521 : 0;
+      } else if (id === '1.3.101.112') { out.keyType = 'Ed25519'; out.keyBits = 256; }
+      else out.keyType = id || 'unknown';
+      p = spki.next;
+    }
+    /* the extensions block is tagged [3]; the subject alternative names and the CA flag live there */
+    while (p + 2 <= tbs.end) {
+      const tlv = derTLV(d, p, tbs.end);
+      if (!tlv) break;
+      if (tlv.tag === 0xa3) {
+        const list = derTLV(d, tlv.start, tlv.end);
+        if (list) {
+          let e = list.start;
+          while (e + 2 <= list.end) {
+            const ext = derTLV(d, e, list.end);
+            if (!ext) break;
+            const oid = derTLV(d, ext.start, ext.end);
+            const eid = oid ? derOid(d, oid.start, oid.len) : '';
+            out.extCount++;
+            if (oid) {
+              let v = derTLV(d, oid.next, ext.end);
+              if (v && v.tag === 0x01) v = derTLV(d, v.next, ext.end);
+              if (v && v.tag === 0x04 && eid === '2.5.29.17') {
+                const names = derTLV(d, v.start, v.end);
+                if (names) {
+                  let g = names.start;
+                  while (g + 2 <= names.end) {
+                    const gn = derTLV(d, g, names.end);
+                    if (!gn) break;
+                    if (gn.tag === 0x82) out.sans.push(derStr(d, gn.start, gn.len));
+                    g = gn.next;
+                  }
+                }
+              } else if (v && v.tag === 0x04 && eid === '2.5.29.19') {
+                const bc = derTLV(d, v.start, v.end);
+                if (bc) {
+                  let b = bc.start;
+                  while (b + 2 <= bc.end) {
+                    const f = derTLV(d, b, bc.end);
+                    if (!f) break;
+                    if (f.tag === 0x01) out.isCA = d[f.start] !== 0;
+                    b = f.next;
+                  }
+                }
+              }
+            }
+            e = ext.next;
+          }
+        }
+      }
+      p = tlv.next;
+    }
+    const cn = (list) => { const f = list.filter((x) => x.key === 'CN')[0]; return f ? f.value : ''; };
+    out.selfIssued = cn(out.subject) !== '' && cn(out.subject) === cn(out.issuer);
+    return out;
+  }
+
   function tlsDetect(d, o, end) {
     return end - o >= 5 && d[o] >= 20 && d[o] <= 23 && d[o + 1] === 3 && d[o + 2] <= 4 && ((d[o + 3] << 8) | d[o + 4]) <= 18432;
   }
@@ -1319,6 +1555,7 @@
           try {
             if (ht === 1) clientHello(c, hn, q + 4, hend, st);
             else if (ht === 2) serverHello(c, hn, q + 4, hend, st);
+            else if (ht === 11) certificates(c, hn, q + 4, hend, st);
           } catch (e) {
             if (!(e instanceof RangeError)) throw e;
             hn.add('[Handshake continues in a following segment]', '', hend, 0);

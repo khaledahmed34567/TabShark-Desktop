@@ -2,20 +2,71 @@
 @font-face { font-family: "Azer"; src: url("fonts/font1.otf"); font-weight: 500; font-display: swap; }
 @font-face { font-family: "Azer"; src: url("fonts/font2.otf"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "Azal Display"; src: url("fonts/font3.ttf"); font-weight: 400 700; font-display: swap; }
-:root{color-scheme:dark;--ui:"Azer","Segoe UI",system-ui,sans-serif;--display:"Azal Display","Azer","Segoe UI",system-ui,sans-serif;font-family:var(--ui);color:#F3F4F6;background:#121212}
-*{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 0%,#0f2a28 0,#121212 62%)}
-main{width:min(100%,600px);padding:30px 40px;text-align:center}
-#logo{display:block;width:280px;max-width:80%;height:auto;margin:0 auto}
-#symbol{display:flex;align-items:center;justify-content:center;margin:30px auto 0;width:52px;height:52px;border-radius:50%;background:rgba(20,184,166,.14);color:#14B8A6;font-size:28px;font-weight:700}
-h1{font-family:var(--display);font-size:28px;margin:16px 0 10px;line-height:1.5;font-weight:700}
-p{font-size:16px;line-height:1.8;margin:6px 0;color:#D1D5DB}
-#second{font-size:13px;color:#9CA3AF;min-height:22px}
-#second:empty{display:none}
-.actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:22px}
-button{font-family:var(--ui);background:#14B8A6;color:#062a26;border:1px solid #14B8A6;border-radius:8px;padding:11px 22px;font-size:15px;font-weight:700;cursor:pointer;min-height:44px}
-button.ghost{background:transparent;color:#14B8A6}
-button.quiet{background:transparent;color:#9CA3AF;border-color:#3A3A3A;font-weight:500}
-button:disabled{opacity:.4;cursor:wait}
-button:focus-visible{outline:2px solid #38BDF8;outline-offset:2px}
-.detail{font:11px Consolas,monospace;color:#6B7280;min-height:14px;margin-top:18px}
+
+/* The update screen in light mode: warm paper background, ink text, one blue action.
+   Type is the app's own Arabic faces (Azer for text, Azal Display for the heading), not a system stack. */
+:root {
+  color-scheme: light;
+  --bg: #FAF7F2; --card: #FFFFFF; --line: #E7DFD2; --ink: #141821; --ink-2: #3B4351;
+  --muted: #6B7280; --faint: #9AA1AC; --accent: #2563EB; --accent-soft: #EEF3FF;
+  --ui: "Azer", "Segoe UI", system-ui, sans-serif; --display: "Azal Display", "Azer", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; display: grid; place-items: center; background: var(--bg); color: var(--ink);
+  font-family: var(--ui); font-weight: 400; -webkit-font-smoothing: antialiased;
+  background-image: radial-gradient(900px 420px at 50% -180px, #FFFFFF 0, rgba(255,255,255,0) 70%);
+}
+main {
+  width: min(100%, 620px); margin: 24px; padding: clamp(26px, 4vh, 46px) clamp(22px, 4.5vw, 48px) clamp(22px, 3.4vh, 34px);
+  background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+  box-shadow: 0 18px 44px rgba(20, 24, 33, .07), 0 2px 6px rgba(20, 24, 33, .04); text-align: center;
+}
+#logo { display: block; width: min(268px, 62%); height: auto; margin: 0 auto; }
+#symbol {
+  display: flex; align-items: center; justify-content: center; margin: clamp(20px, 3vh, 30px) auto 0;
+  width: 54px; height: 54px; border-radius: 16px; background: var(--accent-soft); color: var(--accent);
+  font-size: 25px; font-weight: 700; line-height: 1;
+}
+h1 {
+  font-family: var(--display); font-size: clamp(23px, 2.5vw, 30px); font-weight: 700;
+  line-height: 1.55; letter-spacing: 0; margin: clamp(14px, 2vh, 20px) 0 10px;
+}
+#message { font-size: clamp(16px, 1.5vw, 18px); line-height: 1.95; color: var(--ink-2); margin: 0 auto; max-width: 44ch; }
+#second { font-size: 13.5px; line-height: 1.85; color: var(--muted); margin: 12px auto 0; max-width: 48ch; }
+#second:empty { display: none; }
+.actions { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; margin-top: clamp(20px, 3vh, 28px); }
+button {
+  font-family: var(--ui); font-size: 15.5px; font-weight: 700; min-height: 46px; padding: 0 22px;
+  border-radius: 12px; border: 1px solid var(--line); background: #FFFFFF; color: var(--ink); cursor: pointer;
+}
+#store {
+  background: var(--accent); border-color: var(--accent); color: #FFFFFF; min-width: 186px;
+  box-shadow: 0 8px 18px rgba(37, 99, 235, .20);
+}
+#retry { background: #F5F1E9; border-color: #E3DACA; color: #2B3341; }
+#exit {
+  background: transparent; border-color: transparent; color: var(--muted); font-weight: 500;
+  text-decoration: underline; text-underline-offset: 4px; min-width: 0; padding: 0 10px;
+}
+button:hover:not(:disabled) { filter: brightness(.97); }
+button:disabled { opacity: .45; cursor: wait; box-shadow: none; }
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+/* the raw error code is for support, not for the screen */
+.detail { display: none; }
+
+/* a small laptop: same layout, tighter rhythm */
+@media (max-height: 700px), (max-width: 820px) {
+  main { margin: 14px; border-radius: 16px; padding: 20px 26px 18px; }
+  #logo { width: min(210px, 54%); }
+  #symbol { width: 46px; height: 46px; margin-top: 14px; font-size: 21px; border-radius: 14px; }
+  h1 { margin: 10px 0 6px; }
+  .actions { margin-top: 16px; }
+  .detail { margin-top: 14px; }
+}
+@media (max-width: 480px) {
+  .actions { flex-direction: column; align-items: stretch; }
+  #store, #retry { width: 100%; }
+  #exit { min-height: 38px; }
+}

@@ -201,13 +201,41 @@
   /* -------------------------------- UI ------------------------------------ */
   function dialog(id, title, body) {
     var old = $(id); if (old) old.remove();
+    var prev = document.activeElement;
     var el = document.createElement('div');
     el.id = id; el.className = 'xdlg';
-    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog" role="dialog" aria-modal="true" aria-label="' + esc(title) + '">' +
+    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog" role="dialog" aria-modal="true" aria-label="' + esc(title) + '" tabindex="-1">' +
       '<button class="x close" type="button" data-xclose aria-label="' + esc(t('Close')) + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
       '<h2 class="xtitle">' + esc(title) + '</h2>' + body + '</div>';
-    el.addEventListener('click', function (e) { if (e.target.closest('[data-xclose]')) el.remove(); });
+    /* focus goes in on open, Tab stays inside, and closing puts focus back where it was */
+    function close() {
+      el.remove();
+      try {
+        if (prev && prev.focus && document.contains(prev)) {
+          prev.focus();
+          if (document.activeElement === prev) return;
+        }
+      } catch (e) { /* gone */ }
+      var fb = $('filter');
+      if (fb && fb.focus) fb.focus();
+    }
+    el.addEventListener('click', function (e) { if (e.target.closest('[data-xclose]')) close(); });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); close(); return; }
+      if (e.key === 'Tab') {
+        var f = Array.prototype.slice.call(el.querySelectorAll('button, input, select, textarea')).filter(function (x) { return !x.disabled && x.type !== 'hidden'; });
+        if (!f.length) return;
+        var first = f[0], last = f[f.length - 1];
+        if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        else if (e.shiftKey && (document.activeElement === first || !el.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      }
+    });
     document.body.appendChild(el);
+    el._close = close;
+    try {
+      var target = el.querySelector('input, textarea, select') || el.querySelector('.x.close') || el.querySelector('.dialog');
+      target.focus();
+    } catch (e) { /* nothing to focus */ }
     return el;
   }
   document.addEventListener('keydown', function (e) {
@@ -423,7 +451,12 @@
     });
   }
   document.addEventListener('keydown', function (e) {
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'g' || e.key === 'G') && App.state.packets.length) { e.preventDefault(); showGoto(); }
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'g' || e.key === 'G') && App.state.packets.length) {
+      /* the desktop shell brings its own go-to dialog with keyboard handling. Opening both on
+         the same key stacked two dialogs and left focus on the one the other one removed. */
+      if (window.TabSharkDesktopTools) return;
+      e.preventDefault(); showGoto();
+    }
   });
 
   /* ------------------------------- copy hex ------------------------------- */

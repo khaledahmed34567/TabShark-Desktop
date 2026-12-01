@@ -2829,6 +2829,19 @@
 
   const has0 = (n) => n.children.length > 0;
 
+  /* The tree's words come from i18n.js when the interface is Arabic: layer names, the frame line,
+     the units and the field labels. Anything it does not know stays as the dissector wrote it. */
+  function treeLabel(s) {
+    try {
+      const I = window.TabSharkI18n;
+      const t = I && I.treeLabel ? I.treeLabel(s) : null;
+      if (t) return t;
+      const P = window.TabSharkTreeAr;
+      const u = P && P.label ? P.label(s) : null;
+      return u || s;
+    } catch (e) { return s; }
+  }
+
   function buildNode(n, depth, collapsed) {
     const wrap = document.createElement('div');
     wrap.className = 'tnode' + (depth === 0 ? ' layer' : '') + (n.bit ? ' bit' : '') + (depth === 0 && !collapsed ? ' open' : '');
@@ -2838,9 +2851,10 @@
     row.setAttribute('role', 'treeitem');
     /* a treeitem that can open says whether it is open, and reads as its label and value */
     if (has0(n)) row.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
-    row.setAttribute('aria-label', n.label + (n.value ? ': ' + n.value : ''));
+    const lbl = treeLabel(n.label);
+    row.setAttribute('aria-label', lbl + (n.value ? ': ' + n.value : ''));
     const has = n.children.length > 0;
-    row.innerHTML = '<span class="tw' + (has ? ' has' : '') + '">' + (has ? icon('right') : '') + '</span><span class="tl">' + esc(n.label) + '</span>' + (n.value ? '<span class="tv">' + esc(n.value) + '</span>' : '');
+    row.innerHTML = '<span class="tw' + (has ? ' has' : '') + '">' + (has ? icon('right') : '') + '</span><span class="tl">' + esc(lbl) + '</span>' + (n.value ? '<span class="tv">' + esc(n.value) + '</span>' : '');
     wrap.appendChild(row);
     row._n = n;
     state.nodeEls.set(n, { wrap, row });

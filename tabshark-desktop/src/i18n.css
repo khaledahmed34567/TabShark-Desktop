@@ -23,3 +23,11 @@ html.ar .detail summary { text-align: right; }
 html.ar .pane-head h2 { margin-left: 0; }
 html.ar .kbd-hint { direction: rtl; }
 html.ar .pane-head h2, html.ar #steps-nav span, html.ar .btn span, html.ar .dlg-head h2, html.ar .step h3 { unicode-bidi: plaintext; }
+
+/* The tree's value cells are monospace, and a monospace font cannot shape Arabic: "بايت" and
+   "ثانية" come out torn. In Arabic the tree uses a stack whose first fonts shape Arabic, with
+   the monospace faces kept behind them for the hex, addresses and numbers that stay Latin. */
+html.ar #tree .tl, html.ar #tree .tv, html.ar #hex, html.ar #hex-meta,
+html.ar #list-meta, html.ar #st-main, html.ar #st-field {
+  font-family: 'Noto Naskh Arabic', 'Segoe UI', 'Tahoma', 'Geeza Pro', var(--mono);
+}

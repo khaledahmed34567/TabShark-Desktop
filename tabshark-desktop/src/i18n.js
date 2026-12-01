@@ -18,6 +18,7 @@
     'PDF report': 'تقرير PDF',
     'Close': 'إغلاق',
     'How to use': 'طريقة الاستخدام',
+    'Account': 'الحساب', 'Features': 'الميزات',
     'Drop a capture to start': 'أفلت ملف التقاط للبدء',
     'What TabShark does': 'ماذا يفعل TabShark',
     'Detailed guide': 'الدليل التفصيلي',

@@ -28,6 +28,7 @@ function saveLang(v) {
 const MENU_AR = {
   file: 'ملف', open: 'فتح ملف التقاط...', sample: 'تحميل ملف تجريبي', close: 'إغلاق الملف', quit: 'خروج',
   view: 'عرض', help: 'مساعدة', howto: 'كيفية استخدام TabShark', about: 'حول TabShark',
+  account: 'الحساب', features: 'الميزات',
   aboutDetail: 'محلل ملفات PCAP يعمل بالكامل على جهازك.\nلا يتم رفع أي شيء.\n\nتطوير خالد أحمد عبد الرازق.',
   tooLargeTitle: 'الملف كبير جدًا', tooLarge: 'يحمّل TabShark الملف كاملًا في الذاكرة. هذا الملف أكبر من 1.5 جيجابايت.', openFail: 'تعذّر فتح الملف'
 };
@@ -56,6 +57,12 @@ async function sendFile(filePath) {
     dialog.showErrorBox(tr('openFail', 'Could not open the file'), String(err && err.message ? err.message : err));
   }
 }
+
+/* a web link the page asks for opens in the system browser, not inside the app window */
+ipcMain.handle('open-external', (_e, url) => {
+  if (typeof url === 'string' && /^https:\/\/[^\s]+$/i.test(url)) return shell.openExternal(url);
+  return false;
+});
 
 async function openDialog() {
   const res = await dialog.showOpenDialog(win, {
@@ -115,6 +122,9 @@ function buildMenu() {
     ] },
     { label: tr('help', 'Help'), submenu: [
       { label: tr('howto', 'How to use TabShark'), accelerator: 'F1', click: () => send('help') },
+      { type: 'separator' },
+      { label: tr('account', 'Account'), click: () => send('account') },
+      { label: tr('features', 'Features'), click: () => send('features') },
       { label: tr('about', 'About TabShark'), click: () => dialog.showMessageBox(win, {
         type: 'info', title: tr('about', 'About TabShark'), message: 'TabShark ' + app.getVersion(),
         detail: tr('aboutDetail', 'A PCAP dissector that runs entirely on your device.\nNothing is uploaded.\n\nBuilt by Khaled Ahmed Abdel Razek.')

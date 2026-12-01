@@ -12,6 +12,8 @@ contextBridge.exposeInMainWorld('tabshark', {
   openFile: () => ipcRenderer.invoke('open-dialog'),
   /* called with { name, data } whenever a capture is opened from the OS */
   onFileOpened: (cb) => { ipcRenderer.on('file-opened', (_e, payload) => cb(payload)); },
-  /* called with 'sample' | 'close' | 'help' from the application menu */
+  /* open a web link in the system browser, never inside the app window */
+  openExternal: (url) => ipcRenderer.invoke('open-external', url),
+  /* called with 'sample' | 'close' | 'help' | 'account' | 'features' from the application menu */
   onMenu: (cb) => { ipcRenderer.on('menu', (_e, action) => cb(action)); }
 });

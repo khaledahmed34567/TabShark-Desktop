@@ -610,3 +610,22 @@ html[data-theme="light"] { --accent-fill: #2563EB; }
 
 /* Desktop tools: command palette, shortcuts */
 #xdt-q { width: 100%; box-sizing: border-box; margin: 4px 0 10px; } .xdt .xcm-l { max-height: 60vh; overflow: auto; margin: 0; padding: 0; list-style: none; } .xdt kbd { font: 600 12px ui-monospace, Consolas, monospace; padding: 2px 6px; border: 1px solid var(--border, #555); border-radius: 6px; } .xdt .xtbl { width: 100%; border-collapse: collapse; } .xdt .xtbl th, .xdt .xtbl td { text-align: start; padding: 6px 8px; }
+
+/* In-app pages: Account and Features, shown inside the app window */
+.xpage { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(10, 8, 18, .62); padding: 24px; }
+.xpage-card { position: relative; width: min(640px, 100%); max-height: 84vh; overflow: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 22px 22px 18px; box-shadow: 0 24px 60px rgba(0,0,0,.45); }
+.xpage-card h2 { margin: 0 0 14px; font-size: 19px; }
+.xpage-x { position: absolute; inset-inline-end: 12px; inset-block-start: 10px; width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border); background: var(--elevated); color: var(--text-2); font-size: 13px; cursor: pointer; }
+.xpage-x:hover { color: var(--text); border-color: var(--accent); }
+.xpage-me { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 4px 0 12px; }
+.xpage-badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--border); }
+.xpage-badge.ok { color: #34D399; border-color: rgba(52,211,153,.5); background: rgba(52,211,153,.12); }
+.xpage-badge.warn { color: var(--accent-2); border-color: rgba(251,191,36,.5); background: rgba(251,191,36,.12); }
+.xpage-kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 0 0 14px; }
+.xpage-kv dt { color: var(--text-2); }
+.xpage-kv dd { margin: 0; }
+.xpage-cards { list-style: none; padding: 0; margin: 0 0 14px; display: grid; gap: 10px; }
+.xpage-cards .xpage-card { border: 1px solid var(--border); border-radius: 10px; padding: 11px 13px; background: var(--bg-2); }
+.xpage-cards .xpage-card b { display: block; margin-bottom: 3px; }
+.xpage-cards .xpage-card span { color: var(--text-2); font-size: 13.5px; }
+.xrow { display: flex; flex-wrap: wrap; gap: 8px; }

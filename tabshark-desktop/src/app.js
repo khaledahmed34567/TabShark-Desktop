@@ -603,6 +603,44 @@
           m.info = name + ' (' + why + ') for ' + oi.src + (oi.sp !== undefined ? ':' + oi.sp : '') + ' -> ' + oi.dst + (oi.dp !== undefined ? ':' + oi.dp : '');
         } else m.info = name + ' (' + why + ')';
       }
+    } else if ((type === 130 || type === 131 || type === 132 || type === 143) && end - o >= 24) {
+      /* MLD is how IPv6 tracks multicast membership: a router asks who is listening to a group
+         and the hosts answer, join and leave. The messages look like bare ICMPv6 numbers, so a
+         capture that is full of them reads as noise until the group and the record type show. */
+      const grp = ip6(d, o + 8);
+      const mld = { type, code, group: grp, maxDelay: 0, v2: false, records: [], qrv: 0, qqic: 0, suppress: 0 };
+      if (type === 130) {
+        mld.maxDelay = dv.getUint16(o + 4);
+        n.add('Maximum response delay', mld.maxDelay + ' ms', o + 4, 2);
+        n.add('Multicast address', grp, o + 8, 16);
+        /* an MLDv1 query stops after the address; MLDv2 appends the flags and a source list */
+        if (end - o >= 28) {
+          const sup = (d[o + 24] >> 3) & 1, qrv = d[o + 24] & 7, qqic = d[o + 25], nsrc = dv.getUint16(o + 26);
+          mld.v2 = true; mld.qrv = qrv; mld.qqic = qqic; mld.suppress = sup;
+          n.add('Suppress flag', sup ? 'set: hosts skip their own reports' : 'not set', o + 24, 1);
+          n.add('Querier robustness variable', qrv, o + 24, 1);
+          n.add('Querier query interval', qqic + ' seconds', o + 25, 1);
+          n.add('Number of sources', nsrc, o + 26, 2);
+        }
+        m.info = 'Multicast Listener Query for ' + grp + (mld.v2 ? ' (MLDv2)' : '');
+      } else if (type === 143) {
+        const cnt = dv.getUint16(o + 6);
+        n.add('Number of records', cnt, o + 6, 2);
+        const RT = { 1: 'allow', 2: 'block', 3: 'change to include', 4: 'change to exclude', 5: 'allow all sources', 6: 'block all sources' };
+        let p = o + 8;
+        for (let i = 0; i < cnt && p + 20 <= end; i++) {
+          const rt = d[p], aux = d[p + 1], ns = dv.getUint16(p + 2), g = ip6(d, p + 4);
+          mld.records.push({ type: rt, sources: ns, group: g });
+          n.add('Record ' + (i + 1) + ': ' + (RT[rt] || ('record type ' + rt)) + ' ' + g + (ns ? ', ' + ns + ' source' + (ns === 1 ? '' : 's') : ''), '', p, Math.min(end - p, 20 + aux * 4 + ns * 16));
+          p += 20 + aux * 4 + ns * 16;
+        }
+        if (mld.records.length) mld.group = mld.records[0].group;
+        m.info = 'Multicast Listener Report v2 (' + cnt + (cnt === 1 ? ' record' : ' records') + ')' + (mld.records.length ? ' for ' + mld.records.map(function (r) { return r.group; }).join(', ') : '');
+      } else {
+        n.add('Multicast address', grp, o + 8, 16);
+        m.info = (type === 131 ? 'Multicast Listener Report' : 'Multicast Listener Done') + ' for ' + grp;
+      }
+      m.mld = mld;
     } else if ((type === 128 || type === 129) && end - o >= 8) {
       const id = dv.getUint16(o + 4), sq = dv.getUint16(o + 6);
       n.add('Identifier', hex(id, 4), o + 4, 2);

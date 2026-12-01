@@ -765,8 +765,101 @@
       else if (isDhcpPort(sp, dp) && pend - (o + 8) >= 240 && dv.getUint32(o + 8 + 236) === 0x63825363) dhcp(c, o + 8, pend);
       else if ((sp === 161 || dp === 161 || sp === 162 || dp === 162) && plen > 8) snmp(c, o + 8, pend);
       else if (isDhcp6Port(sp, dp) && plen >= 4) dhcp6(c, o + 8, pend);
+      else if (isQuic(sp, dp, d, o + 8, pend)) quic(c, o + 8, pend);
       else c.root.add('Data (' + plen + ' bytes)', ascii(d, o + 8, Math.min(pend, o + 8 + 32)), o + 8, plen);
     }
+  }
+
+  /* ---------------------------------- QUIC --------------------------------- */
+  /* QUIC runs over UDP and encrypts everything after the header, but the header itself is in
+     the clear: the connection IDs, the version and the packet type. That is enough to follow a
+     connection and to tell a handshake from the data that follows it. */
+  const QUIC_VER = { 1: 'QUIC v1', 0x6b3343cf: 'QUIC v2', 0xff00001d: 'draft-29', 0: 'Version negotiation' };
+  /* a short header does not say how long its connection ID is, so the length is remembered from
+     the long header handshake that opened the same 4-tuple */
+  const QUIC_CID_LEN = new Map();
+  const quicFlowKey = (m) => { const a = (m.ipSrc || '?') + ':' + (m.sp === undefined ? '' : m.sp), b = (m.ipDst || '?') + ':' + (m.dp === undefined ? '' : m.dp); return a < b ? a + '|' + b : b + '|' + a; };
+  const hexBytes = (d, o, len) => { let out = ''; for (let i = 0; i < len && o + i < d.length; i++) out += (d[o + i] < 16 ? '0' : '') + d[o + i].toString(16); return out; };
+  function isQuic(sp, dp, d, o, end) {
+    if (end - o < 6) return false;
+    const b0 = d[o];
+    if (b0 & 0x80) return true;
+    return (b0 & 0x40) === 0x40 && (sp === 443 || dp === 443 || sp === 80 || dp === 80);
+  }
+  function qvarint(d, o, end) {
+    if (o >= end) return null;
+    const len = 1 << (d[o] >> 6);
+    if (o + len > end) return null;
+    let v = d[o] & 0x3f;
+    for (let i = 1; i < len; i++) v = v * 256 + d[o + i];
+    return { v: v, len: len };
+  }
+  function quic(c, o, end) {
+    const { d, dv, m } = c;
+    const b0 = d[o], long = !!(b0 & 0x80), fixed = !!(b0 & 0x40);
+    m.proto = 'QUIC'; m.protos.push('quic');
+    const q = { long: long, version: null, versionName: '', type: '', dcid: '', scid: '', dcidLen: 0, scidLen: 0, tokenLen: null, spin: null, keyPhase: null, pnLen: null };
+    const n = c.root.add('QUIC', '', o, end - o);
+    n.add('Header form', long ? 'Long header (1)' : 'Short header (0)', o, 1);
+    n.add('Fixed bit', fixed ? 'Set' : 'Not set (not QUIC)', o, 1);
+    if (long) {
+      const ver = dv.getUint32(o + 1);
+      q.version = ver; q.versionName = QUIC_VER[ver] || ('version ' + hex(ver, 8));
+      const tcode = (b0 >> 4) & 3;
+      q.type = (ver === 1 || ver === 0x6b3343cf) ? ['Initial', '0-RTT', 'Handshake', 'Retry'][tcode] : ('type ' + tcode);
+      n.add('Version', q.versionName + ' (' + hex(ver, 8) + ')', o + 1, 4);
+      n.add('Packet type', q.type, o, 1);
+      let p = o + 5;
+      if (p < end) {
+        q.dcidLen = d[p];
+        q.dcid = p + 1 + q.dcidLen <= end ? hexBytes(d, p + 1, q.dcidLen) : '';
+        n.add('Destination connection ID length', q.dcidLen, p, 1);
+        if (q.dcid) n.add('Destination connection ID', q.dcid, p + 1, q.dcidLen);
+        p += 1 + q.dcidLen;
+      }
+      if (p < end) {
+        q.scidLen = d[p];
+        q.scid = p + 1 + q.scidLen <= end ? hexBytes(d, p + 1, q.scidLen) : '';
+        n.add('Source connection ID length', q.scidLen, p, 1);
+        if (q.scid) n.add('Source connection ID', q.scid, p + 1, q.scidLen);
+        p += 1 + q.scidLen;
+      }
+      if (q.type === 'Initial' && p < end) {
+        const tok = qvarint(d, p, end);
+        if (tok) {
+          q.tokenLen = tok.v;
+          n.add('Token length', tok.v, p, tok.len);
+          p += tok.len + tok.v;
+        }
+      }
+      if (p < end) {
+        const ln = qvarint(d, p, end);
+        if (ln) { n.add('Length', ln.v, p, ln.len); p += ln.len; }
+        if (p < end) {
+          q.pnLen = (d[p] & 3) + 1;
+          n.add('Packet number length', q.pnLen + ' bytes', p, 1);
+        }
+      }
+      if (q.dcidLen) QUIC_CID_LEN.set(quicFlowKey(m), q.dcidLen);
+      m.info = 'QUIC ' + q.type + ', ' + q.versionName + ', DCID ' + (q.dcid || '-') + (q.scid ? ', SCID ' + q.scid : '');
+    } else {
+      /* a short header carries no length fields, so the connection ID length is whatever the
+         endpoints agreed on and cannot be read from the packet */
+      const spin = (b0 >> 5) & 1, kp = (b0 >> 2) & 1;
+      q.spin = spin; q.keyPhase = kp;
+      const known = QUIC_CID_LEN.get(quicFlowKey(m));
+      if (known && o + 1 + known <= end) {
+        q.dcidLen = known;
+        q.dcid = hexBytes(d, o + 1, known);
+        n.add('Destination connection ID', q.dcid, o + 1, known);
+      }
+      n.add('Spin bit', spin, o, 1);
+      n.add('Key phase', kp, o, 1);
+      q.pnLen = (b0 & 3) + 1;
+      n.add('Packet number length', q.pnLen + ' bytes', o, 1);
+      m.info = 'QUIC short header (1-RTT data), spin ' + spin + ', key phase ' + kp + (q.dcid ? ', DCID ' + q.dcid : '');
+    }
+    m.quic = q;
   }
 
   /* ---------------------------------- DHCP --------------------------------- */

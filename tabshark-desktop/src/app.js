@@ -447,6 +447,9 @@
         addrs.forEach((a, i) => en.add('Address ' + (i + 1), a, p + 8 + i * 16, 16));
         rec.segments = seg;
         rec.routes = addrs.length;
+        /* A type 0 routing header carries a list of addresses the packet must visit. It was
+           deprecated because it lets a sender choose the path, so it is worth a warning. */
+        if (rt === 0) { m.warn = true; m.warnKind = 'IPv6 source route'; }
       } else if (nh === 44) {
         const off = dv.getUint16(p + 2), more = off & 1, offBytes = (off >> 3) * 8, id = dv.getUint32(p + 4);
         en.add('Fragment offset', offBytes + ' bytes', p + 2, 2);

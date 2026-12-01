@@ -233,6 +233,19 @@
   var TREE_HEADING = { 'Flags': 'الأعلام', 'File Data': 'بيانات الملف', 'Options': 'الخيارات', 'Extension': 'الامتداد' };
   var TREE_FIELD = {
     'Source': 'المصدر',
+    'Traffic Class': 'فئة الحركة',
+    'Flow Label': 'وسم التدفق',
+    'Payload Length': 'طول الحمولة',
+    'Next Header': 'الترويسة التالية',
+    'Hop Limit': 'حد القفزات',
+    'Cur hop limit': 'حد القفزات الحالي',
+    'Router lifetime': 'عمر الموجّه',
+    'Reachable time': 'زمن الوصول',
+    'Retrans timer': 'مؤقت إعادة الإرسال',
+    'Source link-layer address': 'عنوان طبقة الوصل للمصدر',
+    'Managed': 'مُدار',
+    'Other': 'أخرى',
+    'Code': 'الرمز',
     'Prefix information': 'معلومات البادئة',
     'Prefix length': 'طول البادئة',
     'Prefix': 'البادئة',
@@ -432,6 +445,22 @@
     'Set: hosts may form addresses from it': 'مضبوط: يمكن للأجهزة تكوين عناوين منها',
     'Not set': 'غير مضبوط',
     'medium': 'متوسطة', 'high': 'عالية', 'low': 'منخفضة', 'reserved': 'محجوزة' };
+  /* A number and its unit are a value, and a reader reads the unit. ms stays: it is an SI
+     symbol like MTU, not a word. */
+  var TREE_UNIT = { seconds: 'ثانية', bytes: 'بايت', bits: 'بت' };
+  function arTreeValue(s) {
+    if (!s) return null;
+    if (TREE_VALUE[s]) return TREE_VALUE[s];
+    var m = /^(\d+) (seconds|bytes|bits)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
+    m = /^(\d+) (bytes|bits) \((\d+) (bytes|bits)\)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]] + ' (' + m[3] + ' ' + TREE_UNIT[m[4]] + ')';
+    m = /^(\d+\.\d+) (seconds|bytes|bits)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
+    m = /^(0x[0-9a-f]+) \(Managed (\d), Other (\d)\)$/i.exec(s);
+    if (m) return m[1] + ' (مُدار ' + m[2] + '، أخرى ' + m[3] + ')';
+    return null;
+  }
   window.TabSharkI18n = { getLang: getLang, pick: pick, treeLabel: function (s) { return getLang() === 'ar' ? arTreeLabel(s) : null; },
-    treeValue: function (s) { return getLang() === 'ar' && TREE_VALUE[s] ? TREE_VALUE[s] : null; } };
+    treeValue: function (s) { return getLang() === 'ar' ? arTreeValue(s) : null; } };
 })();

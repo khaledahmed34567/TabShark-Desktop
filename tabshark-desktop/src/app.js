@@ -1707,7 +1707,7 @@
   }
 
   /* ----------------------------------- DNS --------------------------------- */
-  const DNS_T = { 1: 'A', 2: 'NS', 5: 'CNAME', 6: 'SOA', 12: 'PTR', 15: 'MX', 16: 'TXT', 28: 'AAAA', 33: 'SRV', 41: 'OPT', 65: 'HTTPS', 255: 'ANY' };
+  const DNS_T = { 1: 'A', 2: 'NS', 5: 'CNAME', 6: 'SOA', 12: 'PTR', 15: 'MX', 16: 'TXT', 28: 'AAAA', 33: 'SRV', 41: 'OPT', 43: 'DS', 46: 'RRSIG', 48: 'DNSKEY', 64: 'SVCB', 65: 'HTTPS', 257: 'CAA', 255: 'ANY' };
   const DNS_RC = ['No error', 'Format error', 'Server failure', 'No such name', 'Not implemented', 'Refused'];
   const DNS_OP = { 0: 'Standard query', 1: 'Inverse query', 2: 'Server status request', 4: 'Notify', 5: 'Update' };
 
@@ -1814,6 +1814,39 @@
     else if (type === 15 && rl >= 3) { const pr = dv.getUint16(p); txt = pr + ' ' + dnsName(d, p + 2, base, end).name; kind = 'Mail Exchange'; }
     else if (type === 16 && rl >= 1) { txt = ascii(d, p + 1, p + rl); kind = 'TXT'; }
     else if (type === 6) { txt = dnsName(d, p, base, end).name; kind = 'Primary name server'; }
+    else if (type === 64 || type === 65) {
+      /* SVCB and HTTPS records say where a service really lives and how to reach it: the
+         priority, the target name, and parameters such as the ALPN list and address hints. A
+         CDN changes these constantly, so a capture shows what the resolver actually got. */
+      const prio = dv.getUint16(p);
+      const tgt = dnsName(d, p + 2, base, end);
+      const svc = { name: nm.name, type: tn, priority: prio, target: tgt.name, alpn: [], port: null, ipv4: [], ipv6: [], ech: 0, keys: [] };
+      let q = tgt.next;
+      while (q + 4 <= p + rl) {
+        const key = dv.getUint16(q), vlen = dv.getUint16(q + 2);
+        const vstart = q + 4, vend = Math.min(vstart + vlen, p + rl);
+        svc.keys.push(key);
+        if (key === 1) {
+          let a = vstart;
+          while (a < vend) { const l = d[a]; svc.alpn.push(derStr(d, a + 1, Math.min(l, vend - a - 1))); a += 1 + l; }
+        } else if (key === 3 && vlen === 2) svc.port = dv.getUint16(vstart);
+        else if (key === 4) { for (let a = vstart; a + 4 <= vend; a += 4) svc.ipv4.push(ip4(d, a)); }
+        else if (key === 6) { for (let a = vstart; a + 16 <= vend; a += 16) svc.ipv6.push(ip6(d, a)); }
+        else if (key === 5) svc.ech = vlen;
+        q = vend;
+      }
+      kids.push(svc);
+      c.m.svcb = c.m.svcb || [];
+      c.m.svcb.push(svc);
+      txt = 'priority ' + prio + ' ' + (tgt.name || '.') + (svc.alpn.length ? ' alpn=' + svc.alpn.join('/') : '') + (svc.port ? ' port ' + svc.port : '') + (svc.ipv4.length ? ' ' + svc.ipv4.join(',') : '');
+      kind = tn + ' record';
+    }
+    else if (type === 41) {
+      const udpSize = cls, extRc = (ttl >>> 24) & 255, ver = (ttl >>> 16) & 255, flags = ttl & 0xffff;
+      txt = 'EDNS0 udp ' + udpSize + (flags & 0x8000 ? ' DO' : '') + (ver ? ' version ' + ver : '');
+      kind = 'EDNS0 option';
+      c.m.edns = { udpSize: udpSize, version: ver, do: !!(flags & 0x8000) };
+    }
     const rn = sec.add(nm.name + ': type ' + tn + ', class ' + (cls === 1 ? 'IN' : cls) + (txt ? ', ' + (kind === 'Address' ? 'addr ' : '') + txt : ''), '', start, p + rl - start);
     rn.add('Name', nm.name, start, nm.next - start);
     rn.add('Type', tn + ' (' + type + ')', nm.next, 2);

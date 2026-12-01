@@ -286,6 +286,41 @@
       '<h2 class="xtitle">' + esc(t('Toolbox')) + '</h2><div class="xtb"><nav class="xtbnav"><input type="search" class="xtbsearch" placeholder="' + esc(t('Search tools')) + '" aria-label="' + esc(t('Search tools')) + '"><div class="xtblist"></div></nav><section class="xtbmain" aria-live="polite"></section></div></div>';
     document.body.appendChild(el);
     var list = el.querySelector('.xtblist'), main = el.querySelector('.xtbmain'), search = el.querySelector('.xtbsearch'), cur = null;
+    /* the dialog is usable from the keyboard alone: it takes focus when it opens, Escape
+       closes it and puts focus back where it came from, the arrow keys walk the tool list,
+       and Tab stays inside the dialog instead of wandering into the page behind it. */
+    var prevFocus = document.activeElement;
+    function close() {
+      el.remove();
+      try { if (prevFocus && prevFocus.focus && document.contains(prevFocus)) prevFocus.focus(); } catch (e) { /* gone */ }
+    }
+    function items() { return Array.prototype.slice.call(list.querySelectorAll('.xtbitem')); }
+    function focusables() {
+      return Array.prototype.slice.call(el.querySelectorAll('button, input, select, textarea')).filter(function (x) { return !x.disabled && x.type !== 'hidden'; });
+    }
+    function move(step) {
+      var all = items(); if (!all.length) return;
+      var i = all.indexOf(document.activeElement);
+      var next = i < 0 ? (step > 0 ? 0 : all.length - 1) : (i + step + all.length) % all.length;
+      all[next].focus();
+    }
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); close(); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); move(1); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); move(-1); return; }
+      if (e.key === 'Home' && document.activeElement && document.activeElement.classList.contains('xtbitem')) {
+        e.preventDefault(); var a = items(); if (a.length) a[0].focus(); return;
+      }
+      if (e.key === 'End' && document.activeElement && document.activeElement.classList.contains('xtbitem')) {
+        e.preventDefault(); var b = items(); if (b.length) b[b.length - 1].focus(); return;
+      }
+      if (e.key === 'Tab') {
+        var f = focusables(); if (!f.length) return;
+        var first = f[0], last = f[f.length - 1];
+        if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+        else if (e.shiftKey && (document.activeElement === first || !el.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
+      }
+    });
     function renderList() {
       var q = search.value.trim().toLowerCase();
       var show = TOOLS.filter(function (x) { return !q || x.n.toLowerCase().indexOf(q) >= 0 || t(x.n).toLowerCase().indexOf(q) >= 0; });
@@ -306,13 +341,14 @@
     el.addEventListener('input', function (e) { if (e.target.closest('.xtbform')) run(); });
     el.addEventListener('change', function (e) { if (e.target.closest('.xtbform')) run(); });
     el.addEventListener('click', function (e) {
-      if (e.target.closest('[data-xclose]')) { el.remove(); return; }
+      if (e.target.closest('[data-xclose]')) { close(); return; }
       var ti = e.target.closest('[data-tool]'); if (ti) { pick(ti.getAttribute('data-tool')); return; }
-      var f = e.target.closest('[data-f]'); if (f) { App.setFilter(f.getAttribute('data-f')); el.remove(); return; }
-      var n = e.target.closest('[data-no]'); if (n) { var no = Number(n.getAttribute('data-no')); el.remove(); if (window.TabSharkExtras && window.TabSharkExtras.jumpTo) window.TabSharkExtras.jumpTo(no); return; }
+      var f = e.target.closest('[data-f]'); if (f) { App.setFilter(f.getAttribute('data-f')); close(); return; }
+      var n = e.target.closest('[data-no]'); if (n) { var no = Number(n.getAttribute('data-no')); close(); if (window.TabSharkExtras && window.TabSharkExtras.jumpTo) window.TabSharkExtras.jumpTo(no); return; }
       var c = e.target.closest('[data-copy]'); if (c) { var txt = c.getAttribute('data-copy'); try { navigator.clipboard.writeText(txt); } catch (x) { /* clipboard blocked */ } c.textContent = t('Copied'); }
     });
     renderList(); pick(startId || (pk().length ? 'overview' : 'subnet'));
+    try { search.focus(); } catch (e) { /* nothing to focus */ }
     return el;
   }
   function addButton() {

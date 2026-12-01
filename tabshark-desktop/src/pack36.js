@@ -249,7 +249,7 @@
     if (m) return FSI + m[1] + PDI + ' = ' + FSI + 'Z' + PDI + ': محجوز (' + m[2] + ')';
     /* bit-field rows: the bit pattern and the value stay, the label between them moves */
     m = /^(.*) = ([^:]+): (.*)$/.exec(s);
-    if (m && TREE_FIELD[m[2]]) return FSI + m[1] + PDI + ' = ' + TREE_FIELD[m[2]] + ': ' + FSI + m[3] + PDI;
+    if (m && TREE_FIELD[m[2]]) return FSI + m[1] + PDI + ' = ' + TREE_FIELD[m[2]] + ': ' + FSI + (arTreeValue(m[3]) || m[3]) + PDI;
     return null;
   }
 
@@ -270,30 +270,9 @@
     if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
     m = /^(\d+) (bytes|bits) \((\d+) (bytes|bits)\)$/.exec(s);
     if (m) return m[1] + ' ' + TREE_UNIT[m[2]] + ' (' + m[3] + ' ' + TREE_UNIT[m[4]] + ')';
-    m = /^(\d+\.\d+) (seconds|bytes|bits)$/.exec(s);
-    if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
-    m = /^(0x[0-9a-f]+) \(Managed (\d), Other (\d)\)$/i.exec(s);
-    if (m) return m[1] + ' (مُدار ' + m[2] + '، أخرى ' + m[3] + ')';
-    return null;
-  }
-
-  /* Values are never translated, with one exception the web build made on purpose: the SNMP
-     clear-text sentence, which is prose a reader is meant to read rather than a captured value. */
-  var TREE_VALUE = { 'Anyone who can read this capture can query the device with it': 'أي شخص يمكنه قراءة هذا الالتقاط يستطيع الاستعلام من الجهاز به',
-    'Set: the prefix is on this link': 'مضبوط: البادئة على هذه الوصلة',
-    'Set: hosts may form addresses from it': 'مضبوط: يمكن للأجهزة تكوين عناوين منها',
-    'Not set': 'غير مضبوط',
-    'medium': 'متوسطة', 'high': 'عالية', 'low': 'منخفضة', 'reserved': 'محجوزة' };
-  /* A number and its unit are a value, and a reader reads the unit. ms stays: it is an SI
-     symbol like MTU, not a word. */
-  var TREE_UNIT = { seconds: 'ثانية', bytes: 'بايت', bits: 'بت' };
-  function arTreeValue(s) {
-    if (!s) return null;
-    if (TREE_VALUE[s]) return TREE_VALUE[s];
-    var m = /^(\d+) (seconds|bytes|bits)$/.exec(s);
-    if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
-    m = /^(\d+) (bytes|bits) \((\d+) (bytes|bits)\)$/.exec(s);
-    if (m) return m[1] + ' ' + TREE_UNIT[m[2]] + ' (' + m[3] + ' ' + TREE_UNIT[m[4]] + ')';
+    /* "20 bytes (5)": the parenthesised number counts 32-bit words, so it stays a bare number */
+    m = /^(\d+) (bytes|bits) \((\d+)\)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]] + ' (' + m[3] + ')';
     m = /^(\d+\.\d+) (seconds|bytes|bits)$/.exec(s);
     if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
     m = /^(0x[0-9a-f]+) \(Managed (\d), Other (\d)\)$/i.exec(s);
@@ -303,20 +282,26 @@
 
   function isAr() {
     try {
-      if (document.documentElement.classList.contains('ar')) return true;
+      var de = document.documentElement;
+      if (de.classList.contains('ar') || de.getAttribute('lang') === 'ar') return true;
       return localStorage.getItem('tabshark.lang') === 'ar';
     } catch (e) { return false; }
   }
-  window.TabSharkTreeAr = {
+  var treeArApi = {
     label: function (s) { return isAr() ? arTreeLabel(s) : null; },
     value: function (s) { return isAr() ? arTreeValue(s) : null; }
   };
+  window.TabSharkTreeAr = treeArApi;
+  /* the web page reads the same two functions off TabSharkI18n; keep one implementation behind
+     both names so a unit fix cannot land on only one of them */
+  window.TabSharkI18n = { getLang: function () { return isAr() ? 'ar' : 'en'; },
+    treeLabel: treeArApi.label, treeValue: treeArApi.value };
 
   /* Value cells are monospace and a monospace font cannot shape Arabic, so the tree and the
      metas get a stack whose first fonts shape Arabic, with the monospace faces behind them. */
   try {
     var st = document.createElement('style');
-    st.textContent = "html.ar #tree .tl, html.ar #tree .tv, html.ar #hex, html.ar #hex-meta, html.ar #list-meta, html.ar #st-main, html.ar #st-field { font-family: 'Noto Naskh Arabic', 'Segoe UI', 'Tahoma', 'Geeza Pro', ui-monospace, monospace; }";
+    st.textContent = "html.ar #tree .tl, html.ar #tree .tv, html.ar #hex, html.ar #hex-meta, html.ar #list-meta, html.ar #st-main, html.ar #st-field, html[lang=\"ar\"] #tree .tl, html[lang=\"ar\"] #tree .tv, html[lang=\"ar\"] #hex, html[lang=\"ar\"] #hex-meta, html[lang=\"ar\"] #list-meta { font-family: 'Noto Naskh Arabic', 'Segoe UI', 'Tahoma', 'Geeza Pro', ui-monospace, monospace; }";
     document.head.appendChild(st);
   } catch (e) { /* style refused: the words still translate, only the shaping suffers */ }
 })();

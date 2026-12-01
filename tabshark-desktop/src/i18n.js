@@ -434,7 +434,7 @@
     if (m) return FSI + m[1] + PDI + ' = ' + FSI + 'Z' + PDI + ': محجوز (' + m[2] + ')';
     /* bit-field rows: the bit pattern and the value stay, the label between them moves */
     m = /^(.*) = ([^:]+): (.*)$/.exec(s);
-    if (m && TREE_FIELD[m[2]]) return FSI + m[1] + PDI + ' = ' + TREE_FIELD[m[2]] + ': ' + FSI + m[3] + PDI;
+    if (m && TREE_FIELD[m[2]]) return FSI + m[1] + PDI + ' = ' + TREE_FIELD[m[2]] + ': ' + FSI + (arTreeValue(m[3]) || m[3]) + PDI;
     return null;
   }
 
@@ -455,6 +455,9 @@
     if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
     m = /^(\d+) (bytes|bits) \((\d+) (bytes|bits)\)$/.exec(s);
     if (m) return m[1] + ' ' + TREE_UNIT[m[2]] + ' (' + m[3] + ' ' + TREE_UNIT[m[4]] + ')';
+    /* "20 bytes (5)": the parenthesised number counts 32-bit words, so it stays a bare number */
+    m = /^(\d+) (bytes|bits) \((\d+)\)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]] + ' (' + m[3] + ')';
     m = /^(\d+\.\d+) (seconds|bytes|bits)$/.exec(s);
     if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
     m = /^(0x[0-9a-f]+) \(Managed (\d), Other (\d)\)$/i.exec(s);

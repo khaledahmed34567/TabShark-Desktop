@@ -152,3 +152,14 @@ test('the toolkit tool puts each router offer on one line', async () => {
   assert.equal(out.sum[1][1], 1, 'one prefix');
   w.close();
 });
+
+test('in Arabic the tool cells carry their unit, and MTU stays a bare number', async () => {
+  const w = await loaded('ar', [raFrame()]);
+  w.eval(read('pack37.js'));
+  const out = w.TabSharkPack37.routers(w.TabSharkInternals.state.packets);
+  const row = out.rows[0].c;
+  assert.equal(row[2], '2592000 ثانية', 'the valid lifetime carries its unit');
+  assert.equal(row[3], '604800 ثانية', 'the preferred lifetime too');
+  assert.equal(row[4], 1500, 'MTU stays a number: it is an SI symbol');
+  w.close();
+});

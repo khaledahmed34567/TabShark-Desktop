@@ -71,6 +71,43 @@
     return s;
   }
 
+
+  /* MD5. Only used for JA3 / JA3S TLS fingerprints; WebCrypto does not offer MD5
+     and the input is always a short ASCII string, so bytes come from charCodeAt. */
+  function md5(str) {
+    const K = [], S = [7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+      5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+      4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+      6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21];
+    for (let i = 0; i < 64; i++) K[i] = Math.floor(Math.abs(Math.sin(i + 1)) * 4294967296) | 0;
+    const bytes = [];
+    for (let i = 0; i < str.length; i++) bytes.push(str.charCodeAt(i) & 255);
+    const bitLen = bytes.length * 8;
+    bytes.push(0x80);
+    while (bytes.length % 64 !== 56) bytes.push(0);
+    for (let i = 0; i < 8; i++) bytes.push(Math.floor(bitLen / Math.pow(2, 8 * i)) & 255);
+    let a0 = 0x67452301, b0 = 0xefcdab89 | 0, c0 = 0x98badcfe | 0, d0 = 0x10325476;
+    const rol = (x, n) => ((x << n) | (x >>> (32 - n))) | 0;
+    for (let off = 0; off < bytes.length; off += 64) {
+      const M = [];
+      for (let j = 0; j < 16; j++) M[j] = bytes[off + j * 4] | (bytes[off + j * 4 + 1] << 8) | (bytes[off + j * 4 + 2] << 16) | (bytes[off + j * 4 + 3] << 24);
+      let A = a0, B = b0, C = c0, D = d0;
+      for (let i = 0; i < 64; i++) {
+        let F, g;
+        if (i < 16) { F = (B & C) | (~B & D); g = i; }
+        else if (i < 32) { F = (D & B) | (~D & C); g = (5 * i + 1) % 16; }
+        else if (i < 48) { F = B ^ C ^ D; g = (3 * i + 5) % 16; }
+        else { F = C ^ (B | ~D); g = (7 * i) % 16; }
+        const tmp = D; D = C; C = B;
+        B = (B + rol((A + F + K[i] + M[g]) | 0, S[i])) | 0;
+        A = tmp;
+      }
+      a0 = (a0 + A) | 0; b0 = (b0 + B) | 0; c0 = (c0 + C) | 0; d0 = (d0 + D) | 0;
+    }
+    const w = (n) => { let out = ''; for (let i = 0; i < 4; i++) out += ((n >>> (8 * i)) & 255).toString(16).padStart(2, '0'); return out; };
+    return w(a0) + w(b0) + w(c0) + w(d0);
+  }
+
   function ascii(d, s, e) {
     let out = '';
     for (let i = s; i < e; i++) out += d[i] >= 32 && d[i] < 127 ? String.fromCharCode(d[i]) : '.';
@@ -235,8 +272,9 @@
     const sha = mac(d, o + 8), spa = ip4(d, o + 14), tha = mac(d, o + 18), tpa = ip4(d, o + 24);
     m.proto = 'ARP'; m.protos.push('arp');
     if (m.ethDst === BCAST) m.dst = 'Broadcast';
+    m.arp = { op, sha, spa, tha, tpa, grat: (op === 1 || op === 2) && spa === tpa };
     if (op === 1) m.info = spa === tpa ? 'Gratuitous ARP for ' + tpa + ' (Request)' : 'Who has ' + tpa + '? Tell ' + spa;
-    else if (op === 2) m.info = spa + ' is at ' + sha;
+    else if (op === 2) m.info = spa === tpa ? 'Gratuitous ARP: ' + spa + ' announces itself at ' + sha : spa + ' is at ' + sha;
     else m.info = 'ARP opcode ' + op;
     const n = c.root.add('Address Resolution Protocol (' + (op === 1 ? 'request' : op === 2 ? 'reply' : 'opcode ' + op) + ')', '', o, 28);
     n.add('Hardware type', (hw === 1 ? 'Ethernet' : 'Unknown') + ' (' + hw + ')', o, 2);
@@ -248,6 +286,7 @@
     n.add('Sender IP address', spa, o + 14, 4);
     n.add('Target MAC address', tha, o + 18, 6);
     n.add('Target IP address', tpa, o + 24, 4);
+    if (m.arp.grat) n.add('Gratuitous ARP', 'Announces or defends an address instead of answering a question', o, 0);
   }
 
   /* ---------------------------------- IPv4 --------------------------------- */
@@ -676,6 +715,7 @@
   const TLS_CT = { 20: 'Change Cipher Spec', 21: 'Alert', 22: 'Handshake Protocol', 23: 'Application Data' };
   const TLS_HS = { 0: 'Hello Request', 1: 'Client Hello', 2: 'Server Hello', 4: 'New Session Ticket', 8: 'Encrypted Extensions', 11: 'Certificate', 12: 'Server Key Exchange', 13: 'Certificate Request', 14: 'Server Hello Done', 15: 'Certificate Verify', 16: 'Client Key Exchange', 20: 'Finished' };
   const TLS_EXT = { 0: 'server_name', 5: 'status_request', 10: 'supported_groups', 11: 'ec_point_formats', 13: 'signature_algorithms', 16: 'application_layer_protocol_negotiation', 23: 'extended_master_secret', 35: 'session_ticket', 43: 'supported_versions', 45: 'psk_key_exchange_modes', 51: 'key_share', 65281: 'renegotiation_info' };
+  const TLS_GROUP = { 22: 'secp256k1', 23: 'secp256r1', 24: 'secp384r1', 25: 'secp521r1', 29: 'x25519', 256: 'ffdhe2048', 257: 'ffdhe3072', 25497: 'x25519kyber768' };
   const TLS_CS = { 0x1301: 'TLS_AES_128_GCM_SHA256', 0x1302: 'TLS_AES_256_GCM_SHA384', 0x1303: 'TLS_CHACHA20_POLY1305_SHA256', 0xc02b: 'TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256', 0xc02f: 'TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256', 0xc02c: 'TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384', 0xc030: 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384', 0xcca9: 'TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305_SHA256', 0xcca8: 'TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256', 0x009c: 'TLS_RSA_WITH_AES_128_GCM_SHA256', 0x002f: 'TLS_RSA_WITH_AES_128_CBC_SHA', 0x0035: 'TLS_RSA_WITH_AES_256_CBC_SHA' };
 
   function tlsDetect(d, o, end) {
@@ -748,6 +788,8 @@
     const { d, dv, m } = c;
     const ver = dv.getUint16(r);
     st.hsVer = ver;
+    st.ja3 = { ver, ciphers: [], exts: [], curves: [], formats: [] };
+    st.alpn = '';
     n.add('Version', (TLSV[ver] || 'Unknown') + ' (' + hex(ver, 4) + ')', r, 2); r += 2;
     n.add('Random', hexStr(d, r, r + 8) + '...', r, 32); r += 32;
     const sl = d[r];
@@ -760,15 +802,39 @@
     for (let i = 0; i < csl; i += 2) {
       const id = dv.getUint16(r + i);
       cs.add('Cipher Suite: ' + (TLS_CS[id] || 'Unknown') + ' (' + hex(id, 4) + ')', '', r + i, 2);
+      st.ja3.ciphers.push(id);
     }
     r += csl;
     const cm = d[r];
     n.add('Compression Methods Length', cm, r, 1); r += 1;
     n.add('Compression Methods', cm + ' method(s)', r, cm); r += cm;
-    if (r + 2 > hend) return;
+    if (r + 2 > hend) { finishJa3(c, n, st); return; }
     const el = dv.getUint16(r);
     n.add('Extensions Length', el, r, 2); r += 2;
-    extensions(c, n, r, Math.min(r + el, hend), true, st);
+    try { extensions(c, n, r, Math.min(r + el, hend), true, st); } finally { finishJa3(c, n, st); }
+  }
+
+  /* JA3 is the MD5 of version,ciphers,extensions,curves,point formats - the order matters,
+     which is why it identifies a TLS stack and not just a browser version. */
+  function finishJa3(c, n, st) {
+    const j = st.ja3; if (!j) return;
+    st.ja3 = null;
+    const raw = [j.ver, j.ciphers.join('-'), j.exts.join('-'), j.curves.join('-'), j.formats.join('-')].join(',');
+    const hash = md5(raw);
+    const m = c.m;
+    m.ja3 = { hash, raw, ver: j.ver, ciphers: j.ciphers.length, exts: j.exts.length, sni: m.sni || '', alpn: st.alpn || '' };
+    n.add('JA3 fingerprint', hash, 0, 0);
+    n.add('JA3 string', raw, 0, 0);
+  }
+
+  function finishJa3s(c, n, st) {
+    const j = st.ja3s; if (!j) return;
+    st.ja3s = null;
+    const raw = [j.ver, j.cipher, j.exts.join('-')].join(',');
+    const hash = md5(raw);
+    c.m.ja3s = { hash, raw, ver: j.ver, cipher: j.cipher };
+    n.add('JA3S fingerprint', hash, 0, 0);
+    n.add('JA3S string', raw, 0, 0);
   }
 
   function serverHello(c, n, r, hend, st) {
@@ -783,17 +849,20 @@
     r += sl;
     const cs = dv.getUint16(r);
     n.add('Cipher Suite', (TLS_CS[cs] || 'Unknown') + ' (' + hex(cs, 4) + ')', r, 2); r += 2;
+    st.ja3s = { ver: st.hsVer, cipher: cs, exts: [] };
     n.add('Compression Method', d[r] === 0 ? 'null (0)' : d[r], r, 1); r += 1;
-    if (r + 2 > hend) return;
+    if (r + 2 > hend) { finishJa3s(c, n, st); return; }
     const el = dv.getUint16(r);
     n.add('Extensions Length', el, r, 2); r += 2;
-    extensions(c, n, r, Math.min(r + el, hend), false, st);
+    try { extensions(c, n, r, Math.min(r + el, hend), false, st); } finally { finishJa3s(c, n, st); }
   }
 
   function extensions(c, n, r, eend, isClient, st) {
     const { d, dv, m } = c;
     while (r + 4 <= eend) {
       const t = dv.getUint16(r), l = dv.getUint16(r + 2);
+      if (isClient && st.ja3) st.ja3.exts.push(t);
+      if (!isClient && st.ja3s) st.ja3s.exts.push(t);
       const en = n.add('Extension: ' + (TLS_EXT[t] || 'type ' + t) + ' (len=' + l + ')', '', r, Math.min(4 + l, eend - r));
       en.add('Type', (TLS_EXT[t] || 'Unknown') + ' (' + t + ')', r, 2);
       en.add('Length', l, r + 2, 2);
@@ -815,10 +884,21 @@
           if (v === 0x0304) st.ver13 = true;
           en.add('Supported Version', TLSV[v] || hex(v, 4), b, 2);
         }
+      } else if (t === 10 && isClient && l >= 2) {
+        const gl = dv.getUint16(b), groups = [];
+        for (let i = 0; i + 1 < gl && b + 2 + i + 1 < eend; i += 2) groups.push(dv.getUint16(b + 2 + i));
+        if (st.ja3) st.ja3.curves = groups;
+        en.add('Supported Groups (' + groups.length + ')', groups.map((g) => TLS_GROUP[g] || String(g)).join(', '), b, l);
+      } else if (t === 11 && isClient && l >= 1) {
+        const fl2 = d[b], formats = [];
+        for (let i = 0; i < fl2 && b + 1 + i < eend; i++) formats.push(d[b + 1 + i]);
+        if (st.ja3) st.ja3.formats = formats;
+        en.add('EC Point Formats', formats.join(', '), b, l);
       } else if (t === 16 && isClient && l > 2) {
         const names = [];
         let q = b + 2;
         while (q < b + 2 + dv.getUint16(b) && q < eend) { const sl = d[q]; names.push(ascii(d, q + 1, q + 1 + sl)); q += 1 + sl; }
+        st.alpn = names.join(',');
         en.add('ALPN Protocols', names.join(', '), b, l);
       }
       r += 4 + l;

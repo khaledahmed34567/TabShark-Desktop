@@ -148,3 +148,116 @@ test('the settings row hands over to the full account dialog', () => {
   assert.equal(w.document.getElementById('xpage'), null);
   w.close();
 });
+
+/* ---------------------------- Telegram ---------------------------- */
+function tgBoot(opts) {
+  opts = opts || {};
+  const dom = new JSDOM('<!DOCTYPE html><body></body>', { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window;
+  const AR = {}, calls = [], copied = [];
+  const status = opts.status || { linked: false, otp: false, sub: false, bot: 'tabshark_bot' };
+  w.TabSharkToolbox = { tools: [], esc: s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), addAR: m => Object.assign(AR, m), t: s => s };
+  w.TabSharkAccount = {
+    session: () => ({ email: 'khaled@example.com', uid: 'u1' }), deviceId: () => 'abcdef1234567890', isVerified: () => true,
+    sendVerification: () => {}, signOut: () => {}, show: () => {},
+    tg: (path, body) => {
+      calls.push([path, body]);
+      if (path === '/tg/status') return Promise.resolve(status);
+      if (path === '/tg/code') return Promise.resolve({ code: 'ABCD2345', minutes: 10, bot: 'tabshark_bot' });
+      if (path === '/tg/prefs') return Promise.resolve({ otp: !!(body && body.otp) });
+      return Promise.resolve({ ok: true });
+    }
+  };
+  w.tabshark = { isDesktop: true, openExternal: u => calls.push(['open', u]), copyText: t => copied.push(t), onMenu: () => {} };
+  w.confirm = () => !!opts.confirm;
+  w.eval(PAGE);
+  return { w, calls, copied };
+}
+const flush = async () => { for (let i = 0; i < 4; i++) await Promise.resolve(); };
+
+test('an unlinked account offers the link button and asks the worker for the status', async () => {
+  const { w, calls } = tgBoot();
+  w.TabSharkPages.open('account');
+  await flush();
+  assert.equal(calls[0][0], '/tg/status');
+  assert.ok(w.document.getElementById('xp-tg-linkrow').hidden === false);
+  assert.ok(w.document.getElementById('xp-tg-codebox').hidden);
+  assert.ok(w.document.getElementById('xp-tg-on').hidden);
+  assert.ok(w.document.getElementById('xp-tg-otp').checked === false, 'codes in the bot are off by default');
+  w.close();
+});
+
+test('the code, the copy button and the deep link use the bot address, never the app origin', async () => {
+  const { w, calls, copied } = tgBoot();
+  w.TabSharkPages.open('account');
+  await flush();
+  w.document.querySelector('[data-xp="tg-code"]').click();
+  await flush();
+  assert.equal(JSON.stringify(calls[1]), JSON.stringify(['/tg/code', { lang: 'en' }]));
+  assert.equal(w.document.getElementById('xp-tg-code').textContent, 'ABCD2345');
+  assert.ok(w.document.getElementById('xp-tg-linkrow').hidden, 'the link button gives way to the code');
+  assert.ok(w.document.getElementById('xp-tg-codebox').hidden === false);
+  w.document.querySelector('[data-xp="tg-copy"]').click();
+  assert.equal(JSON.stringify(copied), JSON.stringify(['ABCD2345']));
+  const open = w.document.querySelector('[data-xp="tg-open"]');
+  assert.equal(open.getAttribute('data-href'), 'https://t.me/tabshark_bot?start=ABCD2345');
+  open.click();
+  assert.equal(JSON.stringify(calls[calls.length - 1]), JSON.stringify(['open', 'https://t.me/tabshark_bot?start=ABCD2345']));
+  w.close();
+});
+
+test('a linked account shows the unlink button and unlinks only after the confirm', async () => {
+  const { w, calls } = tgBoot({ status: { linked: true, otp: true, sub: false, bot: 'tabshark_bot' }, confirm: false });
+  w.TabSharkPages.open('account');
+  await flush();
+  assert.ok(w.document.getElementById('xp-tg-on').hidden === false);
+  assert.ok(w.document.getElementById('xp-tg-linkrow').hidden);
+  assert.ok(w.document.getElementById('xp-tg-otp').checked, 'the saved preference is shown');
+  w.document.querySelector('[data-xp="tg-unlink"]').click();
+  await flush();
+  assert.ok(!calls.some(c => c[0] === '/tg/unlink'), 'declining the confirm sends nothing');
+  w.confirm = () => true;
+  w.document.querySelector('[data-xp="tg-unlink"]').click();
+  await flush();
+  assert.ok(calls.some(c => c[0] === '/tg/unlink'));
+  assert.ok(w.document.getElementById('xp-tg-on').hidden, 'back to the link button');
+  w.close();
+});
+
+test('the two switches save through the worker', async () => {
+  const { w, calls } = tgBoot({ status: { linked: true, otp: false, sub: false, bot: 'tabshark_bot' } });
+  w.TabSharkPages.open('account');
+  await flush();
+  const otp = w.document.getElementById('xp-tg-otp');
+  otp.checked = true; otp.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await flush();
+  assert.equal(JSON.stringify(calls.filter(c => c[0] === '/tg/prefs').pop()), JSON.stringify(['/tg/prefs', { otp: true }]));
+  const news = w.document.getElementById('xp-tg-news');
+  news.checked = true; news.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await flush();
+  assert.equal(JSON.stringify(calls.filter(c => c[0] === '/tg/news').pop()), JSON.stringify(['/tg/news', { sub: true, lang: 'en' }]));
+  w.close();
+});
+
+test('a bot address from the worker is turned into an absolute t.me link', async () => {
+  const { w } = tgBoot({ status: { linked: true, otp: false, sub: false, bot: '@tabshark_bot' } });
+  w.TabSharkPages.open('account');
+  await flush();
+  assert.equal(w.document.querySelector('[data-xp="tg-bot"]').getAttribute('data-href'), 'https://t.me/tabshark_bot');
+  w.close();
+});
+
+test('a worker that is not deployed says so quietly instead of failing the page', async () => {
+  const dom = new JSDOM('<!DOCTYPE html><body></body>', { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window;
+  w.TabSharkToolbox = { tools: [], esc: s => String(s), addAR: () => {}, t: s => s };
+  const err = new Error('off'); err.code = 'off';
+  w.TabSharkAccount = { session: () => ({ email: 'a@b.c' }), deviceId: () => 'abcdef1234567890', isVerified: () => true, tg: () => Promise.reject(err), show: () => {}, signOut: () => {}, sendVerification: () => {} };
+  w.tabshark = { isDesktop: true, openExternal: () => {}, copyText: () => {}, onMenu: () => {} };
+  w.eval(PAGE);
+  w.TabSharkPages.open('account');
+  await flush();
+  assert.match(w.document.getElementById('xp-tg-note').textContent, /not available right now/);
+  assert.ok(w.document.getElementById('xp-tg-codebox').hidden, 'no code box when the bot is off');
+  dom.window.close();
+});

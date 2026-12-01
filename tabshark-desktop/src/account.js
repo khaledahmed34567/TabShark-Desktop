@@ -158,6 +158,27 @@
       localStorage.setItem(DKEY, d); return d; } catch (e) { return 'dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'; }
   }
   function devTokKey(uid) { return 'tabshark.devtok.' + uid; }
+
+  /* Telegram bot: the same Worker routes the web account page uses (tabshark.qd.je/app/account).
+     Every call carries the trusted device pair (deviceId + deviceToken) the Worker requires. */
+  async function tgCall(path, body) {
+    var s = session(); if (!s) throw fail('Sign in again.', 'nosession');
+    var id = deviceId(), tok = '';
+    try { tok = localStorage.getItem(devTokKey(s.uid)) || ''; } catch (e) { /* none */ }
+    if (!id || !tok) throw fail('Confirm this device again.', 'device');
+    var res, data = {}, auth = await token();
+    try {
+      res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth }, body: JSON.stringify(Object.assign({ deviceId: id, deviceToken: tok }, body || {})) });
+    } catch (e) { throw fail('No internet connection.', 'net'); }
+    /* not deployed answers 501, unknown routes answer 404: both are the quiet "not available" state */
+    if (res.status === 501 || res.status === 404) throw fail('The bot is not available right now. Try later.', 'off');
+    if (res.status === 401) throw fail('Sign in again.', 'auth');
+    if (res.status === 403) throw fail('Confirm this device again.', 'device');
+    if (res.status === 429) throw fail('Too many tries today. Try later.', 'rate');
+    try { data = await res.json(); } catch (e) { /* empty */ }
+    if (!res.ok || !data.ok) throw fail('Something went wrong. Try again.', 'gen');
+    return data;
+  }
   async function deviceCall(path, body) {
     var res, data = {};
     try { res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(body) }); }
@@ -455,6 +476,6 @@
   document.addEventListener('tabshark:unlocked', profileButton);
   setInterval(profileButton, 2000);
   if (enabled() && cfg.requireAccount !== false) { lock(true); }
-  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();

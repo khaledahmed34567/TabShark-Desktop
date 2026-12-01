@@ -1,11 +1,13 @@
 'use strict';
 /* TabShark in-app pages: Account and Features, rendered inside the app window (desktop app).
-   External links go to the system browser through the preload bridge, never inside the window. */
+   External links go to the system browser through the preload bridge, never inside the window.
+   The Telegram block mirrors the web account page (tabshark.qd.je/app/account) so the two do not drift. */
 (function () {
   var TB = window.TabSharkToolbox, A = window.TabSharkAccount;
   if (!TB) return;
   var esc = TB.esc, t = function (s) { return TB.t ? TB.t(s) : s; };
   var SITE = 'https://tabshark.qd.je/';
+  var BOT = 'tabshark_bot';
   var AR = {
     'Account': 'الحساب', 'Features': 'الميزات', 'Close': 'إغلاق', 'Signed in as': 'مسجّل الدخول باسم',
     'Verified email': 'بريد مؤكَّد', 'Email not verified yet': 'البريد غير مؤكد بعد', 'Checking the email': 'جارٍ التحقق من البريد',
@@ -20,13 +22,49 @@
     'Works offline': 'يعمل بلا إنترنت', 'Reading and analysing a capture needs no connection.': 'قراءة الالتقاط وتحليله لا يحتاج اتصالاً.',
     'Tools in this build': 'أداة في هذا الإصدار', 'Every table exports CSV and jumps to the packet it came from.': 'كل جدول يصدّر CSV وينتقل إلى الحزمة التي جاء منها.',
     'Sync and account settings': 'المزامنة وإعدادات الحساب',
-    'Support': 'الدعم', 'Write to us': 'راسلنا'
+    'Support': 'الدعم', 'Write to us': 'راسلنا',
+
+    /* Telegram, word for word from the web account page */
+    'Telegram bot': 'بوت تيليجرام',
+    'Get the same account notices as by email, and reach support and the community from Telegram with buttons, no commands.': 'تصلك تنبيهات حسابك نفسها التي تصل بالبريد، وتتواصل مع الدعم والمجتمع من تيليجرام بدون كتابة أوامر.',
+    'Link my Telegram': 'ربط حسابي بتيليجرام',
+    'Open the bot and finish linking': 'فتح البوت وإتمام الربط',
+    'Or send this code to the bot with /link': 'أو أرسل هذا الرمز للبوت بالأمر /link',
+    'Waiting for the link... code valid for ': 'بانتظار الربط... الرمز صالح ',
+    'Copy code': 'نسخ الرمز', 'Copied': 'تم النسخ',
+    '✓ The bot is linked to your account. We emailed you a confirmation.': '✓ البوت مربوط بحسابك. أرسلنا لك بريداً للتأكيد.',
+    '✓ Linked. A confirmation email is on its way.': '✓ تم الربط. وصلك بريد تأكيد.',
+    'Verification codes in the bot': 'رموز التحقق في البوت',
+    'Off by default. Email always gets them either way.': 'متوقفة افتراضياً. البريد يصلك دائماً في الحالتين.',
+    'On. Email still gets them too.': 'مفعّلة. البريد يصلك دائماً أيضاً.',
+    'TabShark news': 'أخبار TabShark',
+    'New releases and features, by email and in the bot.': 'إصدارات وميزات جديدة، على البريد وفي البوت.',
+    'Open the bot': 'فتح البوت', 'Unlink': 'فك الربط',
+    'Unlink the bot? We will email you a confirmation.': 'هل تريد فك ربط البوت؟ سنرسل لك بريد تأكيد.',
+    'Unlinked. We emailed you a confirmation.': 'تم فك الربط. أرسلنا لك بريداً للتأكيد.',
+    'Saved.': 'تم الحفظ.',
+    'The bot is not available right now. Try later.': 'البوت غير متاح الآن. حاول لاحقاً.',
+    'Too many tries today. Try later.': 'محاولات كثيرة اليوم. حاول لاحقاً.',
+    'Something went wrong. Try again.': 'حدث خطأ. حاول مرة أخرى.',
+    'No internet connection.': 'لا يوجد اتصال بالإنترنت.',
+    'Confirm this device again.': 'أكّد هذا الجهاز مرة أخرى.', 'Sign in again.': 'سجّل الدخول مرة أخرى.',
+    'The code expired. Tap the button for a new one.': 'انتهى الرمز. اضغط الزر لرمز جديد.'
   };
   if (TB.addAR) TB.addAR(AR);
 
   function ext(url) {
     if (window.tabshark && window.tabshark.openExternal) { window.tabshark.openExternal(url); return; }
     try { window.open(url, '_blank', 'noopener'); } catch (e) { /* nothing else to do */ }
+  }
+
+  function copy(text) {
+    if (window.tabshark && window.tabshark.copyText) { try { window.tabshark.copyText(text); return true; } catch (e) { /* fall through */ } }
+    try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text); return true; } } catch (e) { /* fall through */ }
+    try {
+      var a = document.createElement('textarea'); a.value = text; a.setAttribute('readonly', '');
+      a.style.position = 'fixed'; a.style.opacity = '0'; document.body.appendChild(a); a.select();
+      document.execCommand('copy'); a.remove(); return true;
+    } catch (e) { return false; }
   }
 
   /* the account module answers isVerified() with a promise, so the badge starts as unknown and fills in */
@@ -58,6 +96,157 @@
     return { signed: !!s, email: (s && s.email) || '', verified: s ? verified : false, device: id.slice(0, 8) };
   }
 
+  /* ---------------------------- Telegram ---------------------------- */
+  var tg = { linked: false, otp: false, sub: false, bot: BOT, code: '', until: 0, timer: 0, poll: 0, note: '', noteKind: '' };
+
+  function tgStop() {
+    if (tg.timer) { clearInterval(tg.timer); tg.timer = 0; }
+    if (tg.poll) { clearInterval(tg.poll); tg.poll = 0; }
+  }
+
+  function tgSay(text, kind) { tg.note = text; tg.noteKind = kind || ''; paintTg(); }
+
+  function tgError(e) {
+    var code = e && e.code;
+    if (code === 'off') return t('The bot is not available right now. Try later.');
+    if (code === 'rate') return t('Too many tries today. Try later.');
+    if (code === 'net' || code === 'offline') return t('No internet connection.');
+    if (code === 'nosession' || code === 'auth') return t('Sign in again.');
+    if (code === 'device' || code === 'bad') return t('Confirm this device again.');
+    return t('Something went wrong. Try again.');
+  }
+
+  function botHref(code) {
+    var name = String(tg.bot || BOT).replace(/^.*[\/@]/, '');
+    return 'https://t.me/' + name + (code ? '?start=' + encodeURIComponent(code) : '');
+  }
+
+  function tgCall(path, body) {
+    if (!A || !A.tg) { var e = new Error('nobridge'); e.code = 'off'; return Promise.reject(e); }
+    return A.tg(path, body || {});
+  }
+
+  function paintTg() {
+    var body = document.getElementById('xp-body');
+    if (!body) return;
+    var byId = function (id) { return document.getElementById(id); };
+    var note = byId('xp-tg-note');
+    if (note) { note.textContent = tg.note; note.className = 'xmsg' + (tg.noteKind ? ' ' + tg.noteKind : ''); }
+    var linkRow = byId('xp-tg-linkrow'), box = byId('xp-tg-codebox'), on = byId('xp-tg-on');
+    var linked = !!tg.linked, waiting = !!tg.until && !linked;
+    if (linkRow) linkRow.hidden = linked || waiting;
+    if (box) box.hidden = !waiting;
+    if (on) on.hidden = !linked;
+    var codeEl = byId('xp-tg-code'); if (codeEl) codeEl.textContent = tg.code || '';
+    var openBtn = byId('xp-tg-open'); if (openBtn) openBtn.setAttribute('data-href', botHref(tg.code));
+    var botBtn = byId('xp-tg-bot'); if (botBtn) botBtn.setAttribute('data-href', botHref(''));
+    var left = byId('xp-tg-left'); if (left) left.textContent = tgLeft();
+    var otp = byId('xp-tg-otp'); if (otp) otp.checked = !!tg.otp;
+    var otpS = byId('xp-tg-otp-s'); if (otpS) otpS.textContent = t(tg.otp ? 'On. Email still gets them too.' : 'Off by default. Email always gets them either way.');
+    var news = byId('xp-tg-news'); if (news) news.checked = !!tg.sub;
+  }
+
+  function tgLeft() {
+    var s = Math.max(0, Math.round((tg.until - Date.now()) / 1000));
+    return Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+  }
+
+  function tgTick() {
+    var left = document.getElementById('xp-tg-left');
+    if (left) left.textContent = tgLeft();
+    if (!tg.until || Date.now() >= tg.until) {
+      tgStop(); tg.until = 0; tg.code = '';
+      tgSay(t('The code expired. Tap the button for a new one.'), 'err');
+    }
+  }
+
+  function tgLoad() {
+    tgCall('/tg/status', {}).then(function (st) {
+      tg.linked = !!st.linked; tg.otp = !!st.otp; tg.sub = !!st.sub;
+      if (st.bot) tg.bot = st.bot;
+      paintTg();
+    }, function (e) { tgSay(tgError(e), 'err'); });
+  }
+
+  function tgStartPoll() {
+    if (tg.poll) return;
+    tg.poll = setInterval(function () {
+      tgCall('/tg/status', {}).then(function (st) {
+        if (!st.linked) return;
+        tgStop(); tg.until = 0; tg.code = ''; tg.linked = true;
+        tg.otp = !!st.otp; tg.sub = !!st.sub;
+        tgSay(t('✓ Linked. A confirmation email is on its way.'), 'ok');
+      }, function () { /* keep waiting */ });
+    }, 5000);
+  }
+
+  function tgWire(a, b) {
+    if (a === 'tg-code') {
+      b.disabled = true;
+      tgSay('', '');
+      tgCall('/tg/code', { lang: (document.documentElement.lang === 'ar' ? 'ar' : 'en') }).then(function (r) {
+        b.disabled = false;
+        tg.code = String(r.code || '');
+        if (r.bot) tg.bot = r.bot;
+        tg.until = Date.now() + (Number(r.minutes) || 10) * 60000;
+        if (tg.timer) clearInterval(tg.timer);
+        tg.timer = setInterval(tgTick, 1000);
+        paintTg();
+        tgStartPoll();
+      }, function (e) { b.disabled = false; tgSay(tgError(e), 'err'); });
+      return true;
+    }
+    if (a === 'tg-copy') {
+      var ok = copy(tg.code || '');
+      var label = b.textContent;
+      b.textContent = ok ? t('Copied') : label;
+      setTimeout(function () { b.textContent = label; }, 1400);
+      return true;
+    }
+    if (a === 'tg-open' || a === 'tg-bot') { ext(b.getAttribute('data-href') || botHref('')); return true; }
+    if (a === 'tg-otp' || a === 'tg-news') {
+      var on = !!b.checked, was = a === 'tg-otp' ? tg.otp : tg.sub;
+      b.disabled = true;
+      var p = a === 'tg-otp' ? tgCall('/tg/prefs', { otp: on }) : tgCall('/tg/news', { sub: on, lang: (document.documentElement.lang === 'ar' ? 'ar' : 'en') });
+      p.then(function (r) {
+        b.disabled = false;
+        if (a === 'tg-otp') tg.otp = r && typeof r.otp === 'boolean' ? !!r.otp : on; else tg.sub = on;
+        tgSay(t('Saved.'), 'ok');
+      }, function (e) { b.disabled = false; b.checked = was; tgSay(tgError(e), 'err'); });
+      return true;
+    }
+    if (a === 'tg-unlink') {
+      if (!window.confirm(t('Unlink the bot? We will email you a confirmation.'))) return true;
+      b.disabled = true;
+      tgCall('/tg/unlink', {}).then(function () {
+        b.disabled = false;
+        tgStop(); tg.until = 0; tg.code = ''; tg.linked = false; tg.otp = false;
+        tgSay(t('Unlinked. We emailed you a confirmation.'), 'ok');
+      }, function (e) { b.disabled = false; tgSay(tgError(e), 'err'); });
+      return true;
+    }
+    return false;
+  }
+
+  function tgHTML() {
+    return '<h3 class="xsec">' + esc(t('Telegram bot')) + '</h3>' +
+      '<p class="xnote">' + esc(t('Get the same account notices as by email, and reach support and the community from Telegram with buttons, no commands.')) + '</p>' +
+      '<div id="xp-tg-note" class="xmsg" role="status"></div>' +
+      '<div class="xrow" id="xp-tg-linkrow"><button class="btn" type="button" data-xp="tg-code">' + esc(t('Link my Telegram')) + '</button></div>' +
+      '<div class="xp-code" id="xp-tg-codebox" hidden>' +
+      '<div class="xp-codewrap"><code id="xp-tg-code" dir="ltr"></code>' +
+      '<button class="btn ghost sm" type="button" data-xp="tg-copy">' + esc(t('Copy code')) + '</button></div>' +
+      '<p class="xnote">' + esc(t('Or send this code to the bot with /link')) + '</p>' +
+      '<p class="xnote xwait">' + esc(t('Waiting for the link... code valid for ')) + '<b id="xp-tg-left" dir="ltr">10:00</b></p>' +
+      '<div class="xrow"><button class="btn" type="button" id="xp-tg-open" data-xp="tg-open" data-href="' + esc(botHref('')) + '">' + esc(t('Open the bot and finish linking')) + '</button></div></div>' +
+      '<div id="xp-tg-on" hidden>' +
+      '<p class="xok">' + esc(t('✓ The bot is linked to your account. We emailed you a confirmation.')) + '</p>' +
+      '<div class="xrow"><button class="btn ghost" type="button" id="xp-tg-bot" data-xp="tg-bot" data-href="' + esc(botHref('')) + '">' + esc(t('Open the bot')) + '</button>' +
+      '<button class="btn ghost" type="button" data-xp="tg-unlink">' + esc(t('Unlink')) + '</button></div></div>' +
+      '<label class="xcheck"><input type="checkbox" id="xp-tg-otp" data-xp="tg-otp"><span><b>' + esc(t('Verification codes in the bot')) + '</b><i id="xp-tg-otp-s">' + esc(t('Off by default. Email always gets them either way.')) + '</i></span></label>' +
+      '<label class="xcheck"><input type="checkbox" id="xp-tg-news" data-xp="tg-news"><span><b>' + esc(t('TabShark news')) + '</b><i>' + esc(t('New releases and features, by email and in the bot.')) + '</i></span></label>';
+  }
+
   function accountHTML(st) {
     st = st || state();
     var head = '<h2 id="xp-title">' + esc(t('Account')) + '</h2>';
@@ -76,7 +265,8 @@
       (st.verified === false ? '<button class="btn" type="button" data-xp="verify">' + esc(t('Send verification email')) + '</button>' : '') +
       '<button class="btn ghost" type="button" data-xp="settings">' + esc(t('Sync and account settings')) + '</button>' +
       '<button class="btn ghost" type="button" data-xp="signout">' + esc(t('Sign out')) + '</button></div>' +
-      '<p class="xnote"><button class="mini" type="button" data-xp="devices">' + esc(t('Manage devices on the website')) + '</button></p>';
+      '<p class="xnote"><button class="mini" type="button" data-xp="devices">' + esc(t('Manage devices on the website')) + '</button></p>' +
+      tgHTML();
   }
 
   function featuresHTML() {
@@ -101,9 +291,16 @@
     var body = document.getElementById('xp-body');
     if (!cur || !body) return;
     body.innerHTML = cur.kind === 'features' ? featuresHTML() : accountHTML();
+    if (cur.kind === 'account' && state().signed) paintTg();
   }
 
-  function close() { var el = document.getElementById('xpage'); if (el) el.remove(); cur = null; }
+  function close() {
+    var el = document.getElementById('xpage');
+    if (el) el.remove();
+    cur = null;
+    tgStop();
+  }
+
   function open(kind) {
     close();
     var el = document.createElement('div');
@@ -116,7 +313,7 @@
     cur = { kind: kind === 'features' ? 'features' : 'account' };
     document.body.appendChild(el);
     render();
-    if (cur.kind === 'account' && state().signed) askVerified();
+    if (cur.kind === 'account' && state().signed) { askVerified(); tgLoad(); }
     el.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-xp]') : null;
       if (e.target === el) { close(); return; }
@@ -137,6 +334,11 @@
       if (a === 'settings') { close(); try { A.show(); } catch (x) { /* none */ } return; }
       if (a === 'devices') { ext(SITE + '#/account'); return; }
       if (a === 'support') { ext(SITE + '#/support'); return; }
+      if (tgWire(a, b)) return;
+    });
+    el.addEventListener('change', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-xp]') : null;
+      if (b) tgWire(b.getAttribute('data-xp'), b);
     });
     if (el.focus) el.focus();
     return el;

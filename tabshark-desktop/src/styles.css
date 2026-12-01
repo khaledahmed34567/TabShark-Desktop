@@ -629,3 +629,18 @@ html[data-theme="light"] { --accent-fill: #2563EB; }
 .xpage-cards .xpage-card b { display: block; margin-bottom: 3px; }
 .xpage-cards .xpage-card span { color: var(--text-2); font-size: 13.5px; }
 .xrow { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* in-app pages: Telegram block */
+.xsec { margin: 18px 0 6px; font-size: 15px; border-top: 1px solid var(--border); padding-top: 14px; }
+.xmsg { font-size: 13px; color: var(--text-2); margin: 6px 0; }
+.xmsg.ok { color: #34D399; }
+.xmsg.err { color: var(--accent-2); }
+.xok { color: #34D399; font-size: 13.5px; margin: 6px 0 8px; }
+.xp-code { margin: 6px 0 10px; }
+.xp-codewrap { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+.xp-codewrap code { font-size: 22px; letter-spacing: 3px; padding: 7px 14px; border-radius: 10px; border: 1px dashed var(--accent); background: var(--bg-2); }
+.xwait b { margin-inline-start: 6px; }
+.xcheck { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 0; cursor: pointer; }
+.xcheck input { margin-top: 3px; accent-color: var(--accent); }
+.xcheck b { display: block; font-weight: 600; }
+.xcheck i { display: block; color: var(--text-2); font-style: normal; font-size: 12.5px; }

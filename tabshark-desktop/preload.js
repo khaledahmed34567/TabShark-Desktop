@@ -14,6 +14,8 @@ contextBridge.exposeInMainWorld('tabshark', {
   onFileOpened: (cb) => { ipcRenderer.on('file-opened', (_e, payload) => cb(payload)); },
   /* open a web link in the system browser, never inside the app window */
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
+  /* copy text to the system clipboard (the Telegram link code) */
+  copyText: (text) => ipcRenderer.invoke('copy-text', text),
   /* called with 'sample' | 'close' | 'help' | 'account' | 'features' from the application menu */
   onMenu: (cb) => { ipcRenderer.on('menu', (_e, action) => cb(action)); }
 });

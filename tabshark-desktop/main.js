@@ -1,7 +1,7 @@
 'use strict';
 /* TabShark desktop: main process.
    Window, native file dialog, file association (.pcap / .pcapng / .cap), menu. */
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, clipboard } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const fsSync = require('fs');
@@ -59,6 +59,9 @@ async function sendFile(filePath) {
 }
 
 /* a web link the page asks for opens in the system browser, not inside the app window */
+/* the copy button on the in-app account page: the page has no Node access, so it asks here */
+ipcMain.handle('copy-text', (_e, text) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 4096)); return true; });
+
 ipcMain.handle('open-external', (_e, url) => {
   if (typeof url === 'string' && /^https:\/\/[^\s]+$/i.test(url)) return shell.openExternal(url);
   return false;

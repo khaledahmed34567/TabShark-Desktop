@@ -39,6 +39,8 @@
       'An ICMP redirect says a host picked the wrong first hop and names another router to send a destination through. Nothing in the message is authenticated, so anyone who can send one can move a host\'s traffic through a machine of their choosing, and a host that keeps receiving them is either badly routed or being steered. This table lists every redirect by sender and gateway, the kind of redirect, the destination it concerns and how many times it was sent.',
       'إعادة توجيه ICMP تقول إن الجهاز اختار بوابة أولى خاطئة وتذكر راوتر آخر لإرسال وجهة معينة عبره. لا شيء في هذه الرسالة موثّق، لذلك من يستطيع إرسالها يستطيع تحويل بيانات الجهاز عبر جهاز يختاره، والجهاز الذي يتلقاها باستمرار إما توجيهه خاطئ أو يتم توجيهه عن قصد. هذا الجدول يسرد كل إعادة توجيه حسب المرسل والبوابة ونوعها والوجهة التي تخصها وعدد مرات إرسالها.',
       { 'From': 'من', 'Gateway': 'البوابة', 'Type': 'النوع', 'Target': 'الهدف', 'Packets': 'الحزم',
+        'Redirect for network': 'إعادة توجيه للشبكة', 'Redirect for host': 'إعادة توجيه للجهاز',
+        'Redirect for TOS and network': 'إعادة توجيه لنوع الخدمة والشبكة', 'Redirect for TOS and host': 'إعادة توجيه لنوع الخدمة والجهاز',
         'Redirects': 'عمليات إعادة التوجيه', 'Senders': 'المرسلون', 'Gateways': 'البوابات', 'Distinct targets': 'وجهات مختلفة',
         'No ICMP redirects in this capture. A redirect names a router to use instead of the current first hop, and routers only send them when a host has chosen the wrong gateway.': 'لا توجد عمليات إعادة توجيه ICMP في هذا الالتقاط. إعادة التوجيه تذكر راوترًا يُستخدم بدل البوابة الأولى الحالية، والراوترات ترسلها فقط عندما يختار الجهاز بوابة خاطئة.' }]
   ];

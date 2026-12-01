@@ -287,6 +287,7 @@
     n.add('Target MAC address', tha, o + 18, 6);
     n.add('Target IP address', tpa, o + 24, 4);
     if (m.arp.grat) n.add('Gratuitous ARP', 'Announces or defends an address instead of answering a question', o, 0);
+    if (m.arp.conflict) n.add('Address conflict', spa + ' is also claimed by ' + m.arp.conflict, o + 8, 12);
   }
 
   /* ---------------------------------- IPv4 --------------------------------- */
@@ -2360,6 +2361,17 @@
       p.m = TS.dissect(p, false).m;
       ft.process(p);
       if (i % 1500 === 1499) { progress(0.05 + 0.9 * (i / pk.length)); await nextFrame(); }
+    }
+    /* ARP carries no authentication at all. When two different hardware addresses claim the same
+       IP inside one capture, the later claim is either a duplicate address on the wire or someone
+       answering for it, so it is flagged on the packet and left for the reader to judge. */
+    const arpClaim = new Map();
+    for (let i = 0; i < pk.length; i++) {
+      const a = pk[i].m && pk[i].m.arp;
+      if (!a || !a.spa) continue;
+      const prev = arpClaim.get(a.spa);
+      if (prev === undefined) arpClaim.set(a.spa, a.sha);
+      else if (prev !== a.sha) { pk[i].m.warn = true; pk[i].m.warnKind = 'ARP address conflict'; a.conflict = prev; }
     }
     state.cap = cap; state.raw = buf; state.name = name; state.packets = pk; state.sel = -1; state.selNode = null;
     state.matches = []; state.matchSet = new Set(); state.matchPos = -1;

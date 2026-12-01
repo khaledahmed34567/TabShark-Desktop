@@ -352,13 +352,59 @@
       n.add('Source Address', src, o + 8, 16);
       n.add('Destination Address', dst, o + 24, 16);
     }
-    let p = o + 40;
-    while ((nh === 0 || nh === 43 || nh === 60 || nh === 44 || nh === 51) && p + 8 <= end) {
+    let p = o + 40, guard = 0;
+    m.ext = [];
+    /* The extension chain is walked one header at a time. A routing header says how many
+       segments are left, a fragment header says where the piece belongs, and the options
+       headers carry router alerts - each is read where it sits. */
+    while ((nh === 0 || nh === 43 || nh === 60 || nh === 44 || nh === 51) && p + 8 <= end && guard++ < 8) {
       const len = nh === 44 ? 8 : nh === 51 ? (d[p + 1] + 2) * 4 : (d[p + 1] + 1) * 8;
       const names = { 0: 'Hop-by-Hop Options', 43: 'Routing Header', 60: 'Destination Options', 44: 'Fragment Header', 51: 'Authentication Header' };
       const en = c.root.add('IPv6 ' + names[nh], '', p, len);
       en.add('Next Header', (IP_PROTOS[d[p]] || 'Unknown') + ' (' + d[p] + ')', p, 1);
-      if (nh === 44 && (dv.getUint16(p + 2) >> 3) !== 0) { m.info = 'Fragmented IPv6 protocol (off=' + (dv.getUint16(p + 2) >> 3) * 8 + ')'; return; }
+      const rec = { type: nh, name: names[nh].replace(' Options', '').replace(' Header', ''), len: len, segments: null, alert: null, frag: null, routes: 0 };
+      if (nh === 43) {
+        const rt = d[p + 2], seg = d[p + 3];
+        const rtName = rt === 0 ? 'Source Route (0)' : rt === 2 ? 'Type 2 Routing (2)' : rt === 4 ? 'Segment Routing (4)' : 'Type ' + rt;
+        en.add('Routing type', rtName, p + 2, 1);
+        en.add('Segments left', seg, p + 3, 1);
+        const addrs = [];
+        for (let q = p + 8; q + 16 <= p + len; q += 16) addrs.push(ip6(d, q));
+        addrs.forEach((a, i) => en.add('Address ' + (i + 1), a, p + 8 + i * 16, 16));
+        rec.segments = seg;
+        rec.routes = addrs.length;
+      } else if (nh === 44) {
+        const off = dv.getUint16(p + 2), more = off & 1, offBytes = (off >> 3) * 8, id = dv.getUint32(p + 4);
+        en.add('Fragment offset', offBytes + ' bytes', p + 2, 2);
+        en.add('More fragments', more ? 'Yes' : 'No', p + 3, 1);
+        en.add('Identification', hex(id, 8), p + 4, 4);
+        rec.frag = { offset: offBytes, more: more, id: id };
+        if (offBytes !== 0) {
+          m.frag = rec.frag;
+          m.ext.push(rec);
+          m.info = 'Fragmented IPv6 protocol (off=' + offBytes + ')';
+          return;
+        }
+      } else if (nh === 0 || nh === 60) {
+        const optNames = { 0: 'Pad1', 1: 'PadN', 5: 'Router Alert', 99: 'MPL', 194: 'Jumbo Payload', 201: 'Home Address' };
+        let q = p + 2;
+        while (q < p + len) {
+          const ot = d[q];
+          if (ot === 0) { q++; continue; }
+          if (q + 1 >= p + len) break;
+          const ol = d[q + 1];
+          if (q + 2 + ol > p + len) { en.add('Option ' + ot + ' (truncated)', ol + ' bytes claimed, ' + (p + len - q - 2) + ' present', q, p + len - q); break; }
+          let shown = ol <= 4 ? Array.from(d.subarray(q + 2, q + 2 + ol), (b) => hex(b, 2)).join(' ') : ol + ' bytes';
+          if (ot === 5 && ol === 2) {
+            const v = dv.getUint16(q + 2);
+            shown = 'value ' + v + (v === 0 ? ' (multicast listener)' : v === 1 ? ' (RSVP)' : v === 2 ? ' (active networks)' : '');
+            rec.alert = v;
+          }
+          en.add(optNames[ot] || ('Option ' + ot), shown, q, 2 + ol);
+          q += 2 + ol;
+        }
+      }
+      m.ext.push(rec);
       nh = d[p]; p += len;
     }
     l4(c, nh, p, end);

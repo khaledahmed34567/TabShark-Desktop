@@ -1092,6 +1092,27 @@
   const SNMP_VER = { 0: 'v1', 1: 'v2c', 3: 'v3' };
   const SNMP_PDU = { 0xa0: 'GetRequest', 0xa1: 'GetNextRequest', 0xa2: 'Response', 0xa3: 'SetRequest', 0xa4: 'Trap', 0xa5: 'GetBulkRequest', 0xa6: 'InformRequest', 0xa7: 'Trap v2', 0xa8: 'Report' };
 
+  /* SNMP object identifiers are a packed list of numbers, and the values beside them are a small
+     tagged type system. Both are decoded so the tree shows what was actually asked and answered. */
+  function berOid(d, s, e) {
+    const out = []; let v = 0, first = true;
+    for (let i = s; i < e; i++) {
+      const b = d[i]; v = (v << 7) | (b & 0x7f);
+      if (!(b & 0x80)) { if (first) { out.push(Math.floor(v / 40), v % 40); first = false; } else out.push(v); v = 0; }
+    }
+    return out.join('.');
+  }
+  function snmpValue(d, t) {
+    const len = t.vend - t.vstart;
+    if (t.tag === 0x02) return String(berInt(d, t));
+    if (t.tag === 0x04) return ascii(d, t.vstart, t.vend);
+    if (t.tag === 0x06) return berOid(d, t.vstart, t.vend);
+    if (t.tag === 0x41 || t.tag === 0x42) { let x = 0; for (let i = t.vstart; i < t.vend; i++) x = x * 256 + d[i]; return String(x); }
+    if (t.tag === 0x43) { let x = 0; for (let i = t.vstart; i < t.vend; i++) x = x * 256 + d[i]; return x + ' ticks'; }
+    if (t.tag === 0x40) return Array.from(d.subarray(t.vstart, t.vend), (b) => (b === 0 ? 'no' : 'yes')).join(' ');
+    return len <= 8 ? Array.from(d.subarray(t.vstart, t.vend), (b) => hex(b, 2)).join(' ') : len + ' bytes';
+  }
+
   function snmp(c, o, end) {
     const { d, m } = c;
     const seq = berTlv(d, o, end);
@@ -1121,12 +1142,35 @@
       rid = berTlv(d, pdu.vstart, pdu.vend);
       if (rid && rid.tag === 0x02) reqid = berInt(d, rid);
     }
-    m.snmp = { ver: version, verName, community, pdu: pduName, reqid };
-    m.info = 'SNMP ' + verName + ' ' + pduName + ' community "' + community + '"';
+    /* the varbind list: each binding is an object identifier and the value beside it */
+    const oids = [];
+    if (pdu) {
+      let q = rid ? rid.next : pdu.vstart;
+      for (let k = 0; k < 2; k++) { const skip = berTlv(d, q, pdu.vend); if (!skip) break; q = skip.next; }
+      const list = berTlv(d, q, pdu.vend);
+      if (list && list.tag === 0x30) {
+        let v = list.vstart;
+        while (v < list.vend && oids.length < 16) {
+          const vb = berTlv(d, v, list.vend); if (!vb) break;
+          const oidT = berTlv(d, vb.vstart, vb.vend);
+          const valT = oidT ? berTlv(d, oidT.next, vb.vend) : null;
+          if (oidT && oidT.tag === 0x06) oids.push({ oid: berOid(d, oidT.vstart, oidT.vend), val: valT ? snmpValue(d, valT) : '', at: oidT.start });
+          v = vb.next;
+        }
+      }
+    }
+    m.snmp = { ver: version, verName, community, pdu: pduName, reqid, oids: oids.map((x) => x.oid) };
+    /* public and private are the factory defaults, and a device left on them answers anyone */
+    if (community === 'public' || community === 'private') { m.warn = true; m.warnKind = 'default SNMP community'; }
+    m.info = 'SNMP ' + verName + ' ' + pduName + ' community "' + community + '"' + (oids.length ? ' (' + oids.length + ' bindings)' : '');
     n.add('Community', community, com.vstart, com.vend - com.vstart);
     n.add('Community is in clear text', 'Anyone who can read this capture can query the device with it', com.vstart, com.vend - com.vstart);
     if (pdu) n.add('PDU type', pduName, pdu.start, Math.max(1, pdu.vstart - pdu.start));
     if (rid) n.add('Request ID', reqid, rid.vstart, rid.vend - rid.vstart);
+    if (oids.length) {
+      const on = n.add('Variable bindings (' + oids.length + ')', '', pdu.vstart, Math.max(0, pdu.vend - pdu.vstart));
+      oids.forEach((x) => on.add(x.oid, x.val, x.at, 0));
+    }
     return true;
   }
 

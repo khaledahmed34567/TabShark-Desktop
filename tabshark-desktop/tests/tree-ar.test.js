@@ -104,6 +104,7 @@ test('a right-to-left tree row does not translate values', async () => {
   await tick(200);
   const row = Array.from(w.document.querySelectorAll('#tree .trow')).find((r) => (r.querySelector('.tl') || {}).textContent === 'رقم الإطار');
   assert.ok(row, 'the frame number row is there');
-  assert.equal((row.querySelector('.tv') || {}).textContent, '1', 'the value is the number, not translated');
+  const shown = ((row.querySelector('.tv') || {}).textContent || '').replace(/[\u2066-\u2069]/g, '');
+  assert.equal(shown, '1', 'the value is the number, not translated (the isolates around it are stripped here)');
   w.close();
 });

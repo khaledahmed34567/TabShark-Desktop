@@ -774,7 +774,7 @@
       } else if (t === 25 && len >= 24 && p + 8 <= end) {
         /* RDNSS: the DNS servers a host should use, and how long the offer stands */
         const life2 = dv.getUint32(p + 4);
-        const dn = n.add('Recursive DNS servers', life2 + ' seconds lifetime', p, Math.min(len, end - p));
+        const dn = n.add('Recursive DNS servers', life2 + ' seconds', p, Math.min(len, end - p));
         for (let q = p + 8; q + 16 <= p + len && q + 16 <= end; q += 16) {
           const a = ip6(d, q);
           dn.add('DNS server', a, q, 16);
@@ -2871,6 +2871,16 @@
 
   /* The tree's words come from i18n.js when the interface is Arabic: layer names, the frame line,
      the units and the field labels. Anything it does not know stays as the dissector wrote it. */
+  /* An address or a hex run after an Arabic label is a left-to-right island: without an isolate
+     the bidi algorithm reorders it, so 2001:db8:1::/64 comes out as db8:1::/64:2001. */
+  function isolateValue(v) {
+    try {
+      if (uiLang() !== 'ar' || !v) return v;
+      if (v.charCodeAt(0) === 0x2068) return v;
+      return '\u2068' + v + '\u2069';
+    } catch (e) { return v; }
+  }
+
   function treeValue(s) {
     try {
       const I = window.TabSharkI18n;
@@ -2905,7 +2915,9 @@
     const lbl = treeLabel(n.label);
     row.setAttribute('aria-label', lbl + (n.value ? ': ' + n.value : ''));
     const has = n.children.length > 0;
-    row.innerHTML = '<span class="tw' + (has ? ' has' : '') + '">' + (has ? icon('right') : '') + '</span><span class="tl">' + esc(lbl) + '</span>' + (n.value ? '<span class="tv">' + esc(treeValue(n.value)) + '</span>' : '');
+    const val = treeValue(n.value);
+    row.innerHTML = '<span class="tw' + (has ? ' has' : '') + '">' + (has ? icon('right') : '') + '</span><span class="tl">' + esc(lbl) + '</span>' +
+      (val ? '<span class="tv">' + esc(isolateValue(val)) + '</span>' : '');
     wrap.appendChild(row);
     row._n = n;
     state.nodeEls.set(n, { wrap, row });

@@ -1,8 +1,7 @@
 /* TabShark pack36: the protocol tree in Arabic.
    Layer names, the frame line, its children, the units, the field labels the web build's
-   dictionary covers, and the one prose value that is meant to be read. Labels only otherwise -
-   values stay exactly as the dissector wrote them, and anything without an entry stays English.
-   app.js calls window.TabSharkTreeAr.label() and .value() while it builds each tree row. */
+   dictionary covers, and the values that are prose meant to be read. app.js calls
+   window.TabSharkTreeAr.label() and .value() while it builds each tree row. */
 (function () {
   'use strict';
   /* ---------------- protocol tree: Arabic names, frame line, units, field labels ----------------
@@ -49,6 +48,19 @@
   var TREE_HEADING = { 'Flags': 'الأعلام', 'File Data': 'بيانات الملف', 'Options': 'الخيارات', 'Extension': 'الامتداد' };
   var TREE_FIELD = {
     'Source': 'المصدر',
+    'Traffic Class': 'فئة الحركة',
+    'Flow Label': 'وسم التدفق',
+    'Payload Length': 'طول الحمولة',
+    'Next Header': 'الترويسة التالية',
+    'Hop Limit': 'حد القفزات',
+    'Cur hop limit': 'حد القفزات الحالي',
+    'Router lifetime': 'عمر الموجّه',
+    'Reachable time': 'زمن الوصول',
+    'Retrans timer': 'مؤقت إعادة الإرسال',
+    'Source link-layer address': 'عنوان طبقة الوصل للمصدر',
+    'Managed': 'مُدار',
+    'Other': 'أخرى',
+    'Code': 'الرمز',
     'Prefix information': 'معلومات البادئة',
     'Prefix length': 'طول البادئة',
     'Prefix': 'البادئة',
@@ -248,6 +260,22 @@
     'Set: hosts may form addresses from it': 'مضبوط: يمكن للأجهزة تكوين عناوين منها',
     'Not set': 'غير مضبوط',
     'medium': 'متوسطة', 'high': 'عالية', 'low': 'منخفضة', 'reserved': 'محجوزة' };
+  /* A number and its unit are a value, and a reader reads the unit. ms stays: it is an SI
+     symbol like MTU, not a word. */
+  var TREE_UNIT = { seconds: 'ثانية', bytes: 'بايت', bits: 'بت' };
+  function arTreeValue(s) {
+    if (!s) return null;
+    if (TREE_VALUE[s]) return TREE_VALUE[s];
+    var m = /^(\d+) (seconds|bytes|bits)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
+    m = /^(\d+) (bytes|bits) \((\d+) (bytes|bits)\)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]] + ' (' + m[3] + ' ' + TREE_UNIT[m[4]] + ')';
+    m = /^(\d+\.\d+) (seconds|bytes|bits)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
+    m = /^(0x[0-9a-f]+) \(Managed (\d), Other (\d)\)$/i.exec(s);
+    if (m) return m[1] + ' (مُدار ' + m[2] + '، أخرى ' + m[3] + ')';
+    return null;
+  }
 
   /* Values are never translated, with one exception the web build made on purpose: the SNMP
      clear-text sentence, which is prose a reader is meant to read rather than a captured value. */
@@ -256,6 +284,22 @@
     'Set: hosts may form addresses from it': 'مضبوط: يمكن للأجهزة تكوين عناوين منها',
     'Not set': 'غير مضبوط',
     'medium': 'متوسطة', 'high': 'عالية', 'low': 'منخفضة', 'reserved': 'محجوزة' };
+  /* A number and its unit are a value, and a reader reads the unit. ms stays: it is an SI
+     symbol like MTU, not a word. */
+  var TREE_UNIT = { seconds: 'ثانية', bytes: 'بايت', bits: 'بت' };
+  function arTreeValue(s) {
+    if (!s) return null;
+    if (TREE_VALUE[s]) return TREE_VALUE[s];
+    var m = /^(\d+) (seconds|bytes|bits)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
+    m = /^(\d+) (bytes|bits) \((\d+) (bytes|bits)\)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]] + ' (' + m[3] + ' ' + TREE_UNIT[m[4]] + ')';
+    m = /^(\d+\.\d+) (seconds|bytes|bits)$/.exec(s);
+    if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
+    m = /^(0x[0-9a-f]+) \(Managed (\d), Other (\d)\)$/i.exec(s);
+    if (m) return m[1] + ' (مُدار ' + m[2] + '، أخرى ' + m[3] + ')';
+    return null;
+  }
 
   function isAr() {
     try {
@@ -265,7 +309,7 @@
   }
   window.TabSharkTreeAr = {
     label: function (s) { return isAr() ? arTreeLabel(s) : null; },
-    value: function (s) { return isAr() && TREE_VALUE[s] ? TREE_VALUE[s] : null; }
+    value: function (s) { return isAr() ? arTreeValue(s) : null; }
   };
 
   /* Value cells are monospace and a monospace font cannot shape Arabic, so the tree and the

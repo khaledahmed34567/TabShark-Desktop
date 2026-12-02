@@ -9,3 +9,7 @@ test('desktop UI: text cannot be copied or selected, fields still work, selectio
   for (const type of ['copy', 'cut', 'contextmenu', 'dragstart', 'selectstart']) { assert.equal(ev(w.document.getElementById('p'), type), true); assert.equal(ev(w.document.getElementById('i'), type), false); }
   const css = S('styles.css'); assert.match(css, /::selection \{ background: #14B8A6/); assert.match(css, /user-select: none/);
 });
+test('welcome email: support address is an explicit brand-teal mailto link in both languages (not mail-app blue)', () => {
+  const h = fs.readFileSync(path.join(__dirname, '..', 'emails', 'welcome.html'), 'utf8');
+  assert.equal((h.match(/<a href="mailto:contact@tabshark\.qd\.je" style="color:#2dd4bf/g) || []).length, 2);
+});

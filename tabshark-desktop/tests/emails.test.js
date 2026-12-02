@@ -21,13 +21,12 @@ test('each email has an English left-to-right part and an Arabic right-to-left p
     assert.match(subjectOf(kind), /[\u0600-\u06FF]/); assert.match(subjectOf(kind), / \| /);
   }
 });
-test('system font stack, no web fonts, dark-mode safe, for every non-Raqeem email', () => {
+test('branded frame kept: logo, dark header and footer, Alexandria with the original fallback chain, explicit colours', () => {
   for (const kind of Object.keys(T).filter(k => !/_raqeem$/.test(k))) {
     const h = render(kind);
-    assert.ok(!/fonts\.googleapis|Alexandria|<link/i.test(h), kind + ' loads no external font');
-    assert.ok(h.includes("'Segoe UI',Tahoma,Arial,sans-serif"));
-    assert.ok(h.includes('name="color-scheme" content="light dark"') && h.includes('prefers-color-scheme:dark'), kind + ' declares light and dark');
-    assert.ok(/background:#ffffff/.test(h) && /color:#2b3a3a/.test(h), kind + ' sets explicit background and text colours so forced inversion keeps contrast');
+    assert.ok(h.includes("'Alexandria','Segoe UI',Tahoma,Arial,sans-serif") && h.includes('family=Alexandria'), kind + ' keeps the font and its fallback chain');
+    assert.ok(h.includes('{{logo_url}}') && h.includes('background:#0b0f10') && h.includes('background:#151b1c') && h.includes('background:#1fa595') || !T[kind].en.button, kind + ' keeps the dark frame and the blue accent');
+    assert.ok(h.includes('name="color-scheme" content="dark light"'), kind + ' declares its colour scheme so clients do not invert it');
   }
 });
 test('sign-in code email: large code, lifetime, preheader, never-ask line, both languages', () => {
@@ -38,11 +37,13 @@ test('sign-in code email: large code, lifetime, preheader, never-ask line, both 
   assert.match(h, /display:none;max-height:0[^>]*>Your TabShark sign-in code is \{\{code\}\}/, 'phone preview text carries the code');
   assert.ok(!render('welcome').includes('display:none'), 'only the code email has a preheader');
 });
-test('welcome email: says what the account is for, that every sign-in sends a code, and promises no mailbox', () => {
+test('welcome email: says what the account is for, that every sign-in sends a code, and carries the support address and no other', () => {
   const h = render('welcome');
   assert.ok(h.includes('Every sign-in asks for a short code') && h.includes('كل تسجيل دخول يطلب رمزاً'));
   assert.ok(!/New devices ask/.test(h) && !/real person/i.test(h));
-  assert.ok(!/mailto:|contact@/.test(h), 'no unverified mailbox in the welcome email');
+  assert.equal((h.match(/<a href="mailto:contact@tabshark\.qd\.je"/g) || []).length, 2, 'support address linked in both languages');
+  const addrs = (h.match(/[\w.+-]+@[\w-]+\.[\w.-]+/g) || []).filter(x => x !== 'contact@tabshark.qd.je');
+  assert.deepEqual(addrs, []);
 });
 test('Raqeem emails keep their own look', () => {
   const r = render('autoreply_raqeem');

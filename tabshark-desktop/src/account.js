@@ -74,6 +74,9 @@
     'Activate your email': 'فعّل بريدك الإلكتروني', 'We sent an activation email to': 'أرسلنا رسالة التفعيل إلى', 'Open the link in it, then press Continue.': 'افتح الرابط فيها ثم اضغط متابعة.',
     'Email not activated yet. Open the link in the email.': 'لم يتم تفعيل البريد بعد. افتح الرابط في الرسالة.', 'Send again': 'إرسال مرة أخرى', 'Activation email sent.': 'تم إرسال رسالة التفعيل.',
     'Change email': 'تغيير البريد الإلكتروني', 'New email': 'البريد الإلكتروني الجديد',
+    'Your account': 'حسابك', 'Loading your devices...': 'جارٍ تحميل أجهزتك...', 'Could not check right now.': 'تعذر التحقق الآن.',
+    'Press Upload now to save your filters and language to the cloud.': 'اضغط رفع الآن لحفظ فلاترك ولغتك في السحابة.',
+    'Delete your account? This removes the account and the copy in the cloud. Captures on this device stay.': 'حذف حسابك؟ سيُحذف الحساب والنسخة السحابية. ملفات الالتقاط على هذا الجهاز تبقى.',
     'We send a code to the new address. The change happens only after you enter that code. We also email the old address to tell it the email was changed.': 'نرسل رمزاً إلى العنوان الجديد. لا يتم التغيير إلا بعد كتابة ذلك الرمز. ونرسل أيضاً إلى العنوان القديم لنخبره بأن البريد تغيّر.',
     'That is already the email on your account.': 'هذا هو بريد حسابك بالفعل.', 'That address already has an account. Use another one.': 'هذا العنوان لديه حساب بالفعل. استخدم عنواناً آخر.',
     'The current password is not right.': 'كلمة المرور الحالية غير صحيحة.', 'Too many wrong tries. Try again later.': 'محاولات خاطئة كثيرة. حاول لاحقاً.',
@@ -644,25 +647,31 @@
   async function showAccount(justCreated) {
     var s = session(); if (!s) { showForm(); return; }
     if (cfg.otpUrl) { var ok = true; try { ok = await deviceTrusted(); } catch (e) { ok = !needCode() && e && e.code === 'offline'; } if (!ok) { showDevice(justCreated); return; } }
-    var el = dlg('<p>' + esc(t('Signed in as')) + ' <b dir="ltr">' + esc(s.email) + '</b></p>' +
+    var el = dlg('<h3>' + esc(t('Email')) + '</h3><p>' + esc(t('Signed in as')) + ' <b dir="ltr">' + esc(s.email) + '</b></p>' +
       '<p id="xa-ver" class="xver"></p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-send" type="button">' + esc(t('Send verification email')) + '</button><button class="btn ghost sm" id="xa-check" type="button">' + esc(t('Check again')) + '</button></div>' +
       '<h3>' + esc(t('Sync saved filters and language')) + '</h3><p id="xa-last" class="xver"></p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-up2" type="button">' + esc(t('Upload now')) + '</button><button class="btn ghost sm" id="xa-down" type="button">' + esc(t('Download now')) + '</button></div>' +
       '<h3>' + esc(t('Your devices')) + '</h3><p class="xnote">' + esc(t('Removing a device signs it out. It will need a new code the next time it signs in.')) + '</p><div id="xa-devs" class="xdevs"></div>' +
-      '<div class="xrow"><button class="btn ghost sm" id="xa-pw" type="button">' + esc(t('Change password')) + '</button><button class="btn ghost sm" id="xa-em" type="button">' + esc(t('Change email')) + '</button><button class="btn ghost sm" id="xa-data" type="button">' + esc(t('Download my data')) + '</button></div>' +
+      '<h3>' + esc(t('Your account')) + '</h3><div class="xrow"><button class="btn ghost sm" id="xa-pw" type="button">' + esc(t('Change password')) + '</button><button class="btn ghost sm" id="xa-em" type="button">' + esc(t('Change email')) + '</button><button class="btn ghost sm" id="xa-data" type="button">' + esc(t('Download my data')) + '</button></div>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-out" type="button">' + esc(t('Sign out')) + '</button><button class="btn ghost sm xdanger" id="xa-del" type="button">' + esc(t('Delete my account')) + '</button></div>' +
       '<div class="xmsg" role="status"></div>' + NOTE());
     var ver = el.querySelector('#xa-ver');
     var setVer = function (v) { ver.textContent = v ? t('Email verified') : t('Email not verified yet'); ver.className = 'xver ' + (v ? 'ok' : 'warn'); el.querySelector('#xa-send').hidden = v; el.querySelector('#xa-check').hidden = v; };
     setVer(false);
-    var check = function () { return run(el, el.querySelector('#xa-check'), isVerified).then(setVer, function () {}); };
+    /* a check that cannot reach the service is not the person's fault and does not mean the email is unverified: say so, keep the buttons */
+    var check = function () {
+      var btn = el.querySelector('#xa-check');
+      return run(el, btn, isVerified).then(setVer, function (e) {
+        if (!e || e.code === 'offline' || e.code === 'net') { ver.textContent = t('Could not check right now.'); ver.className = 'xver warn'; msg(el, t('No internet connection. The app still works offline.'), false); }
+      });
+    };
     el.querySelector('#xa-check').addEventListener('click', check);
     el.querySelector('#xa-send').addEventListener('click', function () { run(el, el.querySelector('#xa-send'), sendVerification, 'Verification email sent. Open the link in it, then press Check again.').catch(function () {}); });
     var lastEl = el.querySelector('#xa-last');
     var showLast = function () {
       var v = lastSynced(), when = v ? new Date(v).toLocaleString(lang() === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
-      lastEl.innerHTML = v ? esc(t('Last synced')) + ': <bdi>' + esc(when) + '</bdi>' : esc(t('Not synced yet.'));
+      lastEl.innerHTML = v ? esc(t('Last synced')) + ': <bdi>' + esc(when) + '</bdi>' : esc(t('Not synced yet.')) + '<br>' + esc(t('Press Upload now to save your filters and language to the cloud.'));
       lastEl.className = 'xver ' + (v && autoState !== 'conflict' ? 'ok' : 'warn');
       if (autoState === 'conflict') lastEl.innerHTML += '<br>' + esc(t('The cloud copy is different. Press Download or Merge first.'));
     };
@@ -696,10 +705,12 @@
     });
     el.querySelector('#xa-pw').addEventListener('click', function () { showChangePassword(); });
     var emBtn = el.querySelector('#xa-em');
-    if (emBtn) { if (cfg.otpUrl) emBtn.addEventListener('click', function () { showChangeEmail(); }); else emBtn.remove(); }
+    /* the change-email routes are written but not deployed yet: the button stays hidden until the Worker is live (cfg.emailChange) */
+    if (emBtn) { if (cfg.otpUrl && cfg.emailChange === true) emBtn.addEventListener('click', function () { showChangeEmail(); }); else emBtn.remove(); }
     el.querySelector('#xa-data').addEventListener('click', function () { run(el, el.querySelector('#xa-data'), downloadData, 'Data downloaded.').catch(function () {}); });
     var devBox = el.querySelector('#xa-devs');
     var drawDevices = function () {
+      devBox.textContent = t('Loading your devices...');
       listDevices().then(function (list) {
         devBox.innerHTML = '';
         if (!list.length) { devBox.textContent = t('No devices to show yet.'); return; }
@@ -715,12 +726,18 @@
           });
           devBox.appendChild(row);
         });
-      }, function () { devBox.textContent = t('Could not load the devices. Try again.'); });
+      }, function () {
+        devBox.innerHTML = '<div class="xlast">' + esc(t('Could not load the devices. Try again.')) + '</div>';
+        var again = document.createElement('button');
+        again.type = 'button'; again.className = 'btn ghost sm'; again.textContent = t('Try again');
+        again.addEventListener('click', function () { drawDevices(); });
+        devBox.appendChild(again);
+      });
     };
     drawDevices();
     el.querySelector('#xa-out').addEventListener('click', function () { signOut(); if (required()) { var d = $('xaccount'); if (d) d.remove(); gate(); } else showForm(); });
     el.querySelector('#xa-del').addEventListener('click', function () {
-      if (!window.confirm(t('Delete account and cloud data?'))) return;
+      if (!window.confirm(t('Delete your account? This removes the account and the copy in the cloud. Captures on this device stay.'))) return;
       run(el, el.querySelector('#xa-del'), deleteAccount).then(function () { if (required()) { var d = $('xaccount'); if (d) d.remove(); gate(); } else { showForm(); msg($('xaccount'), t('Account deleted.'), true); } }, function (e) { if (e && e.code === 'reauth') { signOut(); showForm(); msg($('xaccount'), t(e.message), false); } });
     });
     if (justCreated) msg(el, t('Verification email sent. Open the link in it, then press Check again.'), true); else check();

@@ -659,6 +659,7 @@ test('change email from the Account page: a bad address never reaches the Worker
     const { w, A } = boot({ lang });
     await A.signUp('me@example.com', 'password123');
     const W = deviceWorld(w, A);
+    A.cfg.emailChange = true;   /* the Worker routes are deployed in this test only */
     w.localStorage.setItem('tabshark.device', ID_A);
     w.localStorage.setItem('tabshark.devtok.' + A.session().uid, 'tok');
     const inner = w.fetch; let off = false;
@@ -710,11 +711,67 @@ test('change email from the Account page: a bad address never reaches the Worker
   }
   assert.ok(/'Email changed\. Sign in again with the new address\. We also told the old address about the change\.': '[^']*[\u0600-\u06FF]/.test(read('account.js')), 'the result message has an Arabic translation');
 });
-test('change email is hidden when there is no Worker to do it safely', async () => {
+test('change email is hidden until the Worker routes are actually deployed', async () => {
+  const { w, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  deviceWorld(w, A);   /* otpUrl is set, but emailChange stays false like the shipped config */
+  w.localStorage.setItem('tabshark.devtok.' + A.session().uid, 'tok');
+  w.document.getElementById('xb-account').click(); await tick(200);
+  assert.equal(w.document.getElementById('xa-em'), null, 'no button while the routes are not deployed');
+  assert.ok(w.document.getElementById('xa-pw'), 'the other account actions are still there');
+  assert.match(read('cloud-config.js'), /emailChange: false/, 'the shipped config keeps it off');
+});
+
+/* --- the rest of the Account page: sections, first-open states, failures a person can recover from --- */
+test('Account page: email and account sections, a first open with nothing synced, and a devices list that fails with a retry', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { w, A } = boot({ lang });
+    await A.signUp('me@example.com', 'password123');
+    deviceWorld(w, A);
+    w.localStorage.setItem('tabshark.device', ID_A);
+    w.localStorage.setItem('tabshark.devtok.' + A.session().uid, 'tok');
+    let failOnce = true;
+    const inner = w.fetch;
+    w.fetch = async (u, o) => {
+      if (failOnce && String(u).includes('/devices?')) { failOnce = false; return { ok: false, status: 500, json: async () => ({}) }; }
+      return inner(u, o);
+    };
+    w.document.getElementById('xb-account').click(); await tick(300);
+    const txt = w.document.getElementById('xaccount').textContent;
+    assert.match(txt, lang === 'ar' ? /حسابك/ : /Your account/, 'the actions have their own section');
+    assert.match(txt, lang === 'ar' ? /لم تتم المزامنة بعد[\s\S]*اضغط رفع الآن لحفظ فلاترك ولغتك في السحابة/ : /Not synced yet\.[\s\S]*Press Upload now to save your filters and language to the cloud\./, 'a first open explains what Upload does');
+    const devBox = w.document.getElementById('xa-devs');
+    assert.ok(devBox.textContent.trim().length > 0, 'the devices section is never blank');
+    assert.match(devBox.textContent, lang === 'ar' ? /تعذر تحميل الأجهزة/ : /Could not load the devices/);
+    const again = Array.from(devBox.querySelectorAll('button')).find(b => b.textContent === (lang === 'ar' ? 'حاول مرة أخرى' : 'Try again'));
+    assert.ok(again, 'a failed list offers a retry instead of a dead end');
+    again.click(); await tick(300);
+    assert.match(devBox.textContent, lang === 'ar' ? /هذا الجهاز/ : /This device/, 'the retry fills the list');
+  }
+});
+test('Account page: a verification check that cannot reach the service says so plainly and keeps the buttons', async () => {
   const { w, A } = boot();
   await A.signUp('me@example.com', 'password123');
   A.cfg.otpUrl = '';
-  w.document.getElementById('xb-account').click(); await tick(80);
-  assert.equal(w.document.getElementById('xa-em'), null, 'no button without the Worker');
-  assert.ok(w.document.getElementById('xa-pw'), 'the other account actions are still there');
+  const inner = w.fetch;
+  w.fetch = async (u, o) => { if (String(u).includes('accounts:lookup')) throw new TypeError('network'); return inner(u, o); };
+  w.document.getElementById('xb-account').click(); await tick(200);
+  const ver = w.document.getElementById('xa-ver');
+  assert.equal(ver.textContent, 'Could not check right now.', 'not "not verified": the check simply could not run');
+  assert.match(ver.className, /warn/);
+  const send = w.document.getElementById('xa-send');
+  assert.ok(send && !send.hidden, 'the person can still ask for the verification email');
+  assert.match(w.document.getElementById('xaccount').textContent, /No internet connection/);
+});
+test('Account page: deleting asks with wording that says what is removed and what stays', async () => {
+  const { w, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  A.cfg.otpUrl = '';
+  let asked = '';
+  w.confirm = q => { asked = q; return false; };
+  w.document.getElementById('xb-account').click(); await tick(120);
+  w.document.getElementById('xa-del').click(); await tick(60);
+  assert.match(asked, /removes the account and the copy in the cloud/);
+  assert.match(asked, /Captures on this device stay/);
+  assert.ok(A.session(), 'saying no deletes nothing');
 });

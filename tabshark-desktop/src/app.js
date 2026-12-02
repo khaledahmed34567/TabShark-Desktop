@@ -2441,7 +2441,7 @@
   };
 
   const plist = $('plist'), vrows = $('vrows'), treeEl = $('tree'), hexEl = $('hex');
-  window.TabSharkInternals = { state, selectView, toast, setFilter, setTimeMode, timeCell, applyFilter, renderRows };
+  window.TabSharkInternals = { state, selectView, toast, setFilter, setTimeMode, timeCell, applyFilter, renderRows, readCapture: TS.readCapture, dissect: TS.dissect };
 
   /* ---------------------------- protocol style --------------------------- */
   function protoStyle(m) {

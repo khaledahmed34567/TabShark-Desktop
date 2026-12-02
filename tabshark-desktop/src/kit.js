@@ -7,6 +7,19 @@
   TB.addAR(GO);
   var REG = {};
   function csvCell(v) { v = String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+  /* A table stops at 200 rows so the page stays quick, but a reader has to be told: a table that
+     silently ends is a table that lies about the capture. The count goes in its own isolate so a
+     number after an Arabic sentence cannot drag the words. */
+  var FSI = '\u2068', PDI = '\u2069';
+  function truncatedNote(total) {
+    if (!(total > 200)) return '';
+    var ar;
+    try { ar = document.documentElement.classList.contains('ar') || document.documentElement.getAttribute('lang') === 'ar'; } catch (e) { ar = false; }
+    var n = FSI + total + PDI, shown = FSI + 200 + PDI;
+    return '<p class="note">' + (ar
+      ? 'يُعرض أول ' + shown + ' صف من ' + n + '. نزّل CSV لترى كل الصفوف.'
+      : 'Showing the first ' + shown + ' rows of ' + n + '. Download the CSV to see all of them.') + '</p>';
+  }
   function toCsv(d, P) { var a = d.fn(P); return '\ufeff' + [d.cols].concat(a.rows.map(function (r) { return r.c; })).map(function (r) { return r.map(csvCell).join(','); }).join('\r\n') + '\r\n'; }
   function define(d) {
     var ar = {}; ar[d.n] = d.ar; ar[d.desc] = d.descAr; Object.keys(d.tr || {}).forEach(function (k) { ar[k] = d.tr[k]; }); d.cols.forEach(function (c) { if (d.tr && d.tr[c]) ar[c] = d.tr[c]; }); TB.addAR(ar);
@@ -17,7 +30,7 @@
       var any = a.rows.some(function (r) { return r.idx !== undefined || r.f; });
       h += '<table class="xtable"><thead><tr>' + d.cols.map(function (c) { return '<th>' + esc(t(c)) + '</th>'; }).join('') + (any ? '<th></th>' : '') + '</tr></thead><tbody>';
       h += a.rows.slice(0, 200).map(function (r) { return '<tr>' + r.c.map(function (v, i) { var s = String(v), num = typeof v === 'number', trn = r.tr && r.tr.indexOf(i) >= 0; return '<td' + (num ? ' class="num"' : (/\d+\.\d+|:\d|<->/.test(s) ? ' dir="ltr"' : '')) + '>' + esc(num ? s : t(s)) + '</td>'; }).join('') + (any ? '<td>' + (r.idx !== undefined ? '<button class="btn ghost sm" type="button" data-xk-go="' + r.idx + '">' + esc(t('Go to packet')) + ' #' + r.no + '</button>' : '') + (r.f ? '<button class="btn ghost sm" type="button" data-xk-filter="' + esc(r.f) + '">' + esc(t('Use this filter')) + '</button>' : '') + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table>';
-      return h + '<p><button class="btn ghost sm" type="button" data-xk-csv="' + d.id + '">' + esc(t('Download CSV')) + '</button></p>';
+      return h + '<p><button class="btn ghost sm" type="button" data-xk-csv="' + d.id + '">' + esc(t('Download CSV')) + '</button></p>' + truncatedNote(a.rows.length);
     } });
     REG[d.id] = d;
   }

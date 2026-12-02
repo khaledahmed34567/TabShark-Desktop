@@ -1,0 +1,112 @@
+name: Build macOS and Linux (release assets)
+
+# Separate from store.yml on purpose: it does not touch the Windows Store package.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'desktop-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unix-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux
+            os: ubuntu-latest
+            args: --linux AppImage deb --x64
+          - name: macos
+            os: macos-latest
+            args: --mac dmg --x64 --arm64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: tabshark-desktop
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Run tests
+        run: npm test
+      - name: Write unix build config
+        working-directory: .
+        run: node .github/scripts/unix-config.js
+      - name: Build Linux (AppImage and deb)
+        if: matrix.name == 'linux'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --config electron-builder.unix.json ${{ matrix.args }} --publish never
+      - name: Build macOS (ad-hoc signed, not notarized)
+        if: matrix.name == 'macos'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          for ARCH in x64 arm64; do
+            npx electron-builder --config electron-builder.unix.json --mac dir --$ARCH --publish never
+            APP=$(ls -d dist/mac*/TabShark.app | head -1)
+            [ "$ARCH" = "arm64" ] && APP=$(ls -d dist/mac-arm64/TabShark.app)
+            [ "$ARCH" = "x64" ] && APP=$(ls -d dist/mac/TabShark.app)
+            # Ad-hoc signing only: free, not notarization. Gatekeeper will still warn.
+            if codesign --force --deep -s - "$APP"; then
+              echo "ad-hoc signed $APP"
+            else
+              echo "::warning::ad-hoc signing failed for $ARCH, building the dmg unsigned"
+            fi
+            npx electron-builder --config electron-builder.unix.json --mac dmg --$ARCH --prepackaged "$APP" --publish never
+          done
+      - name: Check output files and sizes
+        run: |
+          ls -la dist/*.AppImage dist/*.deb dist/*.dmg 2>/dev/null || true
+          if [ "${{ matrix.name }}" = "macos" ]; then
+            COUNT=$(ls dist/*.dmg 2>/dev/null | wc -l)
+            [ "$COUNT" -ge 2 ] || { echo "::error::expected 2 dmg files (x64 and arm64), found $COUNT"; exit 1; }
+          else
+            ls dist/*.AppImage dist/*.deb
+          fi
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            tabshark-desktop/dist/*.AppImage
+            tabshark-desktop/dist/*.deb
+            tabshark-desktop/dist/*.dmg
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: out
+          merge-multiple: true
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./tabshark-desktop/package.json').version")
+          TAG="desktop-v${VERSION}"
+          ls -la out
+          (cd out && sha256sum * > SHA256SUMS.txt)
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/* --clobber
+          else
+            gh release create "$TAG" out/* --target "${GITHUB_SHA}" --title "TabShark ${VERSION} (macOS and Linux)" \
+              --notes "Unsigned, unnotarized macOS (dmg) and Linux (AppImage, deb) builds. macOS Gatekeeper will warn on first open."
+          fi

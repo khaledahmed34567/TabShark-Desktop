@@ -38,11 +38,11 @@ test('sign-in code email: large code, lifetime, preheader, never-ask line, both 
   assert.match(h, /display:none;max-height:0[^>]*>Your TabShark sign-in code is \{\{code\}\}/, 'phone preview text carries the code');
   assert.ok(!render('welcome').includes('display:none'), 'only the code email has a preheader');
 });
-test('welcome email: says what the account is for, that every sign-in sends a code, and how to get help', () => {
+test('welcome email: says what the account is for, that every sign-in sends a code, and promises no mailbox', () => {
   const h = render('welcome');
   assert.ok(h.includes('Every sign-in asks for a short code') && h.includes('كل تسجيل دخول يطلب رمزاً'));
   assert.ok(!/New devices ask/.test(h) && !/real person/i.test(h));
-  assert.ok(h.includes('mailto:contact@tabshark.qd.je'));
+  assert.ok(!/mailto:|contact@/.test(h), 'no unverified mailbox in the welcome email');
 });
 test('Raqeem emails keep their own look', () => {
   const r = render('autoreply_raqeem');

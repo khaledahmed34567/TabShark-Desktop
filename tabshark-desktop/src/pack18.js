@@ -73,7 +73,7 @@
   window.TabSharkPack18 = T;
   var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
   var D = [
-    ['neigh', 'IPv6 neighbours and routers', 'جيران وأجهزة توجيه IPv6',
+    ['neigh', 'IPv6 neighbours, routers and stale entries', 'جيران IPv6 والموجّهات والمدخلات القديمة',
       ['Address', 'Role', 'MAC', 'State', 'Router lifetime', 'Messages', 'First'],
       'IPv6 does not use ARP. A host asks who owns an address with a neighbour solicitation and the owner answers with an advertisement that carries its MAC; routers announce themselves with router advertisements that also say how long they should be kept. This table is the neighbour table the capture implies: which address is on the link, which MAC it has, which of them are routers, and which entries have gone stale because the advertisement was unsolicited. An address with no MAC is one that was asked about but never answered.',
       'IPv6 لا يستخدم ARP. الجهاز يسأل من يملك العنوان عبر neighbour solicitation، والمالك يرد بـ advertisement يحمل عنوان MAC الخاص به، والراوترات تعلن عن نفسها بـ router advertisement تحدد أيضاً مدة الاحتفاظ بها. هذا الجدول هو جدول الجيران الذي يستنتجه الالتقاط: أي عنوان على الرابط، وأي MAC يخصه، وأيها راوترات، وأيها أصبح قديماً لأن الإعلان لم يكن مطلوباً. العنوان بلا MAC هو عنوان سُئل عنه ولم يُجب.',

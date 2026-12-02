@@ -33,8 +33,8 @@ test('the tool is registered with the kit and carries Arabic text', () => {
   assert.equal(defined.length, 1);
   const d = defined[0];
   assert.equal(d.id, 'p22mldgroups');
-  assert.equal(d.n, 'IPv6 multicast listeners');
-  assert.equal(d.ar, 'مستمعو multicast في IPv6');
+  assert.equal(d.n, 'IPv6 multicast groups over time');
+  assert.equal(d.ar, 'مجموعات البث المتعدد IPv6 عبر الزمن');
   assert.equal(JSON.stringify(d.cols), JSON.stringify(['Group', 'Listeners', 'Reports', 'Dones', 'Records', 'First (s)', 'Last (s)']));
   assert.equal(d.tr['Dones'], 'رسائل الانتهاء');
   assert.equal(d.tr['Group'], 'المجموعة');

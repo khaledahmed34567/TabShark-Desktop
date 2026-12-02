@@ -42,7 +42,7 @@
   window.TabSharkPack38 = T;
   var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
   var D = [
-    ['neighbors', 'IPv6 neighbors', 'جيران IPv6',
+    ['neighbors', 'IPv6 neighbour questions and answers', 'أسئلة وأجوبة جيران IPv6',
       ['Neighbor', 'Link-layer address', 'Asked', 'Answered', 'Router'],
       'Neighbor Solicitation and Neighbor Advertisement are how IPv6 ties an address to a link-layer address: a host asks who has an address, and its owner answers with its MAC. The question and the answer are separate packets, so a capture shows them apart. This table puts each neighbour on one line: the address, the MAC it answered with, how many times it was asked, how many times it answered, and whether it announced itself as a router. A neighbour that was asked and never answered is the interesting row: the host cannot send to it until the entry resolves.',
       'رسالتا طلب الجار وإعلان الجار هما كيف يربط IPv6 العنوان بعنوان طبقة الوصل: يسأل المضيف من يملك عنوانًا، فيجيبه صاحبه بعنوان MAC. السؤال والجواب حزمتان منفصلتان، فيظهران في الالتقاط منفصلين. هذا الجدول يضع كل جار في سطر: العنوان، وعنوان MAC الذي أجاب به، وعدد مرات سؤاله، وعدد مرات إجابته، وهل أعلن نفسه موجّهًا. الجار الذي سُئل ولم يجب هو السطر المهم: لا يستطيع المضيف الإرسال إليه حتى يُحلّ ذلك السطر.',

@@ -34,7 +34,7 @@
   window.TabSharkPack32 = T;
   var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
   var D = [
-    ['dhcp', 'DHCP leases', 'إجارات DHCP',
+    ['dhcp', 'DHCP requests and replies per client', 'طلبات وردود DHCP لكل عميل',
       ['Client', 'Host name', 'Address', 'Server', 'Lease min'],
       'DHCP hands a device its address, its gateway and its name servers, and it does all of it in the clear with nothing proving who answered. This table lists every client that spoke DHCP, the host name it gave, the address it was offered or asked for, which server answered and how long the lease lasts. A client with no address never completed the exchange, and two different servers answering for one network is worth a look.',
       'DHCP يعطي الجهاز عنوانه وبوابته وخوادم الأسماء، وكل ذلك غير مشفر ولا يثبت من أجاب. هذا الجدول يسرد كل عميل تحدث DHCP والاسم الذي قدّمه والعنوان الذي عُرض عليه أو طلبه والخادم الذي أجاب ومدة الإجارة. العميل بلا عنوان لم يكمل التبادل، وخادمان مختلفان يجيبان عن شبكة واحدة أمر يستحق النظر.',

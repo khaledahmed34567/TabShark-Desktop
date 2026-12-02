@@ -64,7 +64,7 @@
       if (c.dst === 0) return 'It only ever appears as a source, so ip.dst == will never match it.';
       return ['It is in {n} packets of the capture, so something else in the filter is excluding it.', { n: c.total }];
     }
-    if (c.kind === 'addrone') return c.total ? 'It appears ' + c.total + ' times in that field.' : 'It never appears in that field.';
+    if (c.kind === 'addrone') return c.total ? fill('It appears {n} times in that field.', { n: c.total }) : tr('It never appears in that field.');
     if (c.kind === 'port') {
       if (c.total === 0) return 'That port number is not in the capture.';
       if (c.dst === 0) return 'It is only ever a source port, so this usually matches the reply, not the request.';
@@ -100,6 +100,8 @@
   window.TabSharkPack63 = T;
   var TB = window.TabSharkToolbox; if (!TB || !App) return;
   TB.addAR({
+    'It never appears in that field.': 'لا يظهر إطلاقاً في هذا الحقل.',
+    'It appears {n} times in that field.': 'يظهر {n} مرة في هذا الحقل.',
     'Why is my filter empty?': 'لماذا فلتري فارغ؟',
     'Open a capture first: this explains a filter against the capture you have open.': 'افتح التقاطًا أولًا: هذه الأداة تشرح الفلتر مقابل الالتقاط المفتوح.',
     'Says what the open capture actually has for each part of the filter, which is usually enough to see why it matched nothing.': 'تقول ما يملكه الالتقاط فعلًا لكل جزء من الفلتر، وهو ما يكفي عادةً لمعرفة سبب عدم تطابق شيء.',

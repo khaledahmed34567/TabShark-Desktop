@@ -20,7 +20,7 @@
     { kind: 'Authorisation headers', re: /Authorization:\s*[^\r\n\u0000]{4,}/gi },
     { kind: 'Passwords in a form', re: /password=[^&\s\u0000]{1,}/gi },
     { kind: 'Bearer tokens', re: /Bearer\s+[A-Za-z0-9._-]{10,}/g },
-    { kind: 'Private addresses', re: /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/g },
+    { kind: 'Private addresses', mask: 'ip', re: /\b(?:10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})\b/g },
     { kind: 'Device MAC addresses', re: /\b[0-9a-f]{2}(?::[0-9a-f]{2}){5}\b/gi },
     { kind: 'Host names asked for', re: /Host:\s*[^\r\n\u0000]{3,}/gi }
   ];
@@ -50,6 +50,13 @@
 
   var PRIVATE = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/;
 
+  /* a private address is not the secret in a capture - the host on it is. Keeping the network
+     readable tells the reader which network it was, which is the whole point of the row. */
+  T.maskIp = function (v) {
+    var m = String(v).match(/^(\d{1,3}\.\d{1,3}\.\d{1,3})\.\d{1,3}$/);
+    return m ? m[1] + '.***' : T.mask(v);
+  };
+
   T.scan = function (packets, cap, dissect) {
     var out = [], byKind = {}, i, k;
     for (i = 0; i < RULES.length; i++) byKind[RULES[i].kind] = { kind: RULES[i].kind, count: 0, sample: '', no: 0, seen: {} };
@@ -65,7 +72,7 @@
         while ((m = r.re.exec(text)) !== null) {
           var val = m[0].replace(/\s+$/, '');
           if (!e.seen[val]) { e.seen[val] = 1; e.count++; }
-          if (!e.sample) { e.sample = T.mask(val); e.no = p.no; }
+          if (!e.sample) { e.sample = r.mask === 'ip' ? T.maskIp(val) : T.mask(val); e.no = p.no; }
           if (r.re.lastIndex === m.index) r.re.lastIndex++;
         }
       }
@@ -81,7 +88,7 @@
           seenAddr[a] = 1;
           var ent = byKind['Private addresses'];
           ent.count++;
-          if (!ent.sample) { ent.sample = T.mask(a); ent.no = packets[i].no; }
+          if (!ent.sample) { ent.sample = T.maskIp(a); ent.no = packets[i].no; }
         }
       }
     }

@@ -72,6 +72,20 @@ test('the report never prints the secret itself', () => {
   assert.ok(html.indexOf('a2hhbGVkOnBhc3N3b3Jk') < 0, 'the authorisation value is not in the report');
 });
 
+test('a private address keeps its network and hides its host', () => {
+  const w = load();
+  const P = w.TabSharkPack59;
+  assert.equal(P.maskIp('10.0.0.20'), '10.0.0.***');
+  assert.equal(P.maskIp('192.168.1.44'), '192.168.1.***');
+  assert.equal(P.maskIp('172.16.5.9'), '172.16.5.***');
+  const f = P.scan([{ no: 1, data: bytes('seen at 10.0.0.20 today') }]);
+  const row = f.filter((x) => x.kind === 'Private addresses')[0];
+  assert.ok(row, 'found in the payload');
+  assert.equal(row.sample, '10.0.0.***', 'the network stays readable');
+  const html = P.render([{ no: 1, data: bytes('seen at 10.0.0.20 today') }]);
+  assert.ok(html.indexOf('10.0.0.***') >= 0);
+});
+
 test('a header keeps its name and hides its value', () => {
   const w = load();
   const m = w.TabSharkPack59.mask('Cookie: session=abc123secret');

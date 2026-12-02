@@ -38,6 +38,7 @@
     'Request': 'الطلب',
     'Input': 'المدخل', 'Result': 'النتيجة', 'Name': 'الاسم', 'Meaning': 'المعنى', 'None found.': 'لم يُعثر على شيء.',
     /* the six toolbox group headings, so the sidebar reads as one language */
+    'Recently used': 'المستخدمة حديثًا',
     'Threat hunting': 'كشف التهديدات', 'Visual tools': 'أدوات بصرية', 'Capture tools': 'أدوات الالتقاط',
     'Selected packet': 'الحزمة المختارة', 'Session and notes': 'الجلسة والملاحظات', 'Calculators and lookups': 'حاسبات وبحث'
   };
@@ -326,10 +327,30 @@
         else if (e.shiftKey && (document.activeElement === first || !el.contains(document.activeElement))) { e.preventDefault(); last.focus(); }
       }
     });
+    /* The list is long and most sessions use the same handful of tools. The last few picks are
+       kept and shown first, so a tool a reader used a minute ago is one click away. Searching
+       hides the block: a query is about finding, not about what was used before. */
+    var RECENT_KEY = 'tabshark.recentTools', RECENT_MAX = 6;
+    function readRecent() {
+      try { var raw = window.localStorage.getItem(RECENT_KEY); var a = raw ? JSON.parse(raw) : []; return Array.isArray(a) ? a.filter(function (x) { return typeof x === 'string'; }) : []; } catch (e) { return []; }
+    }
+    function noteRecent(id) {
+      if (!id) return;
+      var a = readRecent().filter(function (x) { return x !== id; }); a.unshift(id);
+      try { window.localStorage.setItem(RECENT_KEY, JSON.stringify(a.slice(0, RECENT_MAX))); } catch (e) { /* storage off */ }
+    }
+    function recentHtml() {
+      var ids = readRecent().filter(function (id) { return TOOLS.some(function (x) { return x.id === id; }); });
+      if (!ids.length) return '';
+      return '<h4>' + esc(t('Recently used')) + '</h4>' + ids.map(function (id) {
+        var x = TOOLS.filter(function (y) { return y.id === id; })[0];
+        return '<button type="button" class="xtbitem' + (cur === x.id ? ' on' : '') + '" data-tool="' + x.id + '">' + esc(t(x.n)) + '</button>';
+      }).join('');
+    }
     function renderList() {
       var q = search.value.trim().toLowerCase();
       var show = TOOLS.filter(function (x) { return !q || x.n.toLowerCase().indexOf(q) >= 0 || t(x.n).toLowerCase().indexOf(q) >= 0; });
-      var html = '';
+      var html = q ? '' : recentHtml();
       GROUPS.forEach(function (g) {
         var items = show.filter(function (x) { return x.g === g[0]; }); if (!items.length) return;
         html += '<h4>' + esc(t(g[1])) + '</h4>' + items.map(function (x) { return '<button type="button" class="xtbitem' + (cur === x.id ? ' on' : '') + '" data-tool="' + x.id + '">' + esc(t(x.n)) + '</button>'; }).join('');
@@ -337,8 +358,8 @@
       list.innerHTML = html || '<p class="note">' + esc(t('Nothing found.')) + '</p>';
     }
     function run() { var tool = TOOLS.filter(function (x) { return x.id === cur; })[0]; if (!tool) return; var out = main.querySelector('.xtbout'); out.innerHTML = tool.out(values(main)); }
-    function pick(id) {
-      cur = id; var tool = TOOLS.filter(function (x) { return x.id === id; })[0]; if (!tool) return;
+    function pick(id, quiet) {
+      cur = id; if (!quiet) noteRecent(id); var tool = TOOLS.filter(function (x) { return x.id === id; })[0]; if (!tool) return;
       main.innerHTML = '<h3 class="xtbh">' + esc(t(tool.n)) + '</h3><div class="xtbform">' + formHtml(tool) + '</div><div class="xtbout"></div>';
       run(); renderList();
     }
@@ -352,7 +373,7 @@
       var n = e.target.closest('[data-no]'); if (n) { var no = Number(n.getAttribute('data-no')); close(); if (window.TabSharkExtras && window.TabSharkExtras.jumpTo) window.TabSharkExtras.jumpTo(no); return; }
       var c = e.target.closest('[data-copy]'); if (c) { var txt = c.getAttribute('data-copy'); try { navigator.clipboard.writeText(txt); } catch (x) { /* clipboard blocked */ } c.textContent = t('Copied'); }
     });
-    renderList(); pick(startId || (pk().length ? 'overview' : 'subnet'));
+    renderList(); pick(startId || (pk().length ? 'overview' : 'subnet'), true);
     try { search.focus(); } catch (e) { /* nothing to focus */ }
     return el;
   }

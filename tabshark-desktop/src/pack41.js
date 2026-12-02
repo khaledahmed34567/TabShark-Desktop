@@ -47,7 +47,7 @@
   window.TabSharkPack41 = T;
   var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
   var D = [
-    ['mld', 'IPv6 multicast groups', 'مجموعات البث المتعدد IPv6',
+    ['mld', 'IPv6 multicast membership per host', 'عضوية البث المتعدد لكل مضيف',
       ['Group', 'Host', 'Queries', 'Reports', 'Leaves'],
       'MLD is how IPv6 tracks multicast membership: a router asks who is listening, hosts report the groups they joined, and a host says when it leaves. In the packet list every one of these is an ICMPv6 number, so a busy link reads as noise. This table puts each group and host on one line: the group address, the host that reported it, how many queries were seen for it, how many joins and how many leaves. A group with joins and no leaves is still being listened to; a host that leaves and joins the same group again is usually a flapping application.',
       'بروتوكول MLD هو كيف يتتبع IPv6 عضوية البث المتعدد: يسأل الموجّه من يستمع، وتُبلغ المضيفات عن المجموعات التي انضمت إليها، ويقول المضيف حين يغادر. في قائمة الحزم كل واحدة من هذه مجرد رقم ICMPv6، فالوصلة المزدحمة تبدو ضجيجًا. هذا الجدول يضع كل مجموعة وكل مضيف في سطر: عنوان المجموعة، والمضيف الذي أبلغ عنها، وعدد الاستعلامات التي ظهرت لها، وعدد الانضمامات والمغادرات. المجموعة التي لها انضمام بلا مغادرة ما زال أحد يستمع إليها، والمضيف الذي يغادر مجموعة ثم يعود إليها عادة تطبيق يتذبذب.',

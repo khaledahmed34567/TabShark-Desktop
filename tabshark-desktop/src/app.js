@@ -305,6 +305,9 @@
     c.ipv = 4; c.addrOff = o + 12;
     const end = Math.min(o + total, d.length);
     const off = (ff & 0x1fff) * 8, mf = (ff >> 13) & 1;
+    /* Fragmented IPv4 is only visible if the offset and the more flag are kept: a later piece
+       carries no transport header, and a datagram is only whole once a piece with more=0 arrives. */
+    if (off !== 0 || mf) m.frag = { offset: off, more: mf, id: id, v: 4 };
     const pname = IP_PROTOS[pr] || 'Protocol ' + pr;
 
     if (c.tree) {
@@ -456,6 +459,9 @@
         en.add('More fragments', more ? 'Yes' : 'No', p + 3, 1);
         en.add('Identification', hex(id, 8), p + 4, 4);
         rec.frag = { offset: offBytes, more: more, id: id };
+        /* the first piece of a fragmented datagram carries more=1 and offset 0; without this it
+           would look like an ordinary packet and the datagram would count one piece short */
+        if (more && offBytes === 0) m.frag = rec.frag;
         if (offBytes !== 0) {
           m.frag = rec.frag;
           m.ext.push(rec);
@@ -2435,7 +2441,7 @@
   };
 
   const plist = $('plist'), vrows = $('vrows'), treeEl = $('tree'), hexEl = $('hex');
-  window.TabSharkInternals = { state, selectView, toast, setFilter, setTimeMode, timeCell, applyFilter, renderRows };
+  window.TabSharkInternals = { state, selectView, toast, setFilter, setTimeMode, timeCell, applyFilter, renderRows, readCapture: TS.readCapture, dissect: TS.dissect };
 
   /* ---------------------------- protocol style --------------------------- */
   function protoStyle(m) {

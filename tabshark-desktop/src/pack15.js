@@ -110,7 +110,7 @@
   window.TabSharkPack15 = T;
   var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
   var D = [
-    ['dhcp', 'DHCP leases', 'عقود DHCP',
+    ['dhcp', 'DHCP exchanges per client', 'تبادلات DHCP لكل عميل',
       ['Client', 'Address', 'Server', 'Lease', 'Hostname', 'Flow', 'State'],
       'Every DHCP exchange read as one story per client: the address that was offered, the one that was acknowledged, the server that gave it, the lease time and the hostname. The flow column is the four message types in order - D discover, O offer, R request, A ack, N nak. A client stuck at "Offered, not ACKed" never finished the handshake.',
       'كل تبادل DHCP مقروء كقصة واحدة لكل عميل: العنوان المعروض، والمؤكد، والخادم الذي أعطاه، ومدة العقد، واسم الجهاز. عمود التدفق هو أنواع الرسائل بالترتيب - D اكتشاف، O عرض، R طلب، A تأكيد، N رفض. العميل الذي يبقى عند "معروض بدون تأكيد" لم يكمل المصافحة.',

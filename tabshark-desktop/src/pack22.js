@@ -56,7 +56,7 @@
   window.TabSharkPack22 = T;
   var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
   var D = [
-    ['mldgroups', 'IPv6 multicast listeners', 'مستمعو multicast في IPv6',
+    ['mldgroups', 'IPv6 multicast groups over time', 'مجموعات البث المتعدد IPv6 عبر الزمن',
       ['Group', 'Listeners', 'Reports', 'Dones', 'Records', 'First (s)', 'Last (s)'],
       'IPv6 hosts do not just receive multicast: they tell a router which groups they want, using Multicast Listener Discovery. A router sends a query, hosts answer with a report, and a host that leaves sends a done. Every one of those messages is a bare ICMPv6 number in a packet list, so a busy network looks like noise. Grouped by multicast group, the same traffic becomes a membership list: which group, how many hosts listen to it, and who asked.',
       'مضيفو IPv6 لا يستقبلون multicast فقط: بل يخبرون الراوتر بالمجموعات التي يريدونها باستخدام Multicast Listener Discovery. يرسل الراوتر استعلاماً، وترد المضيفات بتقرير، والمضيف الذي يغادر يرسل رسالة انتهاء. كل هذه الرسائل تظهر في قائمة الحزم كأرقام ICMPv6 مجردة، فتبدو الشبكة المزدحمة كضجيج. عند تجميعها حسب مجموعة multicast تتحول إلى قائمة أعضاء: أي مجموعة، وكم مضيفاً يستمع إليها، ومن سأل.',

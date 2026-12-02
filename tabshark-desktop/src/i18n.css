@@ -33,3 +33,7 @@ html[lang="ar"] #tree .tl, html[lang="ar"] #tree .tv, html[lang="ar"] #hex,
 html[lang="ar"] #hex-meta, html[lang="ar"] #list-meta {
   font-family: 'Noto Naskh Arabic', 'Segoe UI', 'Tahoma', 'Geeza Pro', var(--mono);
 }
+
+/* Arabic inside the toolbox: the bundled Latin faces carry Arabic glyphs that do not join, so a
+   button label in the tool output comes out as loose letters. Name the Arabic faces first here. */
+html.ar .xtb .btn, html.ar .xtbout .btn, html.ar .xtb input, html.ar .xtblist button { font-family: "Noto Naskh Arabic", "Segoe UI", Tahoma, var(--ui); }

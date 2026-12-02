@@ -70,7 +70,7 @@
     var by = {}, order = [];
     P.forEach(function (p, i) {
       var m = p.m || {}, s = m.ipSrc, d = m.ipDst; if (!s || !d) return;
-      var a = s + ':' + m.sp, b = d + ':' + m.dp, k = a < b ? a + ' ' + b : b + ' ' + a;
+      var a = s + ':' + m.sp, b = d + ':' + m.dp, k = a < b ? a + ' \u2192 ' + b : b + ' \u2192 ' + a;
       var r = by[k]; if (!r) { r = by[k] = { k: k, n: 0, b: 0, idx: i, no: p.no }; order.push(k); }
       r.n++; r.b += p.origLen || 0;
     });

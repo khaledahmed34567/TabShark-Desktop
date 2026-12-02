@@ -91,7 +91,11 @@
     var st = App.state, sel = T.selected(st);
     if (!sel.length) { if (status) status.textContent = tr('Nothing matched, so there is nothing to save.'); return; }
     var nameEl = main.querySelector('[data-sv-name]');
-    var name = T.fileName(nameEl ? nameEl.value : st.name, T.summary(st).filtered ? sel.length : 0);
+    /* the field already holds the suggested name, suffix and all: only a name the reader typed gets the suffix added */
+    var suffix = T.summary(st).filtered ? sel.length : 0;
+    var suggested = T.fileName(st.name, suffix);
+    var typed = nameEl ? String(nameEl.value || '').trim() : '';
+    var name = (!typed || typed === suggested) ? suggested : T.fileName(typed, suffix);
     var bytes = T.buildPcap(sel, (sel[0] && sel[0].link) || 1);
     try {
       var url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.tcpdump.pcap' }));

@@ -33,6 +33,8 @@
     'Last packet': 'آخر حزمة',
     'Smallest': 'الأصغر',
     'Largest': 'الأكبر',
+    'Average packet': 'متوسط الحزمة',
+    'Average speed': 'متوسط السرعة',
     'Request': 'الطلب',
     'Input': 'المدخل', 'Result': 'النتيجة', 'Name': 'الاسم', 'Meaning': 'المعنى', 'None found.': 'لم يُعثر على شيء.',
     /* the six toolbox group headings, so the sidebar reads as one language */

@@ -345,15 +345,54 @@ test('gate: the store-review account (Worker says review:true) opens without a s
   await tick(100); assert.equal($(w, 'xgate'), null, 'no gate for the review account'); assert.ok(!$(w, 'app').hasAttribute('inert'));
 });
 
-test('delete with an old sign-in changes nothing and asks to sign in again; retry works', async () => {
+test('delete: the data goes before the sign-in, so nothing is left in the cloud with no owner; an old sign-in still finishes on a retry', async () => {
   const { fb, A } = boot();
   await A.signUp('me@example.com', 'password123'); await A.upload();
   fb.setOld(true);
-  await assert.rejects(A.deleteAccount(), e => e.code === 'reauth' && /sign in again/.test(e.message));
-  assert.equal(Object.keys(fb.docs).length, 1); assert.ok(A.session());
-  assert.ok(!fb.log.some(r => r.method === 'DELETE'));
+  /* positive control: the person is told exactly what happened, not "try again later" */
+  await assert.rejects(A.deleteAccount(), e => e.code === 'reauth' && /Your data is deleted/.test(e.message) && /sign in again/.test(e.message));
+  assert.equal(Object.keys(fb.docs).length, 0, 'the cloud copy is gone, so no data is left with no owner');
+  assert.ok(A.session(), 'the account itself is still there and can be finished');
   fb.setOld(false); await A.deleteAccount();
-  assert.equal(Object.keys(fb.docs).length, 0); assert.equal(A.session(), null);
+  assert.equal(A.session(), null);
+});
+test('delete: subcollections are deleted one by one before the profile, because Firestore leaves them behind', async () => {
+  const { w, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  const calls = [];
+  const inner = w.fetch;
+  w.fetch = async (u, o = {}) => {
+    u = String(u);
+    if (u.includes('/documents/users/u0/devices?')) return { ok: true, status: 200, json: async () => ({ documents: [{ name: 'x/devices/' + ID_B, fields: { label: { stringValue: 'Firefox on Android' } } }] }) };
+    if (u.includes('/documents/users/u0/events?')) return { ok: true, status: 200, json: async () => ({ documents: [{ name: 'x/events/e1', fields: { type: { stringValue: 'signin' } } }] }) };
+    if (o.method === 'DELETE') { calls.push(u.split('/documents/')[1].split('?')[0]); return { ok: true, status: 200, json: async () => ({}) }; }
+    return inner(u, o);
+  };
+  await A.deleteAccount();
+  assert.deepEqual(calls, ['users/u0/devices/' + ID_B, 'users/u0/events/e1', 'users/u0'], 'subcollections first, the profile last');
+  assert.equal(A.session(), null);
+});
+test('delete: a connection that drops leaves the account in one piece and says so', async () => {
+  const { w, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  deviceWorld(w, A);
+  const inner = w.fetch;
+  w.fetch = async (u, o = {}) => { if (o.method === 'DELETE') throw new TypeError('network'); return inner(u, o); };
+  await assert.rejects(A.deleteAccount(), e => e.code === 'offline' && /account is still here/.test(e.message));
+  assert.ok(A.session(), 'the sign-in is untouched, so nothing is half deleted');
+});
+test('Download my data: a section that cannot be read is named in the file instead of losing the whole export', async () => {
+  const { w, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  deviceWorld(w, A); await A.touchDevice(true);
+  const inner = w.fetch;
+  w.fetch = async (u, o = {}) => { if (String(u).includes('/events?')) return { ok: false, status: 500, json: async () => ({}) }; return inner(u, o); };
+  let saved = null; w.URL.createObjectURL = b => { saved = b; return 'blob:x'; };
+  const r = await A.downloadData();
+  assert.deepEqual(Array.from(r.missing), ['Account events'], 'the part that failed is named');
+  assert.ok(saved, 'a file is still produced');
+  const txt = await A.buildExport();
+  assert.ok(txt.includes('Some parts could not be read: Account events.'), 'the file says what is missing, at the top');
 });
 
 test('profile button is in the top bar before Help, shows the email initial, opens the account dialog', () => {
@@ -643,7 +682,7 @@ test('Download my data: lists exactly what the service holds, no secrets, and sa
   const q = W.calls; assert.ok(true, String(q.length));
   /* the download itself */
   let saved = null; w.URL.createObjectURL = b => { saved = b; return 'blob:x'; };
-  const name = await A.downloadData(); assert.match(name, /^tabshark-my-data-\d{4}-\d{2}-\d{2}\.txt$/); assert.ok(saved && saved.size > 100);
+  const dl = await A.downloadData(); assert.match(dl.name, /^tabshark-my-data-\d{4}-\d{2}-\d{2}\.txt$/); assert.equal(Array.from(dl.missing).length, 0, 'a complete export names nothing missing'); assert.ok(saved && saved.size > 100);
 });
 
 test('Download my data button exists in both languages and an Arabic file has Arabic headings', async () => {

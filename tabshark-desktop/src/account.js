@@ -74,7 +74,12 @@
     'Activate your email': 'فعّل بريدك الإلكتروني', 'We sent an activation email to': 'أرسلنا رسالة التفعيل إلى', 'Open the link in it, then press Continue.': 'افتح الرابط فيها ثم اضغط متابعة.',
     'Email not activated yet. Open the link in the email.': 'لم يتم تفعيل البريد بعد. افتح الرابط في الرسالة.', 'Send again': 'إرسال مرة أخرى', 'Activation email sent.': 'تم إرسال رسالة التفعيل.',
     'Change email': 'تغيير البريد الإلكتروني', 'New email': 'البريد الإلكتروني الجديد',
-    'Your account': 'حسابك', 'Loading your devices...': 'جارٍ تحميل أجهزتك...', 'Could not check right now.': 'تعذر التحقق الآن.',
+    'Your account': 'حسابك', 'Some parts could not be read': 'بعض الأجزاء تعذرت قراءتها', 'Try again with a connection.': 'حاول مرة أخرى مع وجود اتصال.',
+    'Data downloaded. Some parts could not be read; they are marked in the file.': 'تم تنزيل البيانات. بعض الأجزاء تعذرت قراءتها، وهي معلَّمة في الملف.',
+    'No internet connection. Your account is still here; press Delete my account again when you are online.': 'لا يوجد اتصال بالإنترنت. حسابك ما زال موجوداً، اضغط حذف حسابي مرة أخرى عند الاتصال.',
+    'Your account is still here, but some data could not be deleted. Press Delete my account again to finish.': 'حسابك ما زال موجوداً، لكن بعض البيانات لم تُحذف. اضغط حذف حسابي مرة أخرى لإكمال الحذف.',
+    'Your data is deleted. For security, sign in again, then press Delete my account to finish.': 'تم حذف بياناتك. لأسباب أمنية سجّل الدخول مرة أخرى ثم اضغط حذف حسابي لإكمال الحذف.',
+    'Your data is deleted, but the account itself was not. Sign in again and press Delete my account to finish.': 'تم حذف بياناتك، لكن الحساب نفسه لم يُحذف. سجّل الدخول مرة أخرى واضغط حذف حسابي لإكمال الحذف.', 'Loading your devices...': 'جارٍ تحميل أجهزتك...', 'Could not check right now.': 'تعذر التحقق الآن.',
     'Press Upload now to save your filters and language to the cloud.': 'اضغط رفع الآن لحفظ فلاترك ولغتك في السحابة.',
     'Delete your account? This removes the account and the copy in the cloud. Captures on this device stay.': 'حذف حسابك؟ سيُحذف الحساب والنسخة السحابية. ملفات الالتقاط على هذا الجهاز تبقى.',
     'We send a code to the new address. The change happens only after you enter that code. We also email the old address to tell it the email was changed.': 'نرسل رمزاً إلى العنوان الجديد. لا يتم التغيير إلا بعد كتابة ذلك الرمز. ونرسل أيضاً إلى العنوان القديم لنخبره بأن البريد تغيّر.',
@@ -332,53 +337,59 @@
     if (!res.ok || !Array.isArray(d)) throw fail('Something went wrong. Try again.', 'gen');
     return d.filter(function (r) { return r && r.document; }).map(function (r) { return plainDoc(r.document); });
   }
-  async function buildExport() {
+  /* The export is built section by section. A section that cannot be read is marked in the file and
+     counted, so the person always gets a file and knows exactly what is missing from it. */
+  async function buildExport(res) {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
     await requireDevice();
+    res = res || {}; res.missing = [];
     var out = [], hr = function (x) { out.push(''); out.push(t(x)); out.push(new Array(t(x).length + 1).join('-')); };
+    var part = async function (title, fn) { hr(title); try { await fn(); } catch (e) { if (e && (e.code === 'nosession' || e.code === 'device')) throw e; res.missing.push(t(title)); out.push('  ' + t('Could not be read.')); } };
     out.push('TabShark - ' + t('My data')); out.push(t('Created') + ': ' + fmtWhen(Date.now())); out.push(t('Account') + ': ' + s.email);
     out.push(t('This file lists what the service holds for this account. Packet captures are never sent to the service, so none are in it.'));
-    var lk = await post('lookup', { idToken: await token() }).catch(function () { return null; }), u = lk && lk.users && lk.users[0];
-    hr('Sign-in record');
-    if (u) { out.push('  email: ' + u.email); out.push('  emailVerified: ' + !!u.emailVerified); if (u.createdAt) out.push('  createdAt: ' + fmtWhen(Number(u.createdAt))); if (u.lastLoginAt) out.push('  lastLoginAt: ' + fmtWhen(Number(u.lastLoginAt))); }
-    else out.push('  ' + t('Could not be read.'));
-    hr('Profile');
-    var res;
-    try { res = await window.fetch(docUrl(s.uid), { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
-    if (res.status === 404) out.push('  ' + t('Nothing saved.'));
-    else {
-      var d = await res.json().catch(function () { return {}; }); if (!res.ok) throw fail(mapError(d && d.error && d.error.status), '');
+    await part('Sign-in record', async function () {
+      var lk = await post('lookup', { idToken: await token() }), u = lk && lk.users && lk.users[0];
+      if (!u) { res.missing.push(t('Sign-in record')); out.push('  ' + t('Could not be read.')); return; }
+      out.push('  email: ' + u.email); out.push('  emailVerified: ' + !!u.emailVerified); if (u.createdAt) out.push('  createdAt: ' + fmtWhen(Number(u.createdAt))); if (u.lastLoginAt) out.push('  lastLoginAt: ' + fmtWhen(Number(u.lastLoginAt)));
+    });
+    await part('Profile', async function () {
+      var resp;
+      try { resp = await window.fetch(docUrl(s.uid), { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
+      if (resp.status === 404) { out.push('  ' + t('Nothing saved.')); return; }
+      var d = await resp.json().catch(function () { return {}; }); if (!resp.ok) throw fail(mapError(d && d.error && d.error.status), '');
       var pd = plainDoc(d), pr = null; try { pr = JSON.parse(pd.prefs || 'null'); } catch (e) { pr = null; }
       kv(pd, ['prefs']).forEach(function (l) { out.push(l); });
       if (pr) { out.push('  ' + t('Saved filters') + ' (' + (pr.filters || []).length + '):'); (pr.filters || []).forEach(function (f) { out.push('    ' + f); }); out.push('  ' + t('Language') + ': ' + pr.lang); }
-    }
-    hr('Devices');
-    var devs = await listSub('devices'); if (!devs.length) out.push('  ' + t('Nothing saved.'));
-    devs.forEach(function (x) { out.push('  - ' + showLabel(x.label) + (x.id === deviceId() ? ' (' + t('This device') + ')' : '')); kv(x, ['label']).forEach(function (l) { out.push('  ' + l); }); });
-    hr('Account events');
-    var evs = await listSub('events'); if (!evs.length) out.push('  ' + t('Nothing saved.'));
-    evs.forEach(function (x) { out.push('  -'); kv(x).forEach(function (l) { out.push('  ' + l); }); });
-    hr('Support messages');
-    var sup = await supportMessages(); if (!sup.length) out.push('  ' + t('Nothing saved.'));
-    sup.forEach(function (x) { out.push('  -'); kv(x).forEach(function (l) { out.push('  ' + l); }); });
-    hr('Shared reports');
-    if (cfg.otpUrl) {
-      try { var tok = ''; try { tok = localStorage.getItem(devTokKey(s.uid)) || ''; } catch (e) { /* none */ }
-        var sh = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + '/share/list', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: '{}' });
-        var sj = await sh.json(); if (!sh.ok || !sj.ok) throw new Error('x');
-        if (!(sj.items || []).length) out.push('  ' + t('Nothing saved.'));
-        (sj.items || []).forEach(function (x) { out.push('  - id ' + x.id + ', ' + t('created') + ' ' + fmtWhen(x.c) + ', ' + t('expires') + ' ' + fmtWhen(x.e) + ', ' + t('recipients') + ': ' + (x.r || []).join(', ')); });
-      } catch (e) { out.push('  ' + t('Could not be read.')); }
-    } else out.push('  ' + t('Nothing saved.'));
+    });
+    await part('Devices', async function () {
+      var devs = await listSub('devices'); if (!devs.length) { out.push('  ' + t('Nothing saved.')); return; }
+      devs.forEach(function (x) { out.push('  - ' + showLabel(x.label) + (x.id === deviceId() ? ' (' + t('This device') + ')' : '')); kv(x, ['label']).forEach(function (l) { out.push('  ' + l); }); });
+    });
+    await part('Account events', async function () {
+      var evs = await listSub('events'); if (!evs.length) { out.push('  ' + t('Nothing saved.')); return; }
+      evs.forEach(function (x) { out.push('  -'); kv(x).forEach(function (l) { out.push('  ' + l); }); });
+    });
+    await part('Support messages', async function () {
+      var sup = await supportMessages(); if (!sup.length) { out.push('  ' + t('Nothing saved.')); return; }
+      sup.forEach(function (x) { out.push('  -'); kv(x).forEach(function (l) { out.push('  ' + l); }); });
+    });
+    await part('Shared reports', async function () {
+      if (!cfg.otpUrl) { out.push('  ' + t('Nothing saved.')); return; }
+      var sh = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + '/share/list', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: '{}' });
+      var sj = await sh.json(); if (!sh.ok || !sj.ok) throw new Error('x');
+      if (!(sj.items || []).length) { out.push('  ' + t('Nothing saved.')); return; }
+      (sj.items || []).forEach(function (x) { out.push('  - id ' + x.id + ', ' + t('created') + ' ' + fmtWhen(x.c) + ', ' + t('expires') + ' ' + fmtWhen(x.e) + ', ' + t('recipients') + ': ' + (x.r || []).join(', ')); });
+    });
     hr('Not in this file');
     out.push('  ' + t('The service also keeps a security log (type of event, time, shortened network address) and copies of contact-form messages for the team. Only the service can read those, so they are not in this file.'));
+    if (res.missing.length) out.splice(4, 0, '', t('Some parts could not be read') + ': ' + res.missing.join(', ') + '. ' + t('Try again with a connection.'));
     return out.join('\n') + '\n';
   }
   async function downloadData() {
-    var txt = await buildExport(), name = 'tabshark-my-data-' + new Date().toISOString().slice(0, 10) + '.txt';
+    var res = {}, txt = await buildExport(res), name = 'tabshark-my-data-' + new Date().toISOString().slice(0, 10) + '.txt';
     var blob = new window.Blob(['\ufeff' + txt], { type: 'text/plain;charset=utf-8' }), url = window.URL.createObjectURL(blob), a = document.createElement('a');
     a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { try { window.URL.revokeObjectURL(url); } catch (e) { /* none */ } }, 1000);
-    return name;
+    return { name: name, missing: res.missing };
   }
   /* ---- sync state. Filters have no timestamps of their own, so three small local marks decide what is safe:
      FAT  = when the filters last changed on THIS device (set by the saved-filters list),
@@ -524,13 +535,31 @@
     signOut();
     return r;
   }
+  /* Deleting: the data goes first and the sign-in last.
+     Firestore does not delete a document's subcollections with it, so the devices and events are deleted
+     one by one first, then the profile. Doing it in this order means a dropped connection leaves an account
+     that still exists and can be finished by pressing again, instead of a profile nobody can ever reach. */
   async function deleteAccount() {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
     var tk = await token();
-    /* Delete the sign-in first: it is the step that can ask for a recent login, so nothing is half-deleted */
+    var del = async function (p) {
+      var res;
+      try { res = await window.fetch(p, { method: 'DELETE', headers: { Authorization: 'Bearer ' + tk } }); }
+      catch (e) { throw fail('No internet connection. Your account is still here; press Delete my account again when you are online.', 'offline'); }
+      if (res.status === 404) return;   /* already gone */
+      if (!res.ok) throw fail('Your account is still here, but some data could not be deleted. Press Delete my account again to finish.', 'partial');
+    };
+    var subs = ['devices', 'events'];
+    for (var i = 0; i < subs.length; i++) {
+      var list = await listSub(subs[i]);
+      for (var j = 0; j < list.length; j++) await del(docUrl(s.uid) + '/' + subs[i] + '/' + encodeURIComponent(list[j].id));
+    }
+    await del(docUrl(s.uid));
     try { await post('delete', { idToken: tk }); }
-    catch (e) { if (/CREDENTIAL_TOO_OLD/.test(e.code || '')) throw fail('For security, sign in again, then delete your account.', 'reauth'); throw e; }
-    try { await call(docUrl(s.uid), { method: 'DELETE', headers: { Authorization: 'Bearer ' + tk } }); } catch (e) { /* data may already be gone; the sign-in is deleted */ }
+    catch (e) {
+      if (/CREDENTIAL_TOO_OLD/.test(e.code || '')) throw fail('Your data is deleted. For security, sign in again, then press Delete my account to finish.', 'reauth');
+      throw fail('Your data is deleted, but the account itself was not. Sign in again and press Delete my account to finish.', 'partial');
+    }
     signOut();
   }
 
@@ -707,7 +736,12 @@
     var emBtn = el.querySelector('#xa-em');
     /* the change-email routes are written but not deployed yet: the button stays hidden until the Worker is live (cfg.emailChange) */
     if (emBtn) { if (cfg.otpUrl && cfg.emailChange === true) emBtn.addEventListener('click', function () { showChangeEmail(); }); else emBtn.remove(); }
-    el.querySelector('#xa-data').addEventListener('click', function () { run(el, el.querySelector('#xa-data'), downloadData, 'Data downloaded.').catch(function () {}); });
+    el.querySelector('#xa-data').addEventListener('click', function () {
+      run(el, el.querySelector('#xa-data'), downloadData).then(function (r) {
+        if (r && r.missing && r.missing.length) msg(el, t('Data downloaded. Some parts could not be read; they are marked in the file.'), false);
+        else msg(el, t('Data downloaded.'), true);
+      }, function () {});
+    });
     var devBox = el.querySelector('#xa-devs');
     var drawDevices = function () {
       devBox.textContent = t('Loading your devices...');

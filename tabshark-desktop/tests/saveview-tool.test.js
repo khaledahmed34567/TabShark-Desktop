@@ -89,6 +89,10 @@ test('the suggested file name is safe and keeps the capture name', () => {
   const w = load();
   const P = w.TabSharkPack58;
   assert.equal(P.fileName('lab-session.pcap', 12), 'lab-session-filtered-12.pcap');
+  assert.equal(P.baseName('lab-session.pcap'), 'lab-session', 'the field shows the capture name, no suffix');
+  /* the bug: a name that already carries the suffix must not get a second one */
+  assert.equal(P.fileName(P.fileName('walk', 4), 4), 'walk-filtered-4.pcap');
+  assert.equal(P.fileName('walk-filtered-4.pcap', 4), 'walk-filtered-4.pcap');
   assert.equal(P.fileName('C:\\Users\\khaled\\Desktop\\trial.pcapng', 0), 'trial-filtered.pcap');
   assert.equal(P.fileName('', 0), 'tabshark-filtered.pcap');
   assert.equal(P.fileName('../../etc/passwd', 0), 'passwd-filtered.pcap');
@@ -101,11 +105,11 @@ test('the panel says what will be saved and asks for a capture when none is open
   st.packets = packets(4); st.view = [0, 1, 2, 3]; st.name = 'lab.pcap';
   const full = P.panel();
   assert.ok(full.indexOf('No filter is on') >= 0, 'unfiltered wording');
-  assert.ok(full.indexOf('lab-filtered.pcap') >= 0, 'the name is offered');
+  assert.ok(full.indexOf('value="lab.pcap"') >= 0, 'the field offers the capture name without a suffix');
   st.view = [0, 1];
   const part = P.panel();
   assert.ok(part.indexOf('The filter is on') >= 0, 'filtered wording');
-  assert.ok(part.indexOf('lab-filtered-2.pcap') >= 0, 'the count is in the name');
+  assert.ok(part.indexOf('value="lab.pcap"') >= 0, 'the field is the same whether the filter is on or not');
   st.packets = []; st.view = [];
   assert.ok(P.panel().indexOf('Open a capture first') >= 0);
 });

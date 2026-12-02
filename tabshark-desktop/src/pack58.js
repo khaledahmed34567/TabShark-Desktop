@@ -44,10 +44,17 @@
     return out;
   };
 
-  /* "lab-session.pcap" -> "lab-session-filtered-12.pcap"; a name that is only junk gets a default */
-  T.fileName = function (name, count) {
+  /* the name a reader sees in the field: the capture's own name, no suffix yet */
+  T.baseName = function (name) {
     var base = String(name || '').replace(/^.*[\\/]/, '').replace(/\.pcap(?:ng)?$/i, '').replace(/[^\w\u0600-\u06FF .-]/g, '').trim();
     if (!base) base = 'tabshark';
+    return base;
+  };
+  /* and the file that actually gets written: "lab-session" -> "lab-session-filtered-12.pcap".
+     It strips a suffix that is already there first, so a name that came from this same function
+     can be passed straight back in without ending up as ...-filtered-4-filtered-4.pcap. */
+  T.fileName = function (name, count) {
+    var base = T.baseName(String(name || '').replace(/-filtered(?:-\d+)?\.pcap$/i, ''));
     return base + '-filtered' + (count ? '-' + count : '') + '.pcap';
   };
 
@@ -63,7 +70,7 @@
     h += '<p>' + (s.filtered
       ? esc(tr('The filter is on: {s} of {a} packets will be saved.').split('{s}').join(FSI + s.sel + PDI).split('{a}').join(FSI + s.all + PDI))
       : esc(tr('No filter is on: all {a} packets will be saved.').split('{a}').join(FSI + s.all + PDI))) + '</p>';
-    h += '<label class="xfield"><span>' + esc(tr('File name')) + '</span><input data-sv-name type="text" value="' + esc(T.fileName(st.name, s.filtered ? s.sel : 0)) + '" dir="ltr" spellcheck="false" autocomplete="off"></label>';
+    h += '<label class="xfield"><span>' + esc(tr('File name')) + '</span><input data-sv-name type="text" value="' + esc(T.baseName(st.name) + '.pcap') + '" dir="ltr" spellcheck="false" autocomplete="off"></label>';
     h += '<p><button class="btn" type="button" data-sv-save' + (s.sel ? '' : ' disabled') + '>' + esc(tr('Save these packets')) + '</button> <span class="note" data-sv-status></span></p>';
     if (!s.filtered) h += '<p class="note">' + esc(tr('Tip: set a filter first and only the packets you are looking at get saved.')) + '</p>';
     return h;
@@ -91,11 +98,7 @@
     var st = App.state, sel = T.selected(st);
     if (!sel.length) { if (status) status.textContent = tr('Nothing matched, so there is nothing to save.'); return; }
     var nameEl = main.querySelector('[data-sv-name]');
-    /* the field already holds the suggested name, suffix and all: only a name the reader typed gets the suffix added */
-    var suffix = T.summary(st).filtered ? sel.length : 0;
-    var suggested = T.fileName(st.name, suffix);
-    var typed = nameEl ? String(nameEl.value || '').trim() : '';
-    var name = (!typed || typed === suggested) ? suggested : T.fileName(typed, suffix);
+    var name = T.fileName(nameEl ? nameEl.value : st.name, T.summary(st).filtered ? sel.length : 0);
     var bytes = T.buildPcap(sel, (sel[0] && sel[0].link) || 1);
     try {
       var url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.tcpdump.pcap' }));

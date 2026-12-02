@@ -55,13 +55,12 @@ test('a title already in the list is replaced, not added again', () => {
   assert.equal(T.filter((x) => x.n === 'DHCP leases')[0].id, 'a3');
 });
 
-test('the same id under two titles also collapses to one entry', () => {
+test('two tools with the same id but different titles both stay', () => {
   const w = load(['pack44.js']);
   const KIT = w.TabSharkKit, T = w.TabSharkToolbox.tools;
   KIT.define(tool(w, 'dup', 'First title'));
   KIT.define(tool(w, 'dup', 'Second title'));
-  assert.equal(T.filter((x) => x.id === 'dup').length, 1);
-  assert.equal(T.filter((x) => x.id === 'dup')[0].n, 'Second title');
+  assert.equal(T.filter((x) => x.id === 'dup').length, 2, 'titles differ, so both survive');
 });
 
 test('the two shipped packs that both name IPv6 extension headers come out as one entry', () => {

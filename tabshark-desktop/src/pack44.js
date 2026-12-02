@@ -8,12 +8,11 @@
   var TB = window.TabSharkToolbox; if (!TB || !TB.tools) return;
   function key(x) { return String((x && x.n) || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
   function dedupe(list) {
-    var seenName = {}, seenId = {}, removed = 0;
+    var seenName = {}, removed = 0;
     for (var i = list.length - 1; i >= 0; i--) {
-      var x = list[i], k = key(x), id = x && x.id;
-      if ((k && seenName[k]) || (id && seenId[id])) { list.splice(i, 1); removed++; continue; }
+      var x = list[i], k = key(x);
+      if (k && seenName[k]) { list.splice(i, 1); removed++; continue; }
       if (k) seenName[k] = 1;
-      if (id) seenId[id] = 1;
     }
     return removed;
   }
@@ -23,7 +22,7 @@
     var list = TB.tools, k = key(x);
     for (var i = list.length - 1; i >= 0; i--) {
       var y = list[i];
-      if ((x && x.id && y && y.id === x.id) || (k && key(y) === k)) list.splice(i, 1);
+      if (k && key(y) === k) list.splice(i, 1);
     }
     return add(x);
   };

@@ -28,7 +28,7 @@ function load() {
   return w;
 }
 function pk(src, sport, dst, dport, t, proto) {
-  return { len: 100, ts: t, _m: { ipSrc: src, sp: sport, ipDst: dst, dp: dport, proto: proto || 'TCP' } };
+  return { len: 100, ts: t, _m: { ipSrc: src, sp: sport, ipDst: dst, dp: dport, proto: proto || 'TCP', l4: /udp|dns|mdns/i.test(proto || '') ? 'udp' : 'tcp' } };
 }
 const dis = (p) => ({ m: p._m });
 
@@ -105,4 +105,37 @@ test('an empty capture state is honest and the capture is never modified', () =>
   A.state.packets = [pk('10.0.0.5', 40001, '2.2.2.2', 443, 0), pk('2.2.2.2', 443, '10.0.0.5', 40001, 2.5)];
   w.TabSharkPack66.render();
   assert.equal(A.state.packets.length, 2);
+});
+
+test('an HTTP conversation and a TLS conversation both count, by the transport underneath', () => {
+  const w = load();
+  const T = w.TabSharkPack66;
+  const packs = [
+    /* the app labels these HTTP and TLS, and both ride on TCP */
+    pk('10.0.0.5', 52000, '93.184.216.34', 80, 0.0, 'HTTP'), pk('93.184.216.34', 80, '10.0.0.5', 52000, 0.5, 'HTTP'),
+    pk('10.0.0.5', 52001, '151.101.1.69', 443, 1.0, 'TLS'), pk('151.101.1.69', 443, '10.0.0.5', 52001, 3.0, 'TLS')
+  ];
+  const rows = T.waits(packs, dis);
+  const by = {};
+  rows.forEach((r) => { by[r.server] = Math.round(r.total * 100) / 100; });
+  assert.equal(by['93.184.216.34'], 0.5, 'HTTP must not be dropped');
+  assert.equal(by['151.101.1.69'], 2, 'TLS must not be dropped');
+});
+
+test('a UDP conversation is still left out even when the label is not TCP', () => {
+  const w = load();
+  const T = w.TabSharkPack66;
+  const p = (s, sp, d, dp, t, proto) => ({ len: 100, ts: t, _m: { ipSrc: s, sp, ipDst: d, dp, proto, l4: 'udp' } });
+  const packs = [p('10.0.0.5', 5353, '8.8.8.8', 53, 0, 'DNS'), p('8.8.8.8', 53, '10.0.0.5', 5353, 0.4, 'DNS')];
+  assert.equal(T.waits(packs, dis).length, 0);
+});
+
+test('the panel never prints a dead 0 s total for a real wait on HTTP traffic', () => {
+  const w = load();
+  const A = w.TabSharkInternals;
+  A.dissect = dis;
+  A.state.packets = [pk('10.0.0.5', 52000, '93.184.216.34', 80, 0.0, 'HTTP'), pk('93.184.216.34', 80, '10.0.0.5', 52000, 2.5, 'HTTP')];
+  const html = w.TabSharkPack66.render();
+  assert.ok(html.indexOf('2.5 s') >= 0, 'the wait is on screen');
+  assert.ok(html.indexOf('costing ⁨0⁩ s') < 0, 'no dead zero in the verdict');
 });

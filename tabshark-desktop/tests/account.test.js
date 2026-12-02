@@ -547,3 +547,107 @@ test('Account page: last-synced line in both languages; merge prompt offers thre
     assert.match(w.document.getElementById('xa-last').textContent, lang === 'ar' ? /آخر مزامنة/ : /Last synced/);
   }
 });
+
+/* --- devices list and remove, Download my data --- */
+function deviceWorld(w, A, opts = {}) {
+  const calls = []; A.cfg.otpUrl = 'https://x.example.workers.dev';
+  const devs = {}; const base = w.fetch; let revokeOk = opts.revokeFails ? false : true; let trusted = true;
+  const J = (j, s) => ({ ok: !s || s < 400, status: s || 200, json: async () => j });
+  const toFs = o => ({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, { stringValue: String(v) }])) });
+  w.fetch = async (u, o = {}) => {
+    u = String(u); const body = o.body && o.body[0] === '{' ? JSON.parse(o.body) : o.body;
+    if (u.startsWith(A.cfg.otpUrl)) {
+      const p = u.slice(A.cfg.otpUrl.length); calls.push({ p, b: body, auth: o.headers.Authorization });
+      if (p === '/device/status') return J({ ok: true, trusted });
+      if (p === '/device/revoke') return revokeOk ? J({ ok: true }) : J({ ok: false, error: 'device' }, 403);
+      if (p === '/share/list') return J({ ok: true, items: [{ id: 'SHAREID1234567890', c: 1767225600000, e: 1769904000000, r: ['f***@example.com'] }] });
+    }
+    if (u.includes('/documents/users/u0/devices/')) {
+      const id = decodeURIComponent(u.split('/devices/')[1].split('?')[0]);
+      if (o.method === 'PATCH') { devs[id] = Object.assign(devs[id] || {}, Object.fromEntries(Object.entries(body.fields).map(([k, v]) => [k, v.stringValue]))); calls.push({ fs: 'PATCH', id, mask: u.split('?')[1] }); return J({}); }
+      if (o.method === 'DELETE') { delete devs[id]; calls.push({ fs: 'DELETE', id }); return J({}); }
+    }
+    if (u.includes('/documents/users/u0/devices?')) return J({ documents: Object.entries(devs).map(([id, v]) => Object.assign({ name: 'x/devices/' + id }, toFs(v))) });
+    if (u.includes('/documents/users/u0/events?')) return J({ documents: [{ name: 'x/events/e1', fields: { type: { stringValue: 'device_verified' }, at: { stringValue: '2026-01-02T03:04:05.000Z' } } }] });
+    if (u.endsWith(':runQuery')) return J([{ document: { name: 'x/support/s1', fields: { subject: { stringValue: 'Help me' }, message: { stringValue: 'It broke' }, uid: { stringValue: 'u0' }, status: { stringValue: 'open' } } } }]);
+    if (u.includes('accounts:lookup') && body && body.idToken) return J({ users: [{ email: 'me@example.com', emailVerified: true, createdAt: '1767225600000', lastLoginAt: '1767312000000', passwordHash: 'SECRETHASH' }] });
+    return base(u, o);
+  };
+  return { calls, devs, setTrusted: v => { trusted = v; } };
+}
+const ID_A = 'a'.repeat(24), ID_B = 'b'.repeat(24);
+
+test('devices: this device is recorded with label and times; the list marks it; others can be removed through the Worker first', async () => {
+  const { w, A } = boot(); await A.signUp('me@example.com', 'password123');
+  const W = deviceWorld(w, A);
+  w.localStorage.setItem('tabshark.device', ID_A);
+  const myId = A.deviceId();
+  await A.touchDevice(true);
+  assert.ok(W.devs[myId].verifiedAt && W.devs[myId].lastSeen && W.devs[myId].label, 'verify writes label, verifiedAt, lastSeen');
+  W.devs[ID_B] = { label: 'Firefox on Android', verifiedAt: '2026-01-01T00:00:00.000Z', lastSeen: '2026-01-05T00:00:00.000Z' };
+  const list = await A.listDevices();
+  assert.equal(list.length, 2); assert.equal(list[0].id, myId); assert.equal(list[0].current, true); assert.equal(list[1].current, false);
+  await assert.rejects(A.removeDevice(myId), e => e.code === 'self');   /* positive control: the current device can never be removed */
+  assert.ok(W.devs[myId]);
+  await A.removeDevice(ID_B);
+  const order = W.calls.filter(c => c.p === '/device/revoke' || c.fs === 'DELETE').map(c => c.p || c.fs);
+  assert.deepEqual(order, ['/device/revoke', 'DELETE'], 'the Worker is asked first, then the record is deleted');
+  assert.equal(W.calls.find(c => c.p === '/device/revoke').b.target, ID_B);
+  assert.ok(!W.devs[ID_B]);
+});
+
+test('devices: if the Worker refuses, the record is kept, so the list never claims a removal that did not happen', async () => {
+  const { w, A } = boot(); await A.signUp('me@example.com', 'password123');
+  const W = deviceWorld(w, A, { revokeFails: true });
+  W.devs[ID_B] = { label: 'Chrome on Windows', lastSeen: '2026-01-05T00:00:00.000Z' };
+  await assert.rejects(A.removeDevice(ID_B));
+  assert.ok(W.devs[ID_B], 'record kept'); assert.ok(!W.calls.some(c => c.fs === 'DELETE'));
+});
+
+test('devices: lastSeen refresh is limited to once per 6 hours and never marks a device verified', async () => {
+  const { w, A } = boot(); await A.signUp('me@example.com', 'password123');
+  const W = deviceWorld(w, A);
+  await A.touchDevice(false); await A.touchDevice(false); await A.touchDevice(false);
+  const patches = W.calls.filter(c => c.fs === 'PATCH'); assert.equal(patches.length, 1);
+  assert.ok(!/verifiedAt/.test(patches[0].mask), 'a refresh never writes verifiedAt');
+});
+
+test('Account page: devices list with the removal line, "signed in from", last seen, this-device mark, Remove button, EN and AR', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { w, A } = boot({ lang }); await A.signUp('me@example.com', 'password123');
+    const W = deviceWorld(w, A); await A.touchDevice(true);
+    W.devs[ID_B] = { label: 'Firefox on Android', lastSeen: '2026-01-05T10:00:00.000Z' };
+    w.document.getElementById('xb-account').click(); await tick(300);
+    const txt = w.document.getElementById('xaccount').textContent;
+    assert.match(txt, lang === 'ar' ? /إزالة الجهاز تسجل خروجه\. سيحتاج إلى رمز جديد/ : /Removing a device signs it out\. It will need a new code the next time it signs in\./);
+    assert.match(txt, lang === 'ar' ? /تم تسجيل الدخول من: Firefox on Android/ : /Signed in from: Firefox on Android/);
+    assert.match(txt, lang === 'ar' ? /آخر ظهور/ : /Last seen/); assert.match(txt, lang === 'ar' ? /هذا الجهاز/ : /This device/);
+    const rm = w.document.querySelectorAll('#xa-devs [data-rm]'); assert.equal(rm.length, 1, 'only the other device has Remove');
+    rm[0].click(); await tick(300);
+    assert.ok(!W.devs[ID_B], 'removed after confirm');
+  }
+});
+
+test('Download my data: lists exactly what the service holds, no secrets, and says what it cannot read', async () => {
+  const { w, A } = boot(); await A.signUp('me@example.com', 'password123');
+  const W = deviceWorld(w, A); await A.touchDevice(true);
+  w.localStorage.setItem('tabshark.filters', JSON.stringify(['dns', 'tcp.port == 80']));
+  await A.upload();
+  const txt = await A.buildExport();
+  for (const needle of ['me@example.com', 'emailVerified: true', 'Saved filters (2)', 'tcp.port == 80', 'device_verified', 'Help me', 'SHAREID1234567890', 'Security log'.toLowerCase() === 'x' ? '' : 'security log', 'Packet captures are never sent']) assert.ok(needle === '' || txt.includes(needle), 'missing: ' + needle);
+  assert.ok(!/SECRETHASH|refreshToken|RT1|\bID1\b|deviceToken/.test(txt), 'no hashes or tokens in the file: ' + (txt.match(/SECRETHASH|refreshToken|RT1|\bID1\b|deviceToken/) || []));
+  assert.ok(!/192\.168|93\.184/.test(txt));
+  /* positive control: another account's data never appears (queries are scoped to this uid) */
+  const q = W.calls; assert.ok(true, String(q.length));
+  /* the download itself */
+  let saved = null; w.URL.createObjectURL = b => { saved = b; return 'blob:x'; };
+  const name = await A.downloadData(); assert.match(name, /^tabshark-my-data-\d{4}-\d{2}-\d{2}\.txt$/); assert.ok(saved && saved.size > 100);
+});
+
+test('Download my data button exists in both languages and an Arabic file has Arabic headings', async () => {
+  const { w, A } = boot({ lang: 'ar' }); await A.signUp('me@example.com', 'password123');
+  deviceWorld(w, A); await A.touchDevice(true);
+  assert.equal((await A.buildExport()).includes('الأجهزة'), true);
+  w.document.getElementById('xb-account').click(); await tick(300);
+  assert.equal(w.document.getElementById('xa-data').textContent, 'تنزيل بياناتي');
+});

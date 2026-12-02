@@ -32,6 +32,16 @@
     'Merged. {n} filters were left out because only 30 can be saved.': 'تم الدمج. تم استبعاد {n} فلتر لأن الحد الأقصى المحفوظ 30.',
     'Merged. {n} filter was left out because only 30 can be saved.': 'تم الدمج. تم استبعاد فلتر واحد لأن الحد الأقصى المحفوظ 30.',
     'Merged.': 'تم الدمج.',
+    'Your devices': 'أجهزتك', 'Removing a device signs it out. It will need a new code the next time it signs in.': 'إزالة الجهاز تسجل خروجه. سيحتاج إلى رمز جديد في المرة القادمة التي يسجل فيها الدخول.',
+    'Signed in from': 'تم تسجيل الدخول من', 'Last seen': 'آخر ظهور', 'This device': 'هذا الجهاز', 'Remove': 'إزالة', 'Remove this device?': 'إزالة هذا الجهاز؟',
+    'You cannot remove the device you are using. Sign out instead.': 'لا يمكنك إزالة الجهاز الذي تستخدمه. سجّل الخروج بدلاً من ذلك.',
+    'Device removed.': 'تمت إزالة الجهاز.', 'No devices to show yet.': 'لا توجد أجهزة لعرضها بعد.', 'Could not load the devices. Try again.': 'تعذر تحميل الأجهزة. حاول مرة أخرى.',
+    'Download my data': 'تنزيل بياناتي', 'My data': 'بياناتي', 'Created': 'تاريخ الإنشاء', 'Nothing saved.': 'لا يوجد شيء محفوظ.', 'Could not be read.': 'تعذرت القراءة.',
+    'Sign-in record': 'سجل تسجيل الدخول', 'Devices': 'الأجهزة', 'Account events': 'أحداث الحساب', 'Support messages': 'رسائل الدعم', 'Shared reports': 'التقارير المشاركة', 'Not in this file': 'غير موجود في هذا الملف',
+    'Saved filters': 'الفلاتر المحفوظة', 'Language': 'اللغة', 'created': 'أُنشئ', 'expires': 'ينتهي', 'recipients': 'المستلمون',
+    'This file lists what the service holds for this account. Packet captures are never sent to the service, so none are in it.': 'يعرض هذا الملف ما تحتفظ به الخدمة لهذا الحساب. ملفات التقاط الحزم لا تُرسل إلى الخدمة أبداً، لذلك لا يوجد منها شيء هنا.',
+    'The service also keeps a security log (type of event, time, shortened network address) and copies of contact-form messages for the team. Only the service can read those, so they are not in this file.': 'تحتفظ الخدمة أيضاً بسجل أمان (نوع الحدث والوقت وعنوان شبكة مختصر) ونسخ من رسائل نموذج التواصل للفريق. الخدمة فقط تستطيع قراءتها، لذلك ليست في هذا الملف.',
+    'Data downloaded.': 'تم تنزيل البيانات.',
     'Delete my account': 'حذف حسابي', 'Delete account and cloud data?': 'حذف الحساب والبيانات السحابية؟',
     'Account deleted.': 'تم حذف الحساب.', 'For security, sign in again, then delete your account.': 'لأسباب أمنية، سجّل الدخول مرة أخرى ثم احذف حسابك.',
     'Only your email, and the saved filters and language you choose to sync, are stored. Packet captures and their contents never leave your device.': 'نخزّن بريدك فقط، والفلاتر المحفوظة واللغة التي تختار مزامنتها. ملفات الالتقاط ومحتواها لا تغادر جهازك أبداً.',
@@ -217,6 +227,7 @@
     /* every fresh sign-in needs the emailed code, even on a remembered browser (store-review account excepted) */
     if (needCode() && !r.review) return false;
     devOk = !!r.trusted || !!r.review;
+    if (devOk && !r.review) touchDevice(false);
     return !!r.trusted;
   }
   async function requireDevice() { if (!(await deviceTrusted())) throw fail('Verify this device first.', 'device'); }
@@ -226,6 +237,7 @@
     var d = await deviceCall('/device/check', { deviceId: devIdOrFail(), code: String(code || '').replace(/\D/g, '').slice(0, 6), label: deviceLabel() });
     needCode(false);
     try { localStorage.setItem(devTokKey(s.uid), d.deviceToken); } catch (e) { /* session only */ }
+    try { await touchDevice(true); } catch (e) { /* the list is a convenience; a failure never blocks sign-in */ }
     return true;
   }
   function docUrl(uid) { return FS + encodeURIComponent(cfg.projectId) + '/databases/(default)/documents/users/' + encodeURIComponent(uid); }
@@ -233,6 +245,121 @@
   function localPrefs() {
     var f = []; try { var v = JSON.parse(localStorage.getItem(FKEY) || '[]'); if (Array.isArray(v)) f = v.filter(function (x) { return typeof x === 'string' && x; }).slice(0, 30); } catch (e) { /* none */ }
     return { filters: f, lang: lang() };
+  }
+  /* ---- devices: the list a person sees on the Account page. The record is users/{uid}/devices/{deviceId} {label, verifiedAt, lastSeen} in Firestore
+     (the rules already let the owner read and write only their own); the admin panel reads the same fields. A record is written when this device verifies
+     a code and its lastSeen is refreshed at most every 6 hours. Removing a device asks the Worker (/device/revoke) FIRST, and only deletes the record when
+     that worked, so the list never says "removed" for a device that can still get in. ---- */
+  var SEEN_EVERY = 6 * 3600 * 1000;
+  function devDoc(uid, id) { return docUrl(uid) + '/devices/' + encodeURIComponent(id); }
+  async function touchDevice(verified) {
+    var s = session(), id = deviceId(); if (!s || !id) return;
+    var k = 'tabshark.devseen.' + s.uid + '.' + id, last = Number(lget(k)) || 0, now = Date.now();
+    if (!verified && last && now - last < SEEN_EVERY && now >= last) return;
+    lset(k, now);
+    var iso = new Date(now).toISOString(), f = { label: { stringValue: deviceLabel() }, lastSeen: { stringValue: iso } }, mask = ['label', 'lastSeen'];
+    if (verified) { f.verifiedAt = { stringValue: iso }; mask.push('verifiedAt'); }
+    try { await call(devDoc(s.uid, id) + '?' + mask.map(function (m) { return 'updateMask.fieldPaths=' + m; }).join('&'), { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify({ fields: f }) }); }
+    catch (e) { lset(k, last); /* try again next time */ if (verified) throw e; }
+  }
+  function plainF(x) {
+    if (!x || typeof x !== 'object') return '';
+    if (x.stringValue != null) return x.stringValue; if (x.timestampValue != null) return x.timestampValue; if (x.integerValue != null) return Number(x.integerValue);
+    if (x.doubleValue != null) return x.doubleValue; if (x.booleanValue != null) return x.booleanValue; if (x.nullValue !== undefined) return null;
+    if (x.arrayValue) return (x.arrayValue.values || []).map(plainF);
+    if (x.mapValue) { var o = {}; Object.keys(x.mapValue.fields || {}).forEach(function (k) { o[k] = plainF(x.mapValue.fields[k]); }); return o; }
+    return '';
+  }
+  function plainDoc(d) { var o = { id: String(d.name || '').split('/').pop() }, f = d.fields || {}; Object.keys(f).forEach(function (k) { o[k] = plainF(f[k]); }); return o; }
+  async function listSub(sub) {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    var res;
+    try { res = await window.fetch(docUrl(s.uid) + '/' + sub + '?pageSize=100', { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+    if (res.status === 404) return [];
+    var d = await res.json().catch(function () { return {}; });
+    if (!res.ok) throw fail(mapError(d && d.error && d.error.status), '');
+    return (d.documents || []).map(plainDoc);
+  }
+  async function listDevices() {
+    await requireDevice();
+    var cur = deviceId(), list = await listSub('devices');
+    list.forEach(function (d) { d.current = d.id === cur; });
+    if (cur && !list.some(function (d) { return d.current; })) list.unshift({ id: cur, label: deviceLabel(), verifiedAt: '', lastSeen: new Date().toISOString(), current: true });
+    list.sort(function (a, b) { return (b.current ? 1 : 0) - (a.current ? 1 : 0) || String(b.lastSeen || '').localeCompare(String(a.lastSeen || '')); });
+    return list;
+  }
+  async function removeDevice(target) {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    await requireDevice();
+    var id = devIdOrFail();
+    if (!target || target === id) throw fail('You cannot remove the device you are using. Sign out instead.', 'self');
+    var tok = ''; try { tok = localStorage.getItem(devTokKey(s.uid)) || ''; } catch (e) { /* none */ }
+    await deviceCall('/device/revoke', { deviceId: id, deviceToken: tok, target: String(target) });
+    try { await call(devDoc(s.uid, target), { method: 'DELETE', headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { /* the device is already signed out; the list record can be gone or stale */ }
+  }
+  /* ---- Download my data: a plain text file of what the service holds for this account, read with the person's own sign-in. ---- */
+  function fmtWhen(v) {
+    var d = typeof v === 'number' ? new Date(v) : new Date(String(v)); if (isNaN(d.getTime())) return String(v || '');
+    return d.toLocaleString(lang() === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' });
+  }
+  function kv(o, skip) { return Object.keys(o).filter(function (k) { return k !== 'id' && !(skip || []).includes(k); }).sort().map(function (k) {
+    var v = o[k]; if (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T/.test(v)) v = v + '  (' + fmtWhen(v) + ')'; else if (v && typeof v === 'object') v = JSON.stringify(v);
+    return '  ' + k + ': ' + v; }); }
+  async function supportMessages() {
+    var s = session(), res;
+    var q = { structuredQuery: { from: [{ collectionId: 'support' }], where: { fieldFilter: { field: { fieldPath: 'uid' }, op: 'EQUAL', value: { stringValue: s.uid } } }, limit: 100 } };
+    try { res = await window.fetch(FS + encodeURIComponent(cfg.projectId) + '/databases/(default)/documents:runQuery', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(q) }); } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+    var d = await res.json().catch(function () { return []; });
+    if (!res.ok || !Array.isArray(d)) throw fail('Something went wrong. Try again.', 'gen');
+    return d.filter(function (r) { return r && r.document; }).map(function (r) { return plainDoc(r.document); });
+  }
+  async function buildExport() {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    await requireDevice();
+    var out = [], hr = function (x) { out.push(''); out.push(t(x)); out.push(new Array(t(x).length + 1).join('-')); };
+    out.push('TabShark - ' + t('My data')); out.push(t('Created') + ': ' + fmtWhen(Date.now())); out.push(t('Account') + ': ' + s.email);
+    out.push(t('This file lists what the service holds for this account. Packet captures are never sent to the service, so none are in it.'));
+    var lk = await post('lookup', { idToken: await token() }).catch(function () { return null; }), u = lk && lk.users && lk.users[0];
+    hr('Sign-in record');
+    if (u) { out.push('  email: ' + u.email); out.push('  emailVerified: ' + !!u.emailVerified); if (u.createdAt) out.push('  createdAt: ' + fmtWhen(Number(u.createdAt))); if (u.lastLoginAt) out.push('  lastLoginAt: ' + fmtWhen(Number(u.lastLoginAt))); }
+    else out.push('  ' + t('Could not be read.'));
+    hr('Profile');
+    var res;
+    try { res = await window.fetch(docUrl(s.uid), { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
+    if (res.status === 404) out.push('  ' + t('Nothing saved.'));
+    else {
+      var d = await res.json().catch(function () { return {}; }); if (!res.ok) throw fail(mapError(d && d.error && d.error.status), '');
+      var pd = plainDoc(d), pr = null; try { pr = JSON.parse(pd.prefs || 'null'); } catch (e) { pr = null; }
+      kv(pd, ['prefs']).forEach(function (l) { out.push(l); });
+      if (pr) { out.push('  ' + t('Saved filters') + ' (' + (pr.filters || []).length + '):'); (pr.filters || []).forEach(function (f) { out.push('    ' + f); }); out.push('  ' + t('Language') + ': ' + pr.lang); }
+    }
+    hr('Devices');
+    var devs = await listSub('devices'); if (!devs.length) out.push('  ' + t('Nothing saved.'));
+    devs.forEach(function (x) { out.push('  - ' + (x.label || '') + (x.id === deviceId() ? ' (' + t('This device') + ')' : '')); kv(x, ['label']).forEach(function (l) { out.push('  ' + l); }); });
+    hr('Account events');
+    var evs = await listSub('events'); if (!evs.length) out.push('  ' + t('Nothing saved.'));
+    evs.forEach(function (x) { out.push('  -'); kv(x).forEach(function (l) { out.push('  ' + l); }); });
+    hr('Support messages');
+    var sup = await supportMessages(); if (!sup.length) out.push('  ' + t('Nothing saved.'));
+    sup.forEach(function (x) { out.push('  -'); kv(x).forEach(function (l) { out.push('  ' + l); }); });
+    hr('Shared reports');
+    if (cfg.otpUrl) {
+      try { var tok = ''; try { tok = localStorage.getItem(devTokKey(s.uid)) || ''; } catch (e) { /* none */ }
+        var sh = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + '/share/list', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: '{}' });
+        var sj = await sh.json(); if (!sh.ok || !sj.ok) throw new Error('x');
+        if (!(sj.items || []).length) out.push('  ' + t('Nothing saved.'));
+        (sj.items || []).forEach(function (x) { out.push('  - id ' + x.id + ', ' + t('created') + ' ' + fmtWhen(x.c) + ', ' + t('expires') + ' ' + fmtWhen(x.e) + ', ' + t('recipients') + ': ' + (x.r || []).join(', ')); });
+      } catch (e) { out.push('  ' + t('Could not be read.')); }
+    } else out.push('  ' + t('Nothing saved.'));
+    hr('Not in this file');
+    out.push('  ' + t('The service also keeps a security log (type of event, time, shortened network address) and copies of contact-form messages for the team. Only the service can read those, so they are not in this file.'));
+    return out.join('\n') + '\n';
+  }
+  async function downloadData() {
+    var txt = await buildExport(), name = 'tabshark-my-data-' + new Date().toISOString().slice(0, 10) + '.txt';
+    var blob = new window.Blob(['\ufeff' + txt], { type: 'text/plain;charset=utf-8' }), url = window.URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { try { window.URL.revokeObjectURL(url); } catch (e) { /* none */ } }, 1000);
+    return name;
   }
   /* ---- sync state. Filters have no timestamps of their own, so three small local marks decide what is safe:
      FAT  = when the filters last changed on THIS device (set by the saved-filters list),
@@ -435,7 +562,8 @@
       '<div class="xrow"><button class="btn ghost sm" id="xa-send" type="button">' + esc(t('Send verification email')) + '</button><button class="btn ghost sm" id="xa-check" type="button">' + esc(t('Check again')) + '</button></div>' +
       '<h3>' + esc(t('Sync saved filters and language')) + '</h3><p id="xa-last" class="xver"></p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-up2" type="button">' + esc(t('Upload now')) + '</button><button class="btn ghost sm" id="xa-down" type="button">' + esc(t('Download now')) + '</button></div>' +
-      '<div class="xrow"><button class="btn ghost sm" id="xa-pw" type="button">' + esc(t('Change password')) + '</button></div>' +
+      '<h3>' + esc(t('Your devices')) + '</h3><p class="xnote">' + esc(t('Removing a device signs it out. It will need a new code the next time it signs in.')) + '</p><div id="xa-devs" class="xdevs"></div>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-pw" type="button">' + esc(t('Change password')) + '</button><button class="btn ghost sm" id="xa-data" type="button">' + esc(t('Download my data')) + '</button></div>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-out" type="button">' + esc(t('Sign out')) + '</button><button class="btn ghost sm xdanger" id="xa-del" type="button">' + esc(t('Delete my account')) + '</button></div>' +
       '<div class="xmsg" role="status"></div>' + NOTE());
     var ver = el.querySelector('#xa-ver');
@@ -480,6 +608,27 @@
       }, function () {});
     });
     el.querySelector('#xa-pw').addEventListener('click', function () { showChangePassword(); });
+    el.querySelector('#xa-data').addEventListener('click', function () { run(el, el.querySelector('#xa-data'), downloadData, 'Data downloaded.').catch(function () {}); });
+    var devBox = el.querySelector('#xa-devs');
+    var drawDevices = function () {
+      listDevices().then(function (list) {
+        devBox.innerHTML = '';
+        if (!list.length) { devBox.textContent = t('No devices to show yet.'); return; }
+        list.forEach(function (d) {
+          var row = document.createElement('div'); row.className = 'xdev';
+          row.innerHTML = '<div><b>' + esc(t('Signed in from')) + ': <bdi>' + esc(d.label || '?') + '</bdi></b>' + (d.current ? ' <span class="xver ok">' + esc(t('This device')) + '</span>' : '') + '</div>' +
+            '<div class="xlast">' + esc(t('Last seen')) + ': <bdi>' + esc(d.lastSeen ? fmtWhen(d.lastSeen) : '-') + '</bdi></div>' +
+            (d.current ? '' : '<div class="xrow"><button class="btn ghost sm xdanger" type="button" data-rm="1">' + esc(t('Remove')) + '</button></div>');
+          var b = row.querySelector('[data-rm]');
+          if (b) b.addEventListener('click', function () {
+            if (!window.confirm(t('Remove this device?'))) return;
+            run(el, b, function () { return removeDevice(d.id); }, 'Device removed.').then(drawDevices, function () {});
+          });
+          devBox.appendChild(row);
+        });
+      }, function () { devBox.textContent = t('Could not load the devices. Try again.'); });
+    };
+    drawDevices();
     el.querySelector('#xa-out').addEventListener('click', function () { signOut(); if (required()) { var d = $('xaccount'); if (d) d.remove(); gate(); } else showForm(); });
     el.querySelector('#xa-del').addEventListener('click', function () {
       if (!window.confirm(t('Delete account and cloud data?'))) return;
@@ -633,6 +782,6 @@
   document.addEventListener('tabshark:unlocked', profileButton);
   setInterval(profileButton, 2000);
   if (enabled() && cfg.requireAccount !== false) { lock(true); }
-  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();

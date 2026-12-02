@@ -652,6 +652,7 @@ html[data-theme="light"] { --accent-fill: #2563EB; }
 .xcheck i { display: block; color: var(--text-2); font-style: normal; font-size: 12.5px; }
 
 
+
 /* ---- Community: a full screen of the app window, not a floating card ---- */
 #xcommunity.xdlg { display: block; padding: 0; }
 #xcommunity .scrim { display: none; }
@@ -677,3 +678,6 @@ html[dir="rtl"] #xcommunity .dialog > .close, html.ar #xcommunity .dialog > .clo
   #xcommunity .dialog > .close { top: 12px; right: 12px; }
   html[dir="rtl"] #xcommunity .dialog > .close, html.ar #xcommunity .dialog > .close { right: auto; left: 12px; }
 }
+.xdev { padding: 8px 0; border-top: 1px solid var(--border, #2a2a2a); }
+.xdev .xrow { margin-top: 6px; }
+.xdev .xlast { font-size: 12.5px; color: var(--text-2, #9aa); margin-top: 2px; }

@@ -321,6 +321,23 @@
     await deviceCall('/device/revoke', { deviceId: id, deviceToken: tok, target: String(target) });
     try { await call(devDoc(s.uid, target), { method: 'DELETE', headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { /* the device is already signed out; the list record can be gone or stale */ }
   }
+  /* Writing to support from inside the app: the same Worker route the website's contact form uses, which
+     stores the message for the team and mails the person a receipt. The account email travels with it, so a
+     reply can find them. A message is never thrown away by a failed send: the page keeps the text. */
+  async function sendSupport(text) {
+    var s = session(); if (!s) throw fail('Sign in again, then write to us.', 'nosession');
+    var msg = String(text || '').trim();
+    if (msg.length < 10) throw fail('Write a little more so we can help: at least 10 characters.', 'short');
+    if (msg.length > 3000) throw fail('That is longer than 3000 characters. Please shorten it, or send it in two parts.', 'long');
+    if (!cfg.otpUrl) throw fail('Could not send your message. Try again in a moment.', 'nomail');
+    var res, data = {};
+    try { res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + '/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: s.email, email: s.email, message: msg, lang: lang() }) }); }
+    catch (e) { throw fail('No internet connection. Your message is still here; send it when you are online.', 'offline'); }
+    try { data = await res.json(); } catch (e) { /* empty */ }
+    if (res.status === 429) throw fail('Too many messages today. Try again tomorrow.', 'rate');
+    if (!res.ok || !data.ok) throw fail('Could not send your message. Try again in a moment.', 'http');
+    return { ok: true, email: s.email, receipt: !!data.receipt };
+  }
   /* ---- Download my data: a plain text file of what the service holds for this account, read with the person's own sign-in. ---- */
   function fmtWhen(v) {
     var d = typeof v === 'number' ? new Date(v) : new Date(String(v)); if (isNaN(d.getTime())) return String(v || '');
@@ -922,6 +939,6 @@
   document.addEventListener('tabshark:unlocked', profileButton);
   setInterval(profileButton, 2000);
   if (enabled() && cfg.requireAccount !== false) { lock(true); }
-  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();

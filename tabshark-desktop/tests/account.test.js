@@ -838,3 +838,52 @@ test('first run: the empty state tells a person with no file that the sample is 
     else assert.match(hint.textContent, /sample is a short real recording/);
   }
 });
+
+/* --- writing to support from inside the app: the same Worker route the website uses --- */
+test('support message: empty or too short never reaches the network, a long one is refused with words, and a real one carries the account email and language', async () => {
+  const { w, A } = boot({ lang: 'ar' });
+  await A.signUp('me@example.com', 'password123');
+  const calls = []; A.cfg.otpUrl = 'https://x.example.workers.dev';
+  const inner = w.fetch;
+  w.fetch = async (u, o = {}) => {
+    if (String(u).startsWith(A.cfg.otpUrl)) { calls.push({ p: String(u).slice(A.cfg.otpUrl.length), b: JSON.parse(o.body) }); return { ok: true, status: 200, json: async () => ({ ok: true, receipt: true }) }; }
+    return inner(u, o);
+  };
+  await assert.rejects(A.sendSupport('   '), /at least 10 characters/);
+  await assert.rejects(A.sendSupport('help'), /at least 10 characters/);
+  assert.equal(calls.length, 0, 'a short message is refused before any request');
+  await assert.rejects(A.sendSupport('x'.repeat(3001)), /longer than 3000/);
+  assert.equal(calls.length, 0);
+  const r = await A.sendSupport('The DNS chip shows nothing after I press it twice.');
+  assert.equal(calls.length, 1);
+  const c = calls[0];
+  assert.equal(c.p, '/contact');
+  assert.equal(c.b.email, 'me@example.com'); assert.equal(c.b.name, 'me@example.com');
+  assert.equal(c.b.lang, 'ar', 'the language the person is reading in goes with the message');
+  assert.match(c.b.message, /DNS chip/);
+  assert.equal(r.email, 'me@example.com');
+});
+test('support message: offline keeps the words, a rate limit says so, and a server fault is not blamed on the person', async () => {
+  const { w, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  A.cfg.otpUrl = 'https://x.example.workers.dev';
+  const inner = w.fetch;
+  let mode = 'offline';
+  w.fetch = async (u, o = {}) => {
+    if (String(u).startsWith(A.cfg.otpUrl)) {
+      if (mode === 'offline') throw new TypeError('network');
+      if (mode === 'rate') return { ok: false, status: 429, json: async () => ({ ok: false, error: 'rate' }) };
+      return { ok: false, status: 500, json: async () => ({ ok: false }) };
+    }
+    return inner(u, o);
+  };
+  await assert.rejects(A.sendSupport('It stopped reading my capture after the update.'), e => e.code === 'offline' && /still here/.test(e.message));
+  mode = 'rate';
+  await assert.rejects(A.sendSupport('It stopped reading my capture after the update.'), /Too many messages today/);
+  mode = 'boom';
+  await assert.rejects(A.sendSupport('It stopped reading my capture after the update.'), /Try again in a moment/);
+});
+test('support message: signed out, it asks for a sign-in instead of posting an anonymous message', async () => {
+  const { A } = boot();
+  await assert.rejects(A.sendSupport('Something is wrong with my account and I need help.'), /Sign in again/);
+});

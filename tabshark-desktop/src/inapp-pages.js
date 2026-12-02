@@ -23,6 +23,17 @@
     'Tools in this build': 'أداة في هذا الإصدار', 'Every table exports CSV and jumps to the packet it came from.': 'كل جدول يصدّر CSV وينتقل إلى الحزمة التي جاء منها.',
     'Sync and account settings': 'المزامنة وإعدادات الحساب',
     'Support': 'الدعم', 'Write to us': 'راسلنا',
+    'Tell us what went wrong and what you were doing. We answer by email, usually within a day.': 'أخبرنا بما حدث وما كنت تفعله. نجيب على بريدك الإلكتروني، عادةً في غضون يوم.',
+    'Your account email is attached so we can find your account:': 'بريد حسابك مرفق حتى نجد حسابك:',
+    'Your message': 'رسالتك', 'Send': 'إرسال', 'Sending...': 'جارٍ الإرسال...',
+    'For example: the filter box does not clear after I press Escape.': 'مثلاً: صندوق الفلتر لا يفرغ بعد الضغط على Escape.',
+    'Sent. We answer by email at {email}, and a copy of your message is on its way there too.': 'تم الإرسال. نجيب على {email}، ونسخة من رسالتك في طريقها إلى هناك أيضاً.',
+    'Write a little more so we can help: at least 10 characters.': 'اكتب أكثر قليلاً حتى نستطيع المساعدة: 10 أحرف على الأقل.',
+    'That is longer than 3000 characters. Please shorten it, or send it in two parts.': 'الرسالة أطول من 3000 حرف. اختصرها أو أرسلها على جزأين.',
+    'No internet connection. Your message is still here; send it when you are online.': 'لا يوجد اتصال بالإنترنت. رسالتك ما زالت هنا، أرسلها عند الاتصال.',
+    'Too many messages today. Try again tomorrow.': 'رسائل كثيرة اليوم. حاول غداً.',
+    'Could not send your message. Try again in a moment.': 'تعذر إرسال رسالتك. حاول بعد قليل.',
+    'Sign in again, then write to us.': 'سجّل الدخول مرة أخرى ثم راسلنا.',
 
     /* Telegram, word for word from the web account page */
     'Telegram bot': 'بوت تيليجرام',
@@ -275,6 +286,35 @@
       tgHTML();
   }
 
+  function supportHTML() {
+    var st = state();
+    return '<h2 id="xp-title">' + esc(t('Write to us')) + '</h2>' +
+      '<p class="xnote">' + esc(t('Tell us what went wrong and what you were doing. We answer by email, usually within a day.')) + '</p>' +
+      (st.signed ? '<p class="xnote">' + esc(t('Your account email is attached so we can find your account:')) + ' <b dir="ltr">' + esc(st.email || '') + '</b></p>' : '') +
+      '<div class="xform"><label>' + esc(t('Your message')) + '<textarea id="xp-msg" rows="6" maxlength="3000" placeholder="' + esc(t('For example: the filter box does not clear after I press Escape.')) + '"></textarea></label>' +
+      '<div class="xrow"><button class="btn" type="button" data-xp="sendmsg">' + esc(t('Send')) + '</button><span class="xnote" id="xp-count" dir="ltr"></span></div>' +
+      '<div class="xmsg" id="xp-msgout" role="status"></div></div>';
+  }
+  /* one send at a time: the button is disabled while the message is in flight, so a double click cannot
+     post twice. On failure the text stays exactly where the person left it. */
+  function sendSupport(btn) {
+    var box = document.getElementById('xp-msg'), out = document.getElementById('xp-msgout');
+    if (!box || !out || !A || !A.sendSupport) return;
+    var text = box.value;
+    btn.disabled = true;
+    out.className = 'xmsg'; out.textContent = t('Sending...');
+    Promise.resolve(A.sendSupport(text)).then(function (r) {
+      box.value = '';
+      var c = document.getElementById('xp-count'); if (c) c.textContent = '';
+      out.className = 'xmsg ok';
+      out.textContent = t('Sent. We answer by email at {email}, and a copy of your message is on its way there too.').replace('{email}', (r && r.email) || '');
+      btn.disabled = false;
+    }, function (e) {
+      out.className = 'xmsg err';
+      out.textContent = t((e && e.message) || 'Could not send your message. Try again in a moment.');
+      btn.disabled = false;
+    });
+  }
   function featuresHTML() {
     var n = (window.TabSharkToolbox && window.TabSharkToolbox.tools) ? window.TabSharkToolbox.tools.length : 0;
     var cards = [
@@ -296,7 +336,7 @@
   function render() {
     var body = document.getElementById('xp-body');
     if (!cur || !body) return;
-    body.innerHTML = cur.kind === 'features' ? featuresHTML() : accountHTML();
+    body.innerHTML = cur.kind === 'features' ? featuresHTML() : cur.kind === 'support' ? supportHTML() : accountHTML();
     if (cur.kind === 'account' && state().signed) paintTg();
   }
 
@@ -316,7 +356,7 @@
     el.setAttribute('aria-modal', 'true');
     el.setAttribute('tabindex', '-1');
     el.innerHTML = '<div class="xpage-card"><button class="xpage-x" type="button" data-xp="close" aria-label="' + esc(t('Close')) + '">&#10005;</button><div id="xp-body"></div></div>';
-    cur = { kind: kind === 'features' ? 'features' : 'account' };
+    cur = { kind: kind === 'features' ? 'features' : kind === 'support' ? 'support' : 'account' };
     document.body.appendChild(el);
     render();
     if (cur.kind === 'account' && state().signed) { askVerified(); tgLoad(); }
@@ -339,8 +379,12 @@
       }
       if (a === 'settings') { close(); try { A.show(); } catch (x) { /* none */ } return; }
       if (a === 'devices') { ext(SITE + '#/account'); return; }
-      if (a === 'support') { ext(SITE + '#/support'); return; }
+      if (a === 'support') { open('support'); return; }
+      if (a === 'sendmsg') { sendSupport(b); return; }
       if (tgWire(a, b)) return;
+    });
+    el.addEventListener('input', function (e) {
+      if (e.target && e.target.id === 'xp-msg') { var c = document.getElementById('xp-count'); if (c) c.textContent = String(e.target.value.length) + ' / 3000'; }
     });
     el.addEventListener('change', function (e) {
       var b = e.target && e.target.closest ? e.target.closest('[data-xp]') : null;

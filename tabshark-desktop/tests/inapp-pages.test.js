@@ -91,7 +91,8 @@ test('open() renders into the window and external links go to the browser', () =
   w.TabSharkPages.open('features');
   assert.equal(w.document.querySelectorAll('#xpage').length, 1, 'opening again replaces, never stacks');
   w.document.querySelector('[data-xp="support"]').click();
-  assert.deepEqual(calls.external[1], 'https://tabshark.qd.je/#/support');
+  assert.deepEqual(calls.external.length, 1, 'writing to us stays in the app now, only the devices link goes out');
+  assert.ok(w.document.getElementById('xp-msg'), 'the support page is rendered in the window');
   w.document.querySelector('[data-xp="close"]').click();
   assert.equal(w.document.getElementById('xpage'), null);
   assert.equal(w.location.href, 'http://localhost/', 'the window never navigates');
@@ -260,4 +261,47 @@ test('a worker that is not deployed says so quietly instead of failing the page'
   assert.match(w.document.getElementById('xp-tg-note').textContent, /not available right now/);
   assert.ok(w.document.getElementById('xp-tg-codebox').hidden, 'no code box when the bot is off');
   dom.window.close();
+});
+
+/* --- support: written inside the app, one send at a time, the text is never lost --- */
+function supportBoot(opts) {
+  const b = boot(opts || { signed: true });
+  b.w.TabSharkAccount.sendSupport = opts && opts.sendSupport ? opts.sendSupport : (() => Promise.resolve({ ok: true, email: 'khaled@example.com' }));
+  const el = b.w.TabSharkPages.open('support');
+  return Object.assign(b, { el });
+}
+test('support: the page opens inside the app, not in a browser, with a bounded box and the account email', () => {
+  const { w, calls, el } = supportBoot({ signed: true });
+  assert.deepEqual(calls.external, [], 'nothing is sent to the browser any more');
+  const box = el.querySelector('#xp-msg');
+  assert.ok(box, 'there is a message box');
+  assert.equal(box.getAttribute('maxlength'), '3000', 'the box cannot grow past the limit the service accepts');
+  assert.match(el.textContent, /khaled@example\.com/, 'the person sees which address the answer will reach');
+  assert.ok(el.querySelector('[data-xp="sendmsg"]'), 'a Send button');
+  const count = el.querySelector('#xp-count');
+  assert.equal(count.getAttribute('dir'), 'ltr', 'the counter keeps its digits in order on the Arabic page too');
+});
+test('support: a double click sends once, and a successful send clears the box and says where the answer goes', async () => {
+  let sent = 0;
+  const { w, el } = supportBoot({ signed: true, sendSupport: t => { sent++; return Promise.resolve({ ok: true, email: 'khaled@example.com' }); } });
+  const box = el.querySelector('#xp-msg'), btn = el.querySelector('[data-xp="sendmsg"]');
+  box.value = 'The filter box does not clear after Escape.';
+  btn.click(); btn.click(); btn.click();
+  assert.equal(btn.disabled, true, 'the button locks while the message is in flight');
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(sent, 1, 'three clicks, one message');
+  assert.equal(box.value, '', 'the box is cleared only after the send worked');
+  assert.match(el.querySelector('#xp-msgout').textContent, /We answer by email at khaled@example\.com/);
+  assert.match(el.querySelector('#xp-msgout').className, /ok/);
+});
+test('support: a failed send keeps the words the person wrote and shows the reason', async () => {
+  const { el } = supportBoot({ signed: true, sendSupport: () => Promise.reject(new Error('No internet connection. Your message is still here; send it when you are online.')) });
+  const box = el.querySelector('#xp-msg'), btn = el.querySelector('[data-xp="sendmsg"]');
+  box.value = 'It broke while I was filtering DNS.';
+  btn.click();
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(box.value, 'It broke while I was filtering DNS.', 'the message is not thrown away');
+  assert.match(el.querySelector('#xp-msgout').textContent, /No internet connection/);
+  assert.match(el.querySelector('#xp-msgout').className, /err/);
+  assert.equal(btn.disabled, false, 'the person can try again');
 });

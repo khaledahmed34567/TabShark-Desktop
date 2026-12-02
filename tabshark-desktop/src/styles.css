@@ -522,7 +522,7 @@ html.ar .btn, html.ar .empty-actions .btn { font-family: var(--ui); font-weight:
 .xcm-tabs button.on { background: var(--accent); color: #fff; }
 .xcm-post { display: grid; gap: 6px; margin: 10px 0; padding: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--elevated); }
 .xcm-post[hidden], #xcm-codebox[hidden] { display: none; }
-#xcm-body textarea { width: 100%; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; resize: vertical; }
+#xcm-body textarea, #xp-body textarea { width: 100%; box-sizing: border-box; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font: inherit; font-size: 14px; resize: vertical; }
 .xcm-tl { margin: 10px 0; }
 .xcm-t { list-style: none; }
 .xcm-tb { width: 100%; text-align: start; display: grid; gap: 3px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; color: var(--text); font: inherit; cursor: pointer; }

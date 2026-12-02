@@ -47,6 +47,7 @@ test('one client, offer then ack, is one row carrying the address, lease and DNS
   assert.equal(out.rows.length, 1);
   assert.equal(JSON.stringify(out.rows[0].c), JSON.stringify(['02:00:00:00:00:10', 'laptop', '192.168.1.42', '192.168.1.1', '1d', '1.1.1.1, 8.8.8.8']));
   assert.equal(out.rows[0].no, 3, 'the row points at the ACK');
+  assert.equal(out.sum[2][1], 1, 'one client with an address, not one per offer and ack');
 });
 
 test('a lease length under an hour is shown in minutes and two clients stay apart', () => {
@@ -59,5 +60,5 @@ test('a lease length under an hour is shown in minutes and two clients stay apar
   out.rows.forEach((r) => { byMac[r.c[0]] = r.c; });
   assert.equal(byMac['02:00:00:00:00:10'][4], '30m');
   assert.equal(byMac['02:00:00:00:00:20'][4], '2h');
-  assert.equal(out.sum[2][1], 2);
+  assert.equal(out.sum[2][1], 2, 'two clients, two addresses');
 });

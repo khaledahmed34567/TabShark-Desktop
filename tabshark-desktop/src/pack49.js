@@ -16,7 +16,7 @@
   }
 
   T.dhcplease = function (P) {
-    var by = {}, order = [], msgs = 0, acked = 0;
+    var by = {}, order = [], msgs = 0;
     P.forEach(function (p, i) {
       var m = p.m || {}, h = m.dhcp;
       if (!h) return;
@@ -29,14 +29,15 @@
       if (h.server) r.srv = h.server;
       if (h.lease) r.lease = h.lease;
       if (h.dns && h.dns.length) r.dns = h.dns.join(', ');
-      if (h.yiaddr && h.yiaddr !== '0.0.0.0' && (h.type === 2 || h.type === 5)) { r.addr = h.yiaddr; r.idx = i; r.no = p.no; acked++; }
+      if (h.yiaddr && h.yiaddr !== '0.0.0.0' && (h.type === 2 || h.type === 5)) { r.addr = h.yiaddr; r.idx = i; r.no = p.no; }
       else if (h.yiaddr && h.yiaddr !== '0.0.0.0' && !r.addr) r.addr = h.yiaddr;
     });
     var rows = order.map(function (k) { return by[k]; });
     rows.sort(function (a, b) { return b.n - a.n || (a.mac < b.mac ? -1 : 1); });
-    var servers = {}; rows.forEach(function (r) { if (r.srv) servers[r.srv] = 1; });
+    var servers = {}, handed = 0;
+    rows.forEach(function (r) { if (r.srv) servers[r.srv] = 1; if (r.addr) handed++; });
     return {
-      sum: [['Clients seen', rows.length], ['DHCP messages', msgs], ['Addresses handed out', acked],
+      sum: [['Clients seen', rows.length], ['DHCP messages', msgs], ['Clients with an address', handed],
         ['Servers', Object.keys(servers).length]],
       rows: rows.map(function (r) {
         return { c: [r.mac, r.host || '-', r.addr || '-', r.srv || '-', mins(r.lease), r.dns || '-'], idx: r.idx, no: r.no };
@@ -58,7 +59,7 @@
       'Client': 'العميل', 'Hostname': 'اسم الجهاز', 'Address': 'العنوان', 'Server': 'الخادم',
       'Lease': 'مدة الإجازة', 'DNS servers': 'خوادم DNS',
       'Clients seen': 'أجهزة ظهرت', 'DHCP messages': 'رسائل DHCP',
-      'Addresses handed out': 'عناوين مُنحت', 'Servers': 'الخوادم'
+      'Clients with an address': 'أجهزة لها عنوان', 'Servers': 'الخوادم'
     },
     fn: T.dhcplease
   });

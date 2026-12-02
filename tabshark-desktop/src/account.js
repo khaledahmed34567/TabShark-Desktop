@@ -47,6 +47,7 @@
     'Welcome back': 'أهلاً بعودتك', 'Sign in to your TabShark account.': 'سجّل الدخول إلى حسابك في TabShark.', 'Create your free account': 'أنشئ حسابك المجاني', 'It takes a minute. Then open any capture.': 'تأخذ دقيقة. بعدها افتح أي ملف التقاط.',
     'Enter the code and choose a new password.': 'اكتب الرمز واختر كلمة مرور جديدة.', 'Show': 'إظهار', 'Hide': 'إخفاء', 'Show password': 'إظهار كلمة المرور',
     'Your captures never leave your device': 'ملفات الالتقاط لا تغادر جهازك أبداً', 'Packets are analysed on your computer. Only your account details are stored.': 'تُحلَّل الحزم على جهازك. نخزّن بيانات حسابك فقط.',
+    'Try again': 'حاول مرة أخرى', "We can't check this device right now. This is not a problem with your code or password. Wait a minute and try again.": 'لا يمكننا التحقق من هذا الجهاز الآن. المشكلة ليست في الرمز أو كلمة المرور. انتظر دقيقة وحاول مرة أخرى.', 'This device cannot keep its identity because storage is blocked. Allow site storage for TabShark, then try again.': 'هذا الجهاز لا يستطيع حفظ هويته لأن التخزين محظور. اسمح بتخزين الموقع لـ TabShark ثم حاول مرة أخرى.', 'This device cannot keep its identity (storage is blocked), so it cannot be verified.': 'هذا الجهاز لا يستطيع حفظ هويته (التخزين محظور) فلا يمكن التحقق منه.',
     'Safe on every sign-in': 'آمن مع كل تسجيل دخول', 'A short emailed code confirms every sign-in.': 'رمز قصير بالبريد يؤكد كل تسجيل دخول.',
     'Arabic and English': 'عربي وإنجليزي', 'A full interface in both languages, including right-to-left.': 'واجهة كاملة باللغتين، بما فيها من اليمين لليسار.',
     'Activate your email': 'فعّل بريدك الإلكتروني', 'We sent an activation email to': 'أرسلنا رسالة التفعيل إلى', 'Open the link in it, then press Continue.': 'افتح الرابط فيها ثم اضغط متابعة.',
@@ -114,12 +115,12 @@
     /* Every explicit sign-in needs the emailed code, even on a remembered browser. Forget this browser's trust token so the check cannot be skipped
        if sessionStorage is blocked, then set the flag. */
     try { var u = session(); if (u) localStorage.removeItem(devTokKey(u.uid)); } catch (e) { /* none */ }
-    needCode(true); return session();
+    devOk = false; needCode(true); return session();
   }
   var memNeed = false;
   function needCode(on) { if (on) memNeed = true; else if (on === false) memNeed = false; else if (memNeed) return true; try { if (on) sessionStorage.setItem('ts.needcode', '1'); else if (on === false) sessionStorage.removeItem('ts.needcode'); else return sessionStorage.getItem('ts.needcode') === '1'; } catch (e) { /* none */ } return false; }
   function deviceLabel() { var u = navigator.userAgent || '', b = /Edg\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser', o = /Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone|iPad|iOS/.test(u) ? 'iOS' : /Mac OS/.test(u) ? 'macOS' : /Linux/.test(u) ? 'Linux' : ''; return b + (o ? ' on ' + o : ''); }
-  function signOut() { idToken = ''; idExp = 0; setSession(null); }
+  function signOut() { idToken = ''; idExp = 0; devOk = false; setSession(null); }
   async function resetPassword(email) {
     email = String(email || '').trim(); validate(email, '', false);
     await publicCall('/reset/send', { email: email });
@@ -155,8 +156,11 @@
   function deviceId() {
     try { var d = localStorage.getItem(DKEY); if (d && /^[A-Za-z0-9_-]{16,64}$/.test(d)) return d;
       var a = new Uint8Array(18); window.crypto.getRandomValues(a); d = 'd' + Array.prototype.map.call(a, function (x) { return ('0' + x.toString(16)).slice(-2); }).join('');
-      localStorage.setItem(DKEY, d); return d; } catch (e) { return 'dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'; }
+      localStorage.setItem(DKEY, d); return d; } catch (e) { return ''; }
   }
+  var devOk = false;   /* true only after the Worker confirmed this device in this session */
+  function verified() { return devOk; }
+  function devIdOrFail() { var id = deviceId(); if (!id) throw fail('This device cannot keep its identity (storage is blocked), so it cannot be verified.', 'nodevice'); return id; }
   function devTokKey(uid) { return 'tabshark.devtok.' + uid; }
 
   /* Telegram bot: the same Worker routes the web account page uses (tabshark.qd.je/app/account).
@@ -196,17 +200,19 @@
     var s = session(); if (!s) return false;
     var tok = ''; try { tok = localStorage.getItem(devTokKey(s.uid)) || ''; } catch (e) { /* none */ }
     /* always ask the Worker, even without a saved token: the store-review account is trusted without a code */
-    var r = await deviceCall('/device/status', { deviceId: deviceId(), deviceToken: tok });
+    var r = await deviceCall('/device/status', { deviceId: devIdOrFail(), deviceToken: tok });
     reviewAcct = !!r.review;
+    devOk = false;
     /* every fresh sign-in needs the emailed code, even on a remembered browser (store-review account excepted) */
     if (needCode() && !r.review) return false;
+    devOk = !!r.trusted || !!r.review;
     return !!r.trusted;
   }
   async function requireDevice() { if (!(await deviceTrusted())) throw fail('Verify this device first.', 'device'); }
-  function sendDeviceCode() { return deviceCall('/device/send', { deviceId: deviceId(), lang: lang() }); }
+  function sendDeviceCode() { return deviceCall('/device/send', { deviceId: devIdOrFail(), lang: lang() }); }
   async function checkDeviceCode(code) {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
-    var d = await deviceCall('/device/check', { deviceId: deviceId(), code: String(code || '').replace(/\D/g, '').slice(0, 6), label: deviceLabel() });
+    var d = await deviceCall('/device/check', { deviceId: devIdOrFail(), code: String(code || '').replace(/\D/g, '').slice(0, 6), label: deviceLabel() });
     needCode(false);
     try { localStorage.setItem(devTokKey(s.uid), d.deviceToken); } catch (e) { /* session only */ }
     return true;
@@ -365,7 +371,7 @@
   async function gateState() {
     var s = session(); if (!s) return 'login';
     try { await token(); } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; signOut(); return 'login'; }
-    try { if (!(await deviceTrusted())) return 'device'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; return 'device'; }
+    try { if (!(await deviceTrusted())) return 'device'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; if (e.code === 'nodevice') return 'nodevice'; if (e.code === 'device' || e.code === 'auth') return 'device'; return 'unchecked'; }
     if (!reviewAcct) { try { if (!(await isVerified())) return 'activate'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; return 'activate'; } }
     markOk(); return 'ok';
   }
@@ -444,10 +450,15 @@
     el.querySelector('#xg-retry').addEventListener('click', function () { gate(); });
     el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });
   }
+  function gateNote(msgText) {
+    var el = gateShell('<p class="xmsg err">' + esc(t(msgText)) + '</p><div class="xrow"><button class="btn primary" id="xg-retry" type="button">' + esc(t('Try again')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div>');
+    el.querySelector('#xg-retry').addEventListener('click', function () { gate(); });
+    el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });
+  }
   async function gate() {
     if (!required()) { gateDone(); return 'ok'; }
     var st = await gateState();
-    if (st === 'ok') gateDone(); else if (st === 'activate') gateActivate(); else if (st === 'device') gateDevice(); else if (st === 'offline') gateOffline(); else gateLogin(false);
+    if (st === 'ok') gateDone(); else if (st === 'activate') gateActivate(); else if (st === 'device') gateDevice(); else if (st === 'offline') gateOffline(); else if (st === 'unchecked') gateNote("We can't check this device right now. This is not a problem with your code or password. Wait a minute and try again."); else if (st === 'nodevice') gateNote('This device cannot keep its identity because storage is blocked. Allow site storage for TabShark, then try again.'); else gateLogin(false);
     return st;
   }
   function addButton() {
@@ -476,6 +487,6 @@
   document.addEventListener('tabshark:unlocked', profileButton);
   setInterval(profileButton, 2000);
   if (enabled() && cfg.requireAccount !== false) { lock(true); }
-  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();

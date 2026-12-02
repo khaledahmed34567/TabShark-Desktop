@@ -373,3 +373,57 @@ test('download when the cloud document has no saved prefs (first sync) or damage
   doc = { fields: { prefs: { stringValue: JSON.stringify({ filters: ['dns'], lang: 'ar' }) } } };
   assert.equal(JSON.stringify(await A.download()), JSON.stringify({ filters: ['dns'], lang: 'ar' }));
 });
+
+/* --- device trust hardening: fail closed, honest outage message, buttons wait for the check --- */
+function statusFetch(w, handler) {
+  const base = w.fetch;
+  w.fetch = async (u, o) => String(u).includes('/device/status') ? handler() : base(u, o);
+}
+const SESSION = JSON.stringify({ uid: 'u0', email: 'me@example.com', refreshToken: 'RT' });
+const WORKER = 'https://x.example.workers.dev';
+
+test('device id: when storage is blocked there is no shared fallback id, and verification fails closed', async () => {
+  const { w, A } = boot({ pre: w => { w.TABSHARK_CLOUD.otpUrl = WORKER; } });
+  const real = w.localStorage.getItem;
+  assert.match(A.deviceId(), /^d[0-9a-f]{36}$/, 'positive control: a normal device gets a random id');
+  const proto = Object.getPrototypeOf(w.localStorage);
+  const saved = proto.getItem; proto.getItem = function () { throw new Error('blocked'); };
+  try { assert.equal(A.deviceId(), '', 'blocked storage gives no id'); assert.notEqual(A.deviceId(), 'dxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'); }
+  finally { proto.getItem = saved; }
+});
+
+test('gate: a Worker outage says the device cannot be checked, not that a code is needed', async () => {
+  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: false, status: 500, json: async () => ({}) })); } });
+  await tick(150);
+  const txt = $(w, 'xgate').textContent;
+  assert.match(txt, /can't check this device right now/);
+  assert.doesNotMatch(txt, /6-digit code to confirm/, 'must not show the code form');
+  assert.ok($(w, 'xg-retry'), 'offers Try again');
+});
+
+test('gate: a Worker that says the device is not trusted still shows the code step (positive control)', async () => {
+  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: false }) })); } });
+  await tick(150);
+  assert.match($(w, 'xgate').textContent, /6-digit code|Confirm your sign-in|code/i);
+  assert.doesNotMatch($(w, 'xgate').textContent, /can't check this device/);
+});
+
+test('verified(): false before the device check, true after the Worker trusts it, false again after sign out', async () => {
+  const { w, A } = boot({ pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: true }) })); } });
+  assert.equal(A.verified(), false);
+  await A.deviceTrusted();
+  assert.equal(A.verified(), true);
+  A.signOut();
+  assert.equal(A.verified(), false);
+});
+
+test('explain and share offers wait for the device check', async () => {
+  const { w, A } = boot({ pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: true }) })); } });
+  for (const f of ['explain.js', 'share.js', 'share-summary.js']) {
+    const src = read(f);
+    assert.ok(src.indexOf('A.verified') >= 0, f + ' checks verified()');
+  }
+  assert.equal(A.verified(), false, 'before the check the offers stay hidden');
+  await A.deviceTrusted();
+  assert.equal(A.verified(), true, 'after it they can show');
+});

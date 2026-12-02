@@ -29,7 +29,7 @@
   var FILE_MAX = 1200000;
   var b64u = function (u8) { var s = ''; for (var i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   var fileSize = function () { var r = App.state.raw; return r ? (r.byteLength || r.length || 0) : 0; };
-  var canShare = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall); };
+  var canShare = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall && (!A.verified || A.verified())); };
   var signedIn = function () { var A = window.TabSharkAccount; try { return !!(A && A.session && A.session()); } catch (e) { return false; } };
 
   /* The payload. Only aggregates. No packet, no payload, no file name beyond the capture title, no passwords. */

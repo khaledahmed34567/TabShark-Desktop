@@ -42,7 +42,7 @@
     var items = App.credentials ? App.credentials(App.state.packets) : [], now = Date.now();
     return { v: 1, kind: 'credentials', name: String(App.state.name || '').slice(0, 120), created: new Date(now).toISOString(), expires: new Date(now + days * 86400000).toISOString(), ownerName: (extra && extra.ownerName) || '', recipients: (extra && extra.recipients) || [], items: items.map(function (e) { return { service: e.service, host: e.host, addr: e.addr, pkt: e.pkt, user: e.user, pw: e.pw, typed: !!e.typed }; }) };
   }
-  var canShare = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall); };
+  var canShare = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall && (!A.verified || A.verified())); };
   var signedIn = function () { var A = window.TabSharkAccount; try { return !!(A && A.session && A.session()); } catch (e) { return false; } };
   var when = function (ms) { return new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC'; };
 

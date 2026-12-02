@@ -44,7 +44,7 @@
 
   function enabled() { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
   function setEnabled(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) { /* session only */ } }
-  var canAi = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall); };
+  var canAi = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall && (!A.verified || A.verified())); };
 
   function css() {
     if ($('ai-css')) return;

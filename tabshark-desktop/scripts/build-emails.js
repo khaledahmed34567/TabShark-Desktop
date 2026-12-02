@@ -10,12 +10,12 @@ const T = {
     ar: { subject: 'فعّل حسابك في TabShark', title: 'أكّد بريدك الإلكتروني', body: 'شكراً لإنشاء حساب في TabShark. اضغط الزر لتأكيد {{email}} وإكمال إعداد الحساب.', button: 'تفعيل الحساب', note: 'إذا لم تنشئ هذا الحساب يمكنك تجاهل هذه الرسالة. الرابط ينتهي بعد وقت قصير.' }
   },
   otp: {
-    en: { subject: 'Your TabShark code: {{code}}', title: 'Your sign-in code', body: 'Enter this code in TabShark to continue. It works for {{minutes}} minutes and only once.', code: true, note: 'TabShark will never ask you for this code by email or chat. If you did not try to sign in, ignore this message.' },
-    ar: { subject: 'رمز TabShark الخاص بك: {{code}}', title: 'رمز تسجيل الدخول', body: 'اكتب هذا الرمز في TabShark للمتابعة. يعمل لمدة {{minutes}} دقائق ولمرة واحدة فقط.', code: true, note: 'لن يطلب منك TabShark هذا الرمز عبر البريد أو المحادثة. إذا لم تحاول تسجيل الدخول فتجاهل هذه الرسالة.' }
+    en: { subject: 'Your TabShark code: {{code}}', title: 'Your sign-in code', body: 'Enter this code in TabShark to continue. It works for {{minutes}} minutes and only once.', code: true, note: 'Nobody from TabShark will ever ask you for this code, by email, chat or phone. If you did not try to sign in, ignore this message and do not share the code.' },
+    ar: { subject: 'رمز TabShark الخاص بك: {{code}}', title: 'رمز تسجيل الدخول', body: 'اكتب هذا الرمز في TabShark للمتابعة. يعمل لمدة {{minutes}} دقائق ولمرة واحدة فقط.', code: true, note: 'لن يطلب منك أحد من TabShark هذا الرمز أبداً، لا بالبريد ولا بالمحادثة ولا بالهاتف. إذا لم تحاول تسجيل الدخول فتجاهل هذه الرسالة ولا تشارك الرمز.' }
   },
   welcome: {
-    en: { subject: 'Welcome to TabShark', title: 'Welcome to TabShark, we are glad you are here', body: 'Thank you for creating your account. TabShark helps you open packet capture files and understand what is inside, quickly and on your own computer. Here is how to get started:', steps: ['Open a packet capture file in the app. It is read on your device.', 'Use the filters to find what matters, and save the ones you use often.', 'Sign in on another device to get your saved filters and language there too. New devices ask for a short code we send to this email, so only you get in.'], after: 'About your data: your captures never leave your device. We keep only your email, your saved filters and language, and a short list of the devices you verified. You can delete your account and all of it from the Account page at any time.', button: 'Open TabShark', note: 'Questions or ideas? Just reply to this email or write to contact@tabshark.qd.je. A real person reads every message. The TabShark team' },
-    ar: { subject: 'أهلاً بك في TabShark', title: 'أهلاً بك في TabShark، سعداء بوجودك معنا', body: 'شكراً لإنشاء حسابك. يساعدك TabShark على فتح ملفات التقاط الحزم وفهم ما بداخلها بسرعة وعلى جهازك أنت. هذه خطوات البداية:', steps: ['افتح ملف التقاط حزم في التطبيق. تتم قراءته على جهازك.', 'استخدم الفلاتر للوصول لما يهمك، واحفظ التي تستخدمها كثيراً.', 'سجّل الدخول من جهاز آخر لتجد فلاترك المحفوظة ولغتك هناك أيضاً. الأجهزة الجديدة تطلب رمزاً قصيراً نرسله إلى هذا البريد، فلا يدخل غيرك.'], after: 'بخصوص بياناتك: ملفات الالتقاط لا تغادر جهازك أبداً. نحتفظ فقط ببريدك والفلاتر المحفوظة واللغة وقائمة قصيرة بالأجهزة التي أكدتها. يمكنك حذف حسابك وكل ذلك من صفحة الحساب في أي وقت.', button: 'افتح TabShark', note: 'عندك سؤال أو فكرة؟ فقط رد على هذه الرسالة أو اكتب إلى contact@tabshark.qd.je. شخص حقيقي يقرأ كل رسالة. فريق TabShark' }
+    en: { subject: 'Welcome to TabShark', title: 'Welcome to TabShark, we are glad you are here', body: 'Thank you for creating your account. TabShark opens packet capture files and shows what is inside: which devices talked, and what each packet is. It runs on your own computer. Here is how to get started:', steps: ['Open a packet capture file in the app. It is read on your device.', 'Use the filters to find what matters, and save the ones you use often.', 'Sign in on another device to get your saved filters and language there too. Every sign-in asks for a short code we send to this email, so only you get in.'], after: 'About your data: your captures never leave your device. We keep only your email, your saved filters and language, and a short list of the devices you verified. You can delete your account and all of it from the Account page at any time.', button: 'Open TabShark', note: 'Need help, or have a question? Reply to this email or write to contact@tabshark.qd.je. The TabShark team' },
+    ar: { subject: 'أهلاً بك في TabShark', title: 'أهلاً بك في TabShark، سعداء بوجودك معنا', body: 'شكراً لإنشاء حسابك. يفتح TabShark ملفات التقاط الحزم ويعرض ما بداخلها: أي الأجهزة تحدثت، وما هي كل حزمة. ويعمل على جهازك أنت. هذه خطوات البداية:', steps: ['افتح ملف التقاط حزم في التطبيق. تتم قراءته على جهازك.', 'استخدم الفلاتر للوصول لما يهمك، واحفظ التي تستخدمها كثيراً.', 'سجّل الدخول من جهاز آخر لتجد فلاترك المحفوظة ولغتك هناك أيضاً. كل تسجيل دخول يطلب رمزاً قصيراً نرسله إلى هذا البريد، فلا يدخل غيرك.'], after: 'بخصوص بياناتك: ملفات الالتقاط لا تغادر جهازك أبداً. نحتفظ فقط ببريدك والفلاتر المحفوظة واللغة وقائمة قصيرة بالأجهزة التي أكدتها. يمكنك حذف حسابك وكل ذلك من صفحة الحساب في أي وقت.', button: 'افتح TabShark', note: 'تحتاج مساعدة أو عندك سؤال؟ رد على هذه الرسالة أو اكتب إلى contact@tabshark.qd.je. فريق TabShark' }
   },
   signin: {
     en: { subject: 'New sign-in to your TabShark account', title: 'New sign-in to your account', body: 'Someone just signed in to your TabShark account from: {{device}}, on {{time}} (UTC). The sign-in passed the email code check.', after: 'If this was you, there is nothing to do. If it was not you, change your password now and reply to this email so we can help.', button: 'Open TabShark', note: 'We send this notice for every sign-in.' },
@@ -71,7 +71,42 @@ const section = (c, lang) => {
 <p style="margin:0;font:400 15px/1.8 ${FONT};color:#b9c6c6">${c.body}</p>${c.steps ? `<ol style="margin:12px 0 0;padding-${rtl ? 'right' : 'left'}:22px;font:400 15px/1.8 ${FONT};color:#e7eeee">${c.steps.map(x => `<li style="margin:0 0 6px">${x}</li>`).join('')}</ol>` : ''}${c.after ? `<p style="margin:14px 0 0;font:400 14px/1.8 ${FONT};color:#b9c6c6">${c.after}</p>` : ''}</div>`;
 };
 const note = (c, lang) => `<p dir="${lang === 'ar' ? 'rtl' : 'ltr'}" lang="${lang}" style="margin:0 0 6px;text-align:${lang === 'ar' ? 'right' : 'left'};font:400 12.5px/1.7 ${FONT};color:#8a9a9a">${c.note.replace(/contact@tabshark\.qd\.je/g, '<a href="mailto:contact@tabshark.qd.je" style="color:#2dd4bf;text-decoration:none">contact@tabshark.qd.je</a>')}</p>`;
-function render(kind) {
+function render(kind) { return /_raqeem$/.test(kind) ? renderLegacy(kind) : renderPlain(kind); }
+const SYS = "'Segoe UI',Tahoma,Arial,sans-serif";
+const PRE = { en: 'Your TabShark sign-in code is {{code}}. It works for {{minutes}} minutes.', ar: 'رمز TabShark الخاص بك {{code}}. يعمل لمدة {{minutes}} دقائق.' };
+function renderPlain(kind) {
+  const en = T[kind].en, ar = T[kind].ar;
+  const sec = (c, lang) => {
+    const rtl = lang === 'ar', dir = rtl ? 'rtl' : 'ltr', align = rtl ? 'right' : 'left';
+    return `<div dir="${dir}" lang="${lang}" style="text-align:${align};font-family:${SYS}">
+<h1 class="h" style="margin:14px 0 8px;font:700 21px/1.4 ${SYS};color:#0f1a1a">${c.title}</h1>
+<p class="t" style="margin:0;font:400 16px/1.8 ${SYS};color:#2b3a3a">${c.body}</p>${c.steps ? `<ol class="t" style="margin:12px 0 0;padding-${rtl ? 'right' : 'left'}:22px;font:400 16px/1.8 ${SYS};color:#2b3a3a">${c.steps.map(x => `<li style="margin:0 0 6px">${x}</li>`).join('')}</ol>` : ''}${c.after ? `<p class="t" style="margin:14px 0 0;font:400 15px/1.8 ${SYS};color:#2b3a3a">${c.after}</p>` : ''}</div>`;
+  };
+  const nt = (c, lang) => `<p class="m" dir="${lang === 'ar' ? 'rtl' : 'ltr'}" lang="${lang}" style="margin:0 0 6px;text-align:${lang === 'ar' ? 'right' : 'left'};font:400 13px/1.7 ${SYS};color:#5a6b6b">${c.note.replace(/contact@tabshark\.qd\.je/g, '<a href="mailto:contact@tabshark.qd.je" style="color:#0b6b5c;text-decoration:underline">contact@tabshark.qd.je</a>')}</p>`;
+  const quote = en.quote ? `<div dir="auto" class="code" style="margin:20px 0 0;padding:14px 16px;background:#eef7f5;border:1px solid #bfe0d9;border-radius:8px;font:400 15px/1.8 ${SYS};color:#0f1a1a;white-space:pre-wrap">{{reply_text}}</div>` : '';
+  const action = en.code
+    ? `<div dir="ltr" class="code" style="margin:22px 0;padding:18px 0;text-align:center;font:700 40px/1.1 Consolas,Menlo,'Courier New',monospace;letter-spacing:8px;color:#0b6b5c;background:#eef7f5;border:1px solid #bfe0d9;border-radius:10px">{{code}}</div>`
+    : `<p style="margin:26px 0;text-align:center"><a href="{{action_url}}" style="display:inline-block;padding:14px 28px;background:#0f8a79;color:#ffffff;text-decoration:none;font:600 16px ${SYS};border-radius:8px">${en.button} &nbsp;|&nbsp; ${ar.button}</a></p>`;
+  const pre = en.code && /otp/.test(kind) ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;font-size:1px;line-height:1px">${PRE.en} | ${PRE.ar}</div>` : '';
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${en.subject} | ${ar.subject}</title>
+<style>:root{color-scheme:light dark;supported-color-schemes:light dark}@media (prefers-color-scheme:dark){.bg{background:#0b0f10!important}.card{background:#151b1c!important;border-color:#232d2f!important}.h{color:#ffffff!important}.t{color:#d5dede!important}.m{color:#9aa9a9!important}.m a{color:#2dd4bf!important}.code{background:#0e1415!important;color:#3ecf9c!important;border-color:#2a3638!important}.hr{background:#232d2f!important}.ft{border-top-color:#232d2f!important}}</style></head>
+<body class="bg" style="margin:0;padding:0;background:#f3f6f6;font-family:${SYS}">${pre}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" class="bg" style="background:#f3f6f6"><tr><td align="center" style="padding:24px 12px">
+<table role="presentation" width="560" cellpadding="0" cellspacing="0" class="card" style="max-width:560px;width:100%;background:#ffffff;border:1px solid #dde5e5;border-radius:14px">
+<tr><td style="padding:24px 26px 4px;text-align:left"><img src="{{logo_url}}" alt="TabShark" height="28" style="display:block;height:28px;border:0;font:700 18px ${SYS};color:#0f1a1a"></td></tr>
+<tr><td style="padding:4px 26px 8px">
+${sec(en, 'en')}
+<div class="hr" style="height:1px;background:#dde5e5;margin:18px 0 6px"></div>
+${sec(ar, 'ar')}
+${quote}${action}
+${nt(en, 'en')}${nt(ar, 'ar')}
+</td></tr>
+<tr><td class="ft" style="padding:16px 26px 22px;border-top:1px solid #dde5e5;font:400 12px/1.7 ${SYS};color:#5a6b6b"><div class="m" dir="ltr" lang="en" style="text-align:left">${FOOT.en}</div><div class="m" dir="rtl" lang="ar" style="text-align:right">${FOOT.ar}</div></td></tr>
+</table></td></tr></table></body></html>
+`;
+}
+function renderLegacy(kind) {
   const en = T[kind].en, ar = T[kind].ar;
   const raq = /_raqeem$/.test(kind);
   const quote = en.quote ? `<div dir="auto" style="margin:20px 0 0;padding:14px 16px;background:#0e1415;border:1px solid #1f2a2c;border-left:3px solid #1fa595;border-radius:8px;font:400 15px/1.8 ${FONT};color:#e7eeee;white-space:pre-wrap">{{reply_text}}</div>` : '';
@@ -94,7 +129,7 @@ ${note(en, 'en')}${note(ar, 'ar')}
 <tr><td style="padding:16px 30px 22px;border-top:1px solid #232d2f;font:400 12px/1.7 ${FONT};color:#6f7f7f"><div dir="ltr" lang="en" style="text-align:left">${FOOT.en}</div><div dir="rtl" lang="ar" style="text-align:right">${FOOT.ar}</div></td></tr>
 </table></td></tr></table></body></html>
 `;
-  return raq ? theme(html) : html;
+  return theme(html);
 }
 const RAQEEM_FONT = "'Tajawal','Segoe UI',Tahoma,Arial,sans-serif";
 /* Raqeem Store look: warm dark palette, orange accent, Tajawal, bigger square logo */

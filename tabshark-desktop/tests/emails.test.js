@@ -21,12 +21,30 @@ test('each email has an English left-to-right part and an Arabic right-to-left p
     assert.match(subjectOf(kind), /[\u0600-\u06FF]/); assert.match(subjectOf(kind), / \| /);
   }
 });
-test('Alexandria font with a close fallback stack', () => {
+test('system font stack, no web fonts, dark-mode safe, for every non-Raqeem email', () => {
   for (const kind of Object.keys(T).filter(k => !/_raqeem$/.test(k))) {
     const h = render(kind);
-    assert.ok(h.includes('fonts.googleapis.com/css2?family=Alexandria'));
-    assert.ok(h.includes("'Alexandria','Segoe UI',Tahoma,Arial,sans-serif"));
+    assert.ok(!/fonts\.googleapis|Alexandria|<link/i.test(h), kind + ' loads no external font');
+    assert.ok(h.includes("'Segoe UI',Tahoma,Arial,sans-serif"));
+    assert.ok(h.includes('name="color-scheme" content="light dark"') && h.includes('prefers-color-scheme:dark'), kind + ' declares light and dark');
+    assert.ok(/background:#ffffff/.test(h) && /color:#2b3a3a/.test(h), kind + ' sets explicit background and text colours so forced inversion keeps contrast');
   }
+});
+test('sign-in code email: large code, lifetime, preheader, never-ask line, both languages', () => {
+  const h = render('otp');
+  assert.match(h, /font:700 40px[^"]*"[^>]*>\{\{code\}\}/);
+  assert.ok(h.includes('{{minutes}} minutes') && h.includes('{{minutes}} دقائق'));
+  assert.ok(h.includes('Nobody from TabShark will ever ask you for this code') && h.includes('لن يطلب منك أحد من TabShark هذا الرمز أبداً'));
+  assert.match(h, /display:none;max-height:0[^>]*>Your TabShark sign-in code is \{\{code\}\}/, 'phone preview text carries the code');
+  assert.ok(!render('welcome').includes('display:none'), 'only the code email has a preheader');
+});
+test('welcome email: says what the account is for, that every sign-in sends a code, and how to get help', () => {
+  const h = render('welcome');
+  assert.ok(h.includes('Every sign-in asks for a short code') && h.includes('كل تسجيل دخول يطلب رمزاً'));
+  assert.ok(!/New devices ask/.test(h) && !/real person/i.test(h));
+  assert.ok(h.includes('mailto:contact@tabshark.qd.je'));
+});
+test('Raqeem emails keep their own look', () => {
   const r = render('autoreply_raqeem');
   assert.ok(r.includes("'Tajawal','Segoe UI',Tahoma,Arial,sans-serif") && r.includes('family=Tajawal') && !r.includes('Alexandria') && !/TabShark/.test(r) && r.includes('#e8530e'));
 });

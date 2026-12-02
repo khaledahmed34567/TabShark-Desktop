@@ -343,3 +343,75 @@ test('admin reply: designed mail to the ticket owner, escaped, reply-to contact@
   const noMail = setupAuth(true, { adminEmails: 'khaled@example.com' }); noMail.fsDocs['/support/s2abcdefgh'] = doc({ subject: 's' });
   assert.equal((await noMail.call('/admin/reply', { kind: 'support', id: 's2abcdefgh', message: 'x' }, '', true)).s, 422);
 });
+
+/* ---------------- change email: the Worker mails the NEW address, the old address is told ---------------- */
+const changeEmailSetup = async (a, D) => {
+  await a.call('/device/send', { deviceId: D, lang: 'en' }, '', true);
+  const c = a.mails[a.mails.length - 1].subject.match(/\d{6}/)[0];
+  const tok = (await a.call('/device/check', { deviceId: D, code: c }, '', true)).j.deviceToken;
+  return tok;
+};
+test('change email: current password checked (a wrong one sends nothing), code goes to the new address, the account moves only after that code, the old address is told', async () => {
+  const a = setupAuth(true);
+  const D = 'dev_0123456789abcdef';
+  const tok = await changeEmailSetup(a, D);
+  const N = 'new@example.com';
+  const send = b => a.call('/email/send', Object.assign({ deviceId: D, deviceToken: tok }, b), '', true);
+  const confirm = code => a.call('/email/confirm', { deviceId: D, deviceToken: tok, code }, '', true);
+  /* positive control: a wrong current password sends no mail and moves nothing */
+  const before = a.mails.length;
+  const bad = await send({ newEmail: N, password: 'wrongpass1' });
+  assert.equal(bad.s, 403); assert.equal(bad.j.error, 'cred');
+  assert.equal(a.mails.length, before, 'no code is sent for a wrong password');
+  assert.equal((await send({ newEmail: 'khaled@example.com', password: 'rightpass1' })).j.error, 'same');
+  assert.equal((await send({ newEmail: 'not-an-address', password: 'rightpass1' })).j.error, 'bad');
+  assert.equal((await a.call('/email/send', { deviceId: D, deviceToken: 'nope', newEmail: N, password: 'rightpass1' }, '', true)).s, 403, 'only a trusted device can ask');
+  a.users['taken@example.com'] = { localId: 'u2', password: 'x' };
+  assert.equal((await send({ newEmail: 'taken@example.com', password: 'rightpass1' })).j.error, 'taken');
+  const r = await send({ newEmail: N, password: 'rightpass1' });
+  assert.equal(r.j.ok, true); assert.equal(r.j.masked, 'ne***@example.com');
+  const codeMail = a.mails[a.mails.length - 1];
+  assert.equal(codeMail.to[0].email, N, 'the code goes to the new address, never the old one');
+  assert.equal(codeMail.sender.email, 'contact@tabshark.qd.je');
+  assert.match(codeMail.subject, /Confirm your new TabShark email: \d{6}/);
+  assert.match(codeMail.htmlContent, /dir="rtl"/);
+  const code = codeMail.subject.match(/\d{6}/)[0];
+  assert.ok(!JSON.stringify([...a.store.values()]).includes(code), 'the code is never stored in plain text');
+  /* a wrong code changes nothing and tells nobody */
+  const n = a.mails.length, ups = a.adminCalls.filter(x => x === 'update').length;
+  const w1 = await confirm('000000');
+  assert.equal(w1.j.error, 'wrong'); assert.equal(w1.j.left, 3);
+  assert.equal(a.mails.length, n, 'no notice is sent before the change');
+  assert.equal(a.adminCalls.filter(x => x === 'update').length, ups, 'the account is untouched');
+  /* the right code moves the account and tells the old address */
+  const ok = await confirm(code);
+  assert.equal(ok.j.ok, true); assert.equal(ok.j.noticed, true);
+  const notice = a.mails[a.mails.length - 1];
+  assert.equal(notice.to[0].email, 'khaled@example.com', 'the old address is told');
+  assert.match(notice.subject, /The email on your TabShark account was changed/);
+  assert.match(notice.htmlContent, /ne\*\*\*@example\.com/, 'the notice masks the new address');
+  assert.match(notice.htmlContent, /dir="rtl"/);
+  assert.equal(a.fsDocs['/users/u1'].email.stringValue, N, 'the profile carries the new address');
+  assert.ok(a.fsDocs['/users/u1'].emailConfirmedAt);
+  assert.ok(a.audits.some(x => x.type.stringValue === 'email_changed'));
+  assert.ok(a.audits.some(x => x.type.stringValue === 'email_change_sent'));
+  assert.ok(!JSON.stringify(a.audits).includes('rightpass1'), 'no password in the audit log');
+  assert.equal((await confirm(code)).s, 410, 'the code works once');
+});
+test('change email: 4 wrong codes lock the change, an expired code says so, a build without the service account answers 501', async () => {
+  const a = setupAuth(true);
+  const D = 'dev_0123456789abcdef';
+  const tok = await changeEmailSetup(a, D);
+  await a.call('/email/send', { deviceId: D, deviceToken: tok, newEmail: 'new@example.com', password: 'rightpass1' }, '', true);
+  const code = a.mails[a.mails.length - 1].subject.match(/\d{6}/)[0];
+  for (let i = 0; i < 4; i++) assert.equal((await a.call('/email/confirm', { deviceId: D, deviceToken: tok, code: '111111' }, '', true)).j.error, 'wrong');
+  const l = await a.call('/email/confirm', { deviceId: D, deviceToken: tok, code }, '', true);
+  assert.equal(l.j.error, 'locked'); assert.equal(l.s, 429);
+  assert.equal(a.adminCalls.includes('update'), false, 'a locked change never touches the account');
+  assert.equal((await a.call('/email/confirm', { deviceId: D, deviceToken: tok, code }, '', true)).s, 410);
+  const off = setupAuth(false);
+  const t2 = await changeEmailSetup(off, D);
+  const r = await off.call('/email/send', { deviceId: D, deviceToken: t2, newEmail: 'new@example.com', password: 'rightpass1' }, '', true);
+  assert.equal(r.s, 501); assert.equal(r.j.error, 'not_configured');
+  assert.equal(off.mails.length, 2, 'the device flow mails only; the email change sends nothing');
+});

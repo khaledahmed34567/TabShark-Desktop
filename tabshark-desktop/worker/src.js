@@ -16,6 +16,8 @@
      /verify/send (signed in) -> designed verification mail with a signed link; /verify/confirm {token} (public) marks the email verified (needs SERVICE_ACCOUNT)
      REVIEW_EMAIL (optional variable): that one account skips the device code (Store certification testers), max 300 checks a day, never for an admin address.
      /mail/welcome  {deviceId, deviceToken}  -> {ok} (once per user, only from a verified device)
+     /email/send {deviceId, deviceToken, newEmail, password, lang} -> {ok, masked, wait}: change the account email. Trusted device + the current password (checked with Firebase) + a 6-digit code mailed to the NEW address.
+     /email/confirm {deviceId, deviceToken, code} -> {ok}: after the code, the account email is changed (verified), the profile is updated, and a notice is mailed to the OLD address. Needs SERVICE_ACCOUNT (501 otherwise).
      /device/revoke {deviceId, deviceToken, target} -> {ok} (a trusted device signs another device out; the target must verify a code again)
    With SERVICE_ACCOUNT set, the Worker also writes audit/{id} (type, time, IP cut to /24 or /48, uid or email hash), sets users/{uid}.status,
    lastLoginAt and emailConfirmedAt, and refuses sign-in when users/{uid}.status is 'blocked'.
@@ -24,7 +26,7 @@
    It never receives packet data. */
 const TEMPLATES = /*TEMPLATES*/ {};
 const SUBJECTS = /*SUBJECTS*/ {};
-const CODE_TTL = 600, MAX_TRIES = 4, WAIT = 60, WINDOW = 10800, RESET_SENDS = 2, DEVICE_SENDS = 6;
+const CODE_TTL = 600, MAX_TRIES = 4, WAIT = 60, WINDOW = 10800, RESET_SENDS = 2, DEVICE_SENDS = 6, EMAIL_SENDS = 3;
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'POST,OPTIONS' };
 const json = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: Object.assign({ 'content-type': 'application/json' }, CORS) });
 const hex = b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
@@ -491,6 +493,52 @@ async function handle(req, env) {
     await env.OTP.put('rev:' + me.uid + ':' + b.target, '1');
     await audit(env, req, 'device_revoked', { uid: me.uid });
     return json({ ok: true });
+  }
+  if (path === '/email/send' || path === '/email/confirm') {
+    if (revoked || !same(String(b.deviceToken || ''), trust)) return json({ ok: false, error: 'device' }, 403);
+    if (!env.SERVICE_ACCOUNT) return json({ ok: false, error: 'not_configured' }, 501);
+    const ek = 'em:' + me.uid;
+    if (path === '/email/send') {
+      const ne = String(b.newEmail || '').trim().toLowerCase();
+      if (!emailOk(ne)) return json({ ok: false, error: 'bad' }, 400);
+      if (ne === me.email.toLowerCase()) return json({ ok: false, error: 'same' }, 400);
+      /* the current password is checked here, with Firebase, so a stolen open session alone cannot move the account to another address */
+      const fk = 'ef:' + me.uid, fails = Number(await env.OTP.get(fk)) || 0;
+      if (fails >= 5) return json({ ok: false, error: 'locked' }, 429);
+      const pr = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' + encodeURIComponent(env.FIREBASE_API_KEY), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: me.email, password: String(b.password || ''), returnSecureToken: false }) });
+      if (!pr.ok) { await env.OTP.put(fk, String(fails + 1), { expirationTtl: WINDOW }); await audit(env, req, 'email_change_badpw', { uid: me.uid }); return json({ ok: false, error: 'cred' }, 403); }
+      await env.OTP.delete(fk);
+      if (await env.OTP.get('el:' + me.uid)) return json({ ok: false, error: 'rate', wait: WAIT }, 429);
+      const ec = Number(await env.OTP.get('ec:' + me.uid)) || 0;
+      if (ec >= EMAIL_SENDS) return json({ ok: false, error: 'rate', wait: WINDOW }, 429);
+      const tk = await admin(env, 'accounts:lookup', { email: [ne] });
+      if (!tk.ok) return json({ ok: false, error: 'server' }, 502);
+      if ((tk.data.users || []).length) return json({ ok: false, error: 'taken' }, 409);
+      await env.OTP.put('ec:' + me.uid, String(ec + 1), { expirationTtl: WINDOW }); await env.OTP.put('el:' + me.uid, '1', { expirationTtl: WAIT });
+      const n = new Uint32Array(1); crypto.getRandomValues(n);
+      const code = String(n[0] % 1000000).padStart(6, '0');
+      await env.OTP.put(ek, JSON.stringify({ h: await hmac(env.HMAC_SECRET, 'email|' + me.uid + '|' + ne + '|' + code), ne, tries: 0 }), { expirationTtl: CODE_TTL });
+      if (!(await sendMail(env, ne, code, 'emailcode'))) { await env.OTP.delete(ek); return json({ ok: false, error: 'mail_failed' }, 502); }
+      await audit(env, req, 'email_change_sent', { uid: me.uid });
+      return json({ ok: true, masked: mask(ne), wait: WAIT, mailed: ['emailcode'] });
+    }
+    const raw = await env.OTP.get(ek);
+    if (!raw) return json({ ok: false, error: 'expired' }, 410);
+    const rec = JSON.parse(raw);
+    if (rec.tries >= MAX_TRIES) { await env.OTP.delete(ek); return json({ ok: false, error: 'locked' }, 429); }
+    const h = await hmac(env.HMAC_SECRET, 'email|' + me.uid + '|' + rec.ne + '|' + String(b.code || '').replace(/\D/g, ''));
+    if (!same(h, rec.h)) { rec.tries++; await env.OTP.put(ek, JSON.stringify(rec), { expirationTtl: CODE_TTL }); return json({ ok: false, error: 'wrong', left: MAX_TRIES - rec.tries }, 400); }
+    const tk = await admin(env, 'accounts:lookup', { email: [rec.ne] });
+    if (!tk.ok) return json({ ok: false, error: 'server' }, 502);
+    if ((tk.data.users || []).length) { await env.OTP.delete(ek); return json({ ok: false, error: 'taken' }, 409); }
+    const up = await admin(env, 'accounts:update', { localId: me.uid, email: rec.ne, emailVerified: true });
+    if (!up.ok) return json({ ok: false, error: 'server' }, 502);
+    await env.OTP.delete(ek);
+    await fsAdmin(env, 'PATCH', '/users/' + me.uid, { fields: { email: FSV(rec.ne), emailConfirmedAt: FSV(new Date()) } }, '?updateMask.fieldPaths=email&updateMask.fieldPaths=emailConfirmedAt');
+    const when = new Date().toISOString().slice(0, 16).replace('T', ' ');
+    const told = await sendMail(env, me.email, '', 'emailchanged', { newemail: mask(rec.ne), time: when });
+    await audit(env, req, 'email_changed', { uid: me.uid });
+    return json({ ok: true, noticed: told });
   }
   if (path === '/mail/welcome') {
     if (revoked || !same(String(b.deviceToken || ''), trust)) return json({ ok: false, error: 'device' }, 403);

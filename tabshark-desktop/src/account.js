@@ -73,6 +73,14 @@
     'Arabic and English': 'عربي وإنجليزي', 'A full interface in both languages, including right-to-left.': 'واجهة كاملة باللغتين، بما فيها من اليمين لليسار.',
     'Activate your email': 'فعّل بريدك الإلكتروني', 'We sent an activation email to': 'أرسلنا رسالة التفعيل إلى', 'Open the link in it, then press Continue.': 'افتح الرابط فيها ثم اضغط متابعة.',
     'Email not activated yet. Open the link in the email.': 'لم يتم تفعيل البريد بعد. افتح الرابط في الرسالة.', 'Send again': 'إرسال مرة أخرى', 'Activation email sent.': 'تم إرسال رسالة التفعيل.',
+    'Change email': 'تغيير البريد الإلكتروني', 'New email': 'البريد الإلكتروني الجديد',
+    'We send a code to the new address. The change happens only after you enter that code. We also email the old address to tell it the email was changed.': 'نرسل رمزاً إلى العنوان الجديد. لا يتم التغيير إلا بعد كتابة ذلك الرمز. ونرسل أيضاً إلى العنوان القديم لنخبره بأن البريد تغيّر.',
+    'That is already the email on your account.': 'هذا هو بريد حسابك بالفعل.', 'That address already has an account. Use another one.': 'هذا العنوان لديه حساب بالفعل. استخدم عنواناً آخر.',
+    'The current password is not right.': 'كلمة المرور الحالية غير صحيحة.', 'Too many wrong tries. Try again later.': 'محاولات خاطئة كثيرة. حاول لاحقاً.',
+    'Wait a minute before asking for another code.': 'انتظر دقيقة قبل طلب رمز آخر.', 'This is not available right now. Try again later.': 'هذا غير متاح الآن. حاول لاحقاً.',
+    'Email changed. Sign in again with the new address. We also told the old address about the change.': 'تم تغيير البريد. سجّل الدخول مجدداً بالعنوان الجديد. وأخبرنا العنوان القديم بالتغيير أيضاً.',
+    'Enter the 6-digit code.': 'اكتب الرمز المكوّن من 6 أرقام.', 'Wrong code. {n} tries left.': 'الرمز غير صحيح. بقيت {n} محاولات.',
+    'Confirm this device again.': 'أكّد هذا الجهاز مرة أخرى.', 'Sign in again.': 'سجّل الدخول مرة أخرى.',
     'Please wait...': 'يرجى الانتظار...', 'Close': 'إغلاق', 'Cancel': 'إلغاء', 'Yes, delete': 'نعم، احذف'
   };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
@@ -250,6 +258,14 @@
      (the rules already let the owner read and write only their own); the admin panel reads the same fields. A record is written when this device verifies
      a code and its lastSeen is refreshed at most every 6 hours. Removing a device asks the Worker (/device/revoke) FIRST, and only deletes the record when
      that worked, so the list never says "removed" for a device that can still get in. ---- */
+  /* The stored label is always English ("Chrome on Windows"). It is only translated for display, so the record stays the same for the admin panel. */
+  var AR_BROWSER = { Edge: 'إيدج', Opera: 'أوبرا', Firefox: 'فايرفوكس', Chrome: 'كروم', Safari: 'سفاري', Browser: 'متصفح' };
+  var AR_OS = { Windows: 'ويندوز', Android: 'أندرويد', iOS: 'آي أو إس', macOS: 'ماك', Linux: 'لينكس' };
+  function showLabel(l) {
+    l = String(l || ''); if (lang() !== 'ar') return l;
+    var m = /^(Edge|Opera|Firefox|Chrome|Safari|Browser)(?: on (Windows|Android|iOS|macOS|Linux))?$/.exec(l);
+    return m ? AR_BROWSER[m[1]] + (m[2] ? ' على ' + AR_OS[m[2]] : '') : l;
+  }
   var SEEN_EVERY = 6 * 3600 * 1000;
   function devDoc(uid, id) { return docUrl(uid) + '/devices/' + encodeURIComponent(id); }
   async function touchDevice(verified) {
@@ -335,7 +351,7 @@
     }
     hr('Devices');
     var devs = await listSub('devices'); if (!devs.length) out.push('  ' + t('Nothing saved.'));
-    devs.forEach(function (x) { out.push('  - ' + (x.label || '') + (x.id === deviceId() ? ' (' + t('This device') + ')' : '')); kv(x, ['label']).forEach(function (l) { out.push('  ' + l); }); });
+    devs.forEach(function (x) { out.push('  - ' + showLabel(x.label) + (x.id === deviceId() ? ' (' + t('This device') + ')' : '')); kv(x, ['label']).forEach(function (l) { out.push('  ' + l); }); });
     hr('Account events');
     var evs = await listSub('events'); if (!evs.length) out.push('  ' + t('Nothing saved.'));
     evs.forEach(function (x) { out.push('  -'); kv(x).forEach(function (l) { out.push('  ' + l); }); });
@@ -463,6 +479,48 @@
     await confirmReset(s.email, code, pw);
     signOut();
   }
+  /* Changing the email. The Worker (/email/send, /email/confirm) checks the current password, mails a 6-digit code to the
+     NEW address, and only moves the account when that code comes back. The old address is mailed a notice afterwards.
+     Both calls carry the trusted device pair, like every other account route. */
+  async function mailCall(path, body) {
+    var s = session(); if (!s) throw fail('Sign in again.', 'nosession');
+    var id = deviceId(), tok = '';
+    try { tok = localStorage.getItem(devTokKey(s.uid)) || ''; } catch (e) { /* none */ }
+    if (!id || !tok) throw fail('Confirm this device again.', 'device');
+    var res, data = {};
+    try {
+      res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(Object.assign({ deviceId: id, deviceToken: tok }, body || {})) });
+    } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+    try { data = await res.json(); } catch (e) { /* empty */ }
+    if (res.status === 501 || res.status === 404) throw fail('This is not available right now. Try again later.', 'off');
+    if (res.status === 401) throw fail('Sign in again.', 'auth');
+    if (data.error === 'wrong' && data.left) throw fail(t('Wrong code. {n} tries left.').replace('{n}', String(data.left)), 'wrong');
+    var m = {
+      bad: 'Enter a valid email address.', same: 'That is already the email on your account.', taken: 'That address already has an account. Use another one.',
+      cred: 'The current password is not right.', locked: 'Too many wrong tries. Try again later.', rate: 'Wait a minute before asking for another code.',
+      wrong: 'Wrong code.', expired: 'Code expired. Send a new one.', mail_failed: 'Could not send the email. Try again later.',
+      not_configured: 'This is not available right now. Try again later.', device: 'Confirm this device again.', server: 'Something went wrong. Try again.'
+    };
+    if (!res.ok || !data.ok) throw fail(m[data.error] || 'Something went wrong. Try again.', data.error || 'http');
+    return data;
+  }
+  async function changeEmailStart(ne, current) {
+    var s = session(); if (!s) throw fail('Sign in again.', 'nosession');
+    ne = String(ne || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ne)) throw fail('Enter a valid email address.', 'bad');
+    if (ne === String(s.email || '').toLowerCase()) throw fail('That is already the email on your account.', 'same');
+    if (!current) throw fail('Enter your current password first.', 'nocurrent');
+    await requireDevice();
+    return mailCall('/email/send', { newEmail: ne, password: String(current) });
+  }
+  async function changeEmailFinish(code) {
+    var s = session(); if (!s) throw fail('Sign in again.', 'nosession');
+    var c = String(code || '').replace(/\D/g, '').slice(0, 6);
+    if (c.length !== 6) throw fail('Enter the 6-digit code.', 'bad');
+    var r = await mailCall('/email/confirm', { code: c });
+    signOut();
+    return r;
+  }
   async function deleteAccount() {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
     var tk = await token();
@@ -554,6 +612,35 @@
         .then(function () { var d = $('xaccount'); if (d) d.remove(); if (required()) { Promise.resolve(gate()).then(function () { if ($('xgate')) msg($('xgate'), t(PWDONE), true); }); } else { showForm(); msg($('xaccount'), t(PWDONE), true); } }, function () {});
     });
   }
+  var EMAILDONE = 'Email changed. Sign in again with the new address. We also told the old address about the change.';
+  function showChangeEmail() {
+    var s = session(); if (!s) { showForm(); return; }
+    var el = dlg('<div class="xform"><h3>' + esc(t('Change email')) + '</h3>' +
+      '<p class="xnote">' + esc(t('We send a code to the new address. The change happens only after you enter that code. We also email the old address to tell it the email was changed.')) + '</p>' +
+      '<p class="xnote">' + esc(t('Signed in as')) + ' <b dir="ltr">' + esc(s.email) + '</b></p>' +
+      '<label>' + esc(t('New email')) + '<input id="xa-ne" type="email" autocomplete="email" dir="ltr"></label>' +
+      '<label>' + esc(t('Current password')) + '<input id="xa-ecur" type="password" autocomplete="current-password" dir="ltr"></label>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-esend" type="button">' + esc(t('Send me a code')) + '</button></div>' +
+      '<div id="xa-estep" hidden><p>' + esc(t('We emailed a 6-digit code to')) + ' <b dir="ltr" id="xa-emask"></b></p>' +
+      '<label>' + esc(t('6-digit code')) + '<input id="xa-ecode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
+      '<div class="xrow"><button class="btn" id="xa-eok" type="button">' + esc(t('Change email')) + '</button></div></div>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-eback" type="button">' + esc(t('Back')) + '</button></div><div class="xmsg" role="status"></div></div>');
+    var ne = el.querySelector('#xa-ne'), cur = el.querySelector('#xa-ecur');
+    el.querySelector('#xa-eback').addEventListener('click', function () { showAccount(); });
+    el.querySelector('#xa-esend').addEventListener('click', function () {
+      run(el, el.querySelector('#xa-esend'), function () { return changeEmailStart(ne.value, cur.value); }).then(function (r) {
+        el.querySelector('#xa-emask').textContent = r.masked || '';
+        el.querySelector('#xa-estep').hidden = false;
+        ne.readOnly = true; cur.readOnly = true;
+        msg(el, t('Code sent to') + ' ' + (r.masked || ''), true);
+        var c = el.querySelector('#xa-ecode'); if (c) c.focus();
+      }, function () {});
+    });
+    el.querySelector('#xa-eok').addEventListener('click', function () {
+      run(el, el.querySelector('#xa-eok'), function () { return changeEmailFinish(el.querySelector('#xa-ecode').value); })
+        .then(function () { var d = $('xaccount'); if (d) d.remove(); if (required()) { Promise.resolve(gate()).then(function () { if ($('xgate')) msg($('xgate'), t(EMAILDONE), true); }); } else { showForm(); msg($('xaccount'), t(EMAILDONE), true); } }, function () {});
+    });
+  }
   async function showAccount(justCreated) {
     var s = session(); if (!s) { showForm(); return; }
     if (cfg.otpUrl) { var ok = true; try { ok = await deviceTrusted(); } catch (e) { ok = !needCode() && e && e.code === 'offline'; } if (!ok) { showDevice(justCreated); return; } }
@@ -563,7 +650,7 @@
       '<h3>' + esc(t('Sync saved filters and language')) + '</h3><p id="xa-last" class="xver"></p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-up2" type="button">' + esc(t('Upload now')) + '</button><button class="btn ghost sm" id="xa-down" type="button">' + esc(t('Download now')) + '</button></div>' +
       '<h3>' + esc(t('Your devices')) + '</h3><p class="xnote">' + esc(t('Removing a device signs it out. It will need a new code the next time it signs in.')) + '</p><div id="xa-devs" class="xdevs"></div>' +
-      '<div class="xrow"><button class="btn ghost sm" id="xa-pw" type="button">' + esc(t('Change password')) + '</button><button class="btn ghost sm" id="xa-data" type="button">' + esc(t('Download my data')) + '</button></div>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-pw" type="button">' + esc(t('Change password')) + '</button><button class="btn ghost sm" id="xa-em" type="button">' + esc(t('Change email')) + '</button><button class="btn ghost sm" id="xa-data" type="button">' + esc(t('Download my data')) + '</button></div>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-out" type="button">' + esc(t('Sign out')) + '</button><button class="btn ghost sm xdanger" id="xa-del" type="button">' + esc(t('Delete my account')) + '</button></div>' +
       '<div class="xmsg" role="status"></div>' + NOTE());
     var ver = el.querySelector('#xa-ver');
@@ -608,6 +695,8 @@
       }, function () {});
     });
     el.querySelector('#xa-pw').addEventListener('click', function () { showChangePassword(); });
+    var emBtn = el.querySelector('#xa-em');
+    if (emBtn) { if (cfg.otpUrl) emBtn.addEventListener('click', function () { showChangeEmail(); }); else emBtn.remove(); }
     el.querySelector('#xa-data').addEventListener('click', function () { run(el, el.querySelector('#xa-data'), downloadData, 'Data downloaded.').catch(function () {}); });
     var devBox = el.querySelector('#xa-devs');
     var drawDevices = function () {
@@ -616,7 +705,7 @@
         if (!list.length) { devBox.textContent = t('No devices to show yet.'); return; }
         list.forEach(function (d) {
           var row = document.createElement('div'); row.className = 'xdev';
-          row.innerHTML = '<div><b>' + esc(t('Signed in from')) + ': <bdi>' + esc(d.label || '?') + '</bdi></b>' + (d.current ? ' <span class="xver ok">' + esc(t('This device')) + '</span>' : '') + '</div>' +
+          row.innerHTML = '<div><b>' + esc(t('Signed in from')) + ': <bdi>' + esc(showLabel(d.label) || '?') + '</bdi></b>' + (d.current ? ' <span class="xver ok">' + esc(t('This device')) + '</span>' : '') + '</div>' +
             '<div class="xlast">' + esc(t('Last seen')) + ': <bdi>' + esc(d.lastSeen ? fmtWhen(d.lastSeen) : '-') + '</bdi></div>' +
             (d.current ? '' : '<div class="xrow"><button class="btn ghost sm xdanger" type="button" data-rm="1">' + esc(t('Remove')) + '</button></div>');
           var b = row.querySelector('[data-rm]');

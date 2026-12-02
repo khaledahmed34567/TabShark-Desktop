@@ -620,7 +620,8 @@ test('Account page: devices list with the removal line, "signed in from", last s
     w.document.getElementById('xb-account').click(); await tick(300);
     const txt = w.document.getElementById('xaccount').textContent;
     assert.match(txt, lang === 'ar' ? /إزالة الجهاز تسجل خروجه\. سيحتاج إلى رمز جديد/ : /Removing a device signs it out\. It will need a new code the next time it signs in\./);
-    assert.match(txt, lang === 'ar' ? /تم تسجيل الدخول من: Firefox on Android/ : /Signed in from: Firefox on Android/);
+    assert.match(txt, lang === 'ar' ? /تم تسجيل الدخول من: فايرفوكس على أندرويد/ : /Signed in from: Firefox on Android/);
+    if (lang === 'ar') assert.ok(!/(Firefox|Chrome|Android|Windows)/.test(w.document.getElementById('xa-devs').textContent), 'the whole device line is Arabic');
     assert.match(txt, lang === 'ar' ? /آخر ظهور/ : /Last seen/); assert.match(txt, lang === 'ar' ? /هذا الجهاز/ : /This device/);
     const rm = w.document.querySelectorAll('#xa-devs [data-rm]'); assert.equal(rm.length, 1, 'only the other device has Remove');
     rm[0].click(); await tick(300);
@@ -650,4 +651,70 @@ test('Download my data button exists in both languages and an Arabic file has Ar
   assert.equal((await A.buildExport()).includes('الأجهزة'), true);
   w.document.getElementById('xb-account').click(); await tick(300);
   assert.equal(w.document.getElementById('xa-data').textContent, 'تنزيل بياناتي');
+});
+
+/* --- change email: the code goes to the new address, the account moves only after that code --- */
+test('change email from the Account page: a bad address never reaches the Worker, the code goes to the new address, then this device signs out with a plain message, EN and AR', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { w, A } = boot({ lang });
+    await A.signUp('me@example.com', 'password123');
+    const W = deviceWorld(w, A);
+    w.localStorage.setItem('tabshark.device', ID_A);
+    w.localStorage.setItem('tabshark.devtok.' + A.session().uid, 'tok');
+    const inner = w.fetch; let off = false;
+    w.fetch = async (u, o = {}) => {
+      u = String(u);
+      if (u.startsWith(A.cfg.otpUrl)) {
+        const p = u.slice(A.cfg.otpUrl.length);
+        if (p === '/email/send' || p === '/email/confirm') {
+          W.calls.push({ p, b: JSON.parse(o.body) });
+          if (off) return { ok: false, status: 501, json: async () => ({ ok: false, error: 'not_configured' }) };
+          if (p === '/email/send') return { ok: true, status: 200, json: async () => ({ ok: true, masked: 'ne***@example.com' }) };
+          return { ok: true, status: 200, json: async () => ({ ok: true, noticed: true }) };
+        }
+      }
+      return inner(u, o);
+    };
+    w.document.getElementById('xb-account').click(); await tick(300);
+    const btn = w.document.getElementById('xa-em');
+    assert.ok(btn, 'the Account page offers Change email');
+    assert.equal(btn.textContent, lang === 'ar' ? 'تغيير البريد الإلكتروني' : 'Change email');
+    btn.click();
+    for (const id of ['xa-ne', 'xa-ecur', 'xa-esend', 'xa-ecode', 'xa-eok', 'xa-eback']) assert.ok(w.document.getElementById(id), id);
+    assert.equal(w.document.getElementById('xa-estep').hidden, true, 'the code step stays hidden until a code was sent');
+    const ne = w.document.getElementById('xa-ne'), cur = w.document.getElementById('xa-ecur');
+    ne.value = 'not-an-address'; cur.value = 'password123';
+    w.document.getElementById('xa-esend').click(); await tick(80);
+    assert.ok(!W.calls.some(c => c.p === '/email/send'), 'a bad address never reaches the Worker');
+    ne.value = 'me@example.com';
+    w.document.getElementById('xa-esend').click(); await tick(80);
+    assert.ok(!W.calls.some(c => c.p === '/email/send'), 'the address already on the account never reaches the Worker');
+    ne.value = 'new@example.com';
+    off = true;
+    w.document.getElementById('xa-esend').click(); await tick(80);
+    assert.match(w.document.getElementById('xaccount').textContent, lang === 'ar' ? /هذا غير متاح الآن/ : /This is not available right now/, 'a Worker that is not deployed says so plainly');
+    assert.equal(w.document.getElementById('xa-estep').hidden, true);
+    off = false;
+    w.document.getElementById('xa-esend').click(); await tick(80);
+    assert.equal(w.document.getElementById('xa-estep').hidden, false);
+    const sent = W.calls.filter(c => c.p === '/email/send').pop();
+    assert.equal(sent.b.newEmail, 'new@example.com'); assert.equal(sent.b.password, 'password123');
+    assert.equal(sent.b.deviceToken, 'tok'); assert.ok(sent.b.deviceId, 'the call carries the trusted device pair');
+    assert.match(w.document.getElementById('xaccount').textContent, /ne\*\*\*@example\.com/, 'the masked new address is shown');
+    w.document.getElementById('xa-ecode').value = '12 34 56';
+    w.document.getElementById('xa-eok').click(); await tick(150);
+    const conf = W.calls.find(c => c.p === '/email/confirm');
+    assert.equal(conf.b.code, '123456', 'spaces in the code are ignored');
+    assert.equal(A.session(), null, 'this device signs out, so the next sign-in uses the new address');
+    assert.match(w.document.getElementById('xaccount').textContent, lang === 'ar' ? /تم تغيير البريد\. سجّل الدخول مجدداً بالعنوان الجديد/ : /Email changed\. Sign in again with the new address\./);
+  }
+  assert.ok(/'Email changed\. Sign in again with the new address\. We also told the old address about the change\.': '[^']*[\u0600-\u06FF]/.test(read('account.js')), 'the result message has an Arabic translation');
+});
+test('change email is hidden when there is no Worker to do it safely', async () => {
+  const { w, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  A.cfg.otpUrl = '';
+  w.document.getElementById('xb-account').click(); await tick(80);
+  assert.equal(w.document.getElementById('xa-em'), null, 'no button without the Worker');
+  assert.ok(w.document.getElementById('xa-pw'), 'the other account actions are still there');
 });

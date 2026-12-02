@@ -64,3 +64,17 @@ test('placeholders and nothing that runs or loads except the font and logo', () 
     assert.deepEqual(urls.filter(u => !u.startsWith('https://fonts.googleapis.com/')), []);
   }
 });
+
+test('new-email code and the email-changed notice: placeholders, the never-ask line, and the way back for the old address', () => {
+  const c = render('emailcode');
+  assert.match(subjectOf('emailcode'), /\{\{code\}\}/);
+  assert.ok(c.includes('{{code}}') && c.includes('{{minutes}}'));
+  assert.match(c, /font:700 40px[^"]*"[^>]*>\{\{code\}\}/, 'the code is shown large, like the other code emails');
+  assert.ok(c.includes('Nobody from TabShark will ever ask you for this code') && c.includes('لن يطلب منك أحد من TabShark هذا الرمز أبداً'));
+  assert.ok(c.includes('If you did not ask to change your email, ignore this message'), 'the person who did not ask is told nothing changes');
+  const ch = render('emailchanged');
+  assert.ok(ch.includes('{{newemail}}') && ch.includes('{{time}}') && ch.includes('{{action_url}}'));
+  assert.ok(ch.includes('If it was not you, reply to this email right away') && ch.includes('إذا لم تكن أنت فرد على هذه الرسالة فوراً'), 'the old address has a way back');
+  assert.match(subjectOf('emailchanged'), / \| /);
+  assert.ok(ch.includes('{{newemail}}') && !/\{\{code\}\}/.test(ch), 'the notice never carries a code');
+});

@@ -48,7 +48,12 @@
     var morning = hour >= 5 && hour < 18;
     /* the name line is always the Latin wordmark name, in both languages, and the greeting
        carries no name at all */
-    var text = {
+    /* the very first launch greets a new person; after that it is a welcome back */
+    var mf = /[?&]first=(1|0)\b/.exec(q), first = mf ? mf[1] === '1' : false;
+    var text = first ? {
+      en: { hello: morning ? 'Good morning' : 'Good evening', back: 'Welcome to TabShark', line: 'Getting things ready...' },
+      ar: { hello: morning ? 'صباح الخير' : 'مساء الخير', back: 'أهلاً بك في TabShark', line: 'جارٍ تجهيز كل شيء...' }
+    }[lang] : {
       en: { hello: morning ? 'Good morning' : 'Good evening', back: 'Welcome back', line: 'Opening your workspace...' },
       ar: { hello: morning ? 'صباح الخير' : 'مساء الخير', back: 'مرحبا بعودتك', line: 'جارٍ فتح مساحة العمل...' }
     }[lang];

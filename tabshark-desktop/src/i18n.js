@@ -20,6 +20,7 @@
     'How to use': 'طريقة الاستخدام',
     'Account': 'الحساب', 'Features': 'الميزات',
     'Drop a capture to start': 'أفلت ملف التقاط للبدء',
+    'No file to hand? The sample is a short real recording you can explore in a minute.': 'لا يوجد ملف عندك؟ الملف التجريبي تسجيل حقيقي قصير يمكنك استكشافه في دقيقة.',
     'What TabShark does': 'ماذا يفعل TabShark',
     'Detailed guide': 'الدليل التفصيلي',
     'Packet list': 'قائمة الحزم',

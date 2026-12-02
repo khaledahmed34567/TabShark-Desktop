@@ -71,11 +71,29 @@ test('the main process shows it on every launch, before the app window', () => {
   const ready = MAIN.slice(MAIN.indexOf('app.whenReady()'));
   assert.ok(ready.indexOf('createSplash()') >= 0, 'the welcome screen is created at startup');
   assert.ok(ready.indexOf('createSplash()') < ready.indexOf('createWindow()'), 'and before the app window');
-  assert.ok(/query: \{ lang: lang \|\| 'en' \}/.test(MAIN), 'it is told the language the user picked');
+  assert.ok(/query: \{ lang: lang \|\| 'en', first: first \? '1' : '0' \}/.test(MAIN), 'it is told the language the user picked, and whether this is the first launch');
 });
 
 test('it can never hold the app back: a failed load closes it, and a hard cap shows the window anyway', () => {
   assert.ok(/did-fail-load/.test(MAIN), 'a broken asset closes the welcome screen');
   assert.ok(/splashCap = setTimeout\(\(\) => \{ closeSplash\(\); if \(win && !win\.isVisible\(\)\) win\.show\(\); \}, 10000\)/.test(MAIN), 'a slow start still opens the app');
   assert.ok(/splashCap\.unref/.test(MAIN), 'the safety timer never keeps the process alive');
+});
+
+test('the very first launch greets a new person, later launches welcome them back', () => {
+  const first = render('?h=9&first=1');
+  assert.equal(first.getElementById('back').textContent, 'Welcome to TabShark');
+  assert.equal(first.getElementById('line').textContent, 'Getting things ready...');
+  assert.equal(first.getElementById('hello').textContent, 'Good morning', 'the greeting still follows the clock');
+  const back = render('?h=9&first=0');
+  assert.equal(back.getElementById('back').textContent, 'Welcome back');
+  const arFirst = render('?lang=ar&h=9&first=1');
+  assert.equal(arFirst.getElementById('back').textContent, 'أهلاً بك في TabShark');
+  assert.match(arFirst.getElementById('line').textContent, /[\u0600-\u06FF]/);
+  assert.equal(render('?h=9').getElementById('back').textContent, 'Welcome back', 'no parameter means a returning person');
+});
+test('main process marks the first launch only after the app window has loaded', () => {
+  assert.match(MAIN, /const SEEN_FILE = \(\) => path\.join\(app\.getPath\('userData'\), 'seen\.json'\)/);
+  assert.match(MAIN, /first: first \? '1' : '0'/, 'the welcome screen is told');
+  assert.match(MAIN, /did-finish-load', \(\) => \{\n    pageReady = true;\n    markSeen\(\);/, 'the marker is written after the app is up, not before');
 });

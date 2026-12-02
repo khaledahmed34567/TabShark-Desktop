@@ -52,6 +52,7 @@ function boot(opts = {}) {
       w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
       w.HTMLElement.prototype.scrollIntoView = function () {};
       w.localStorage.setItem('tabshark.lang', opts.lang || 'en');
+      if (!opts.firstRun) w.localStorage.setItem('tabshark.seen', '1');
       w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {};
       w.fetch = fb.fetch;
       w.confirm = () => true;
@@ -774,4 +775,27 @@ test('Account page: deleting asks with wording that says what is removed and wha
   assert.match(asked, /removes the account and the copy in the cloud/);
   assert.match(asked, /Captures on this device stay/);
   assert.ok(A.session(), 'saying no deletes nothing');
+});
+
+/* --- first run: a brand-new person should not be asked to sign in to an account they do not have --- */
+test('first launch: the gate opens on Create account, and a later launch opens on Sign in', async () => {
+  const { w, A } = boot({ gate: true, firstRun: true }); await tick(60);
+  const gate = $(w, 'xgate');
+  assert.match(gate.textContent, /Create your free account/, 'a new person lands on the create-account form');
+  assert.equal($(w, 'xg-extra').hidden, false, 'the name and phone fields are already there');
+  assert.equal($(w, 'xg-tab-cur').textContent, 'Create account');
+  /* after one visit the gate remembers, so signing out later shows the sign-in form */
+  $(w, 'xg-toggle').click(); await tick(10);
+  assert.equal($(w, 'xg-tab-cur').textContent, 'Sign in');
+  const b2 = boot({ gate: true }); await tick(60);
+  assert.equal($(b2.w, 'xg-tab-cur').textContent, 'Sign in', 'the shipped gate still opens on Sign in for a returning person');
+});
+test('first run: the empty state tells a person with no file that the sample is there', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { w } = boot({ lang }); await tick(40);
+    const hint = w.document.querySelector('.empty-hint');
+    assert.ok(hint, 'the hint is on the empty state');
+    if (lang === 'ar') assert.match(hint.textContent, /[\u0600-\u06FF]/, 'it is translated');
+    else assert.match(hint.textContent, /sample is a short real recording/);
+  }
 });

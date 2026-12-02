@@ -19,6 +19,11 @@ let starting = true;
 
 /* the language the user chose in the app is kept in userData/lang.json so the menu and the update screen can use it */
 const LANG_FILE = () => path.join(app.getPath('userData'), 'lang.json');
+/* the first launch is marked once the app window has loaded, so the welcome screen can greet a new
+   person instead of saying "welcome back" to someone who has never opened the app */
+const SEEN_FILE = () => path.join(app.getPath('userData'), 'seen.json');
+function isFirstRun() { try { fsSync.accessSync(SEEN_FILE()); return false; } catch (_) { return true; } }
+function markSeen() { try { fsSync.mkdirSync(app.getPath('userData'), { recursive: true }); fsSync.writeFileSync(SEEN_FILE(), JSON.stringify({ first: new Date().toISOString() }), 'utf8'); } catch (_) { /* only the greeting depends on it */ } }
 /* the theme the user chose in the app, kept the same way so the update screen can match it */
 const THEME_FILE = () => path.join(app.getPath('userData'), 'theme.json');
 function loadLang() {
@@ -93,7 +98,8 @@ function createSplash() {
       webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, spellcheck: false }
     });
     splashAt = Date.now();
-    splash.loadFile(path.join(__dirname, 'src', 'welcome.html'), { query: { lang: lang || 'en' } });
+    let first = false; try { first = isFirstRun(); } catch (_) { first = false; }
+    splash.loadFile(path.join(__dirname, 'src', 'welcome.html'), { query: { lang: lang || 'en', first: first ? '1' : '0' } });
     /* a missing or broken asset closes the welcome screen instead of leaving an empty box */
     splash.webContents.on('did-fail-load', () => closeSplash());
     splash.on('closed', () => { splash = null; });
@@ -129,6 +135,7 @@ function createWindow() {
 
   win.webContents.on('did-finish-load', () => {
     pageReady = true;
+    markSeen();
     if (pendingPath) { const p = pendingPath; pendingPath = null; sendFile(p); }
   });
   /* the page is local and self-contained: never navigate away, open web links in the browser */

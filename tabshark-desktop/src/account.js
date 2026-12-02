@@ -859,7 +859,7 @@
   async function gate() {
     if (!required()) { gateDone(); return 'ok'; }
     var st = await gateState();
-    if (st === 'ok') gateDone(); else if (st === 'activate') gateActivate(); else if (st === 'device') gateDevice(); else if (st === 'offline') gateOffline(); else if (st === 'unchecked') gateNote("We can't check this device right now. This is not a problem with your code or password. Wait a minute and try again."); else if (st === 'nodevice') gateNote('This device cannot keep its identity because storage is blocked. Allow site storage for TabShark, then try again.'); else gateLogin(false);
+    if (st === 'ok') gateDone(); else if (st === 'activate') gateActivate(); else if (st === 'device') gateDevice(); else if (st === 'offline') gateOffline(); else if (st === 'unchecked') gateNote("We can't check this device right now. This is not a problem with your code or password. Wait a minute and try again."); else if (st === 'nodevice') gateNote('This device cannot keep its identity because storage is blocked. Allow site storage for TabShark, then try again.'); else { var seen = lget('tabshark.seen'); lset('tabshark.seen', '1'); gateLogin(!seen); }
     return st;
   }
   function addButton() {

@@ -465,3 +465,85 @@ test('Account page offers Change password, in English and Arabic, with the plain
   const src = read('account.js');
   assert.ok(/'Password changed\. Sign in again with the new password\. On your other devices you may be asked to sign in again too\.': '[^']*[\u0600-\u06FF]/.test(src), 'result message has an Arabic translation');
 });
+
+/* --- sync: auto-upload on save, never a silent replace, merge keeps local order, cap is reported --- */
+const cloudDoc = (fb, filters, updatedAt) => { fb.docs['https://firestore.googleapis.com/v1/projects/' + 'tabshark-c535b' + '/databases/(default)/documents/users/u0'] = { fields: { prefs: { stringValue: JSON.stringify({ filters, lang: 'en' }) }, updatedAt: { stringValue: updatedAt } } }; };
+const docKey = fb => Object.keys(fb.docs)[0];
+
+test('saving a filter uploads it by itself, and only uploads', async () => {
+  const { w, fb, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  const X = w.TabSharkExtras.SavedFilters;
+  X.add('dns'); X.add('tcp.port == 80');
+  await tick(1800);
+  const patches = fb.log.filter(r => r.method === 'PATCH');
+  assert.equal(patches.length, 1, 'two quick saves make one upload');
+  assert.equal(JSON.stringify(JSON.parse(patches[0].body.fields.prefs.stringValue).filters), JSON.stringify(['tcp.port == 80', 'dns']));
+  assert.ok(Number(w.localStorage.getItem('tabshark.sync.at')) > 0);
+  assert.equal(fb.log.filter(r => r.method === 'GET' && r.url.includes('firestore') && !r.url.includes('?')).length >= 1, true, 'it checks the cloud copy before writing');
+  assert.ok(!w.localStorage.getItem('tabshark.filters').includes('zzz'));
+});
+
+test('if the cloud copy moved, the auto-upload writes nothing and says so', async () => {
+  const { w, fb, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  w.TabSharkExtras.SavedFilters.add('dns'); await tick(1800);   /* first sync ok */
+  const k = docKey(fb); fb.docs[k].fields.updatedAt.stringValue = '2099-01-01T00:00:00.000Z'; fb.docs[k].fields.prefs.stringValue = JSON.stringify({ filters: ['other'], lang: 'en' });
+  const before = fb.log.filter(r => r.method === 'PATCH').length;
+  w.TabSharkExtras.SavedFilters.add('http'); await tick(1800);
+  assert.equal(fb.log.filter(r => r.method === 'PATCH').length, before, 'no write over a changed cloud copy');
+  assert.equal(JSON.parse(fb.docs[k].fields.prefs.stringValue).filters[0], 'other');
+  await assert.rejects(A.upload(), e => e.code === 'conflict');
+  await A.upload({ force: true });   /* explicit "keep this device's copy" still works */
+  assert.equal(JSON.parse(fb.docs[k].fields.prefs.stringValue).filters[0], 'http');
+});
+
+test('download never silently replaces unsynced local filters: it merges, local order first', async () => {
+  const { w, fb, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  w.localStorage.setItem('tabshark.filters', JSON.stringify(['zeta', 'alpha', 'shared']));   /* local only, never synced */
+  cloudDoc(fb, ['shared', 'cloud1', 'alpha', 'cloud2'], '2026-01-01T00:00:00.000Z');
+  const st = await A.syncState(); assert.equal(st.canAsk, true, 'the page must ask before touching this device');
+  const r = await A.download();
+  assert.equal(r.merged, true); assert.equal(r.dropped, 0);
+  assert.equal(JSON.stringify(r.filters), JSON.stringify(['zeta', 'alpha', 'shared', 'cloud1', 'cloud2']));
+  assert.equal(w.localStorage.getItem('tabshark.filters'), JSON.stringify(r.filters));
+  assert.equal(JSON.stringify(JSON.parse(fb.docs[docKey(fb)].fields.prefs.stringValue).filters), JSON.stringify(r.filters), 'the merged list is uploaded');
+});
+
+test('merge over the 30 cap reports how many were left out; "use cloud copy" and a clean device behave as chosen', async () => {
+  const { w, fb, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  const local = Array.from({ length: 25 }, (_, i) => 'l' + i), cloud = Array.from({ length: 10 }, (_, i) => 'c' + i);
+  w.localStorage.setItem('tabshark.filters', JSON.stringify(local));
+  cloudDoc(fb, cloud, '2026-01-01T00:00:00.000Z');
+  const r = await A.download();
+  assert.equal(r.filters.length, 30); assert.equal(r.dropped, 5);
+  assert.equal(JSON.stringify(r.filters.slice(0, 25)), JSON.stringify(local), 'local order untouched');
+  /* explicit cloud choice replaces on purpose */
+  w.localStorage.setItem('tabshark.filters', JSON.stringify(['mine'])); await tick(5); w.localStorage.setItem('tabshark.filters.at', String(Date.now()));
+  cloudDoc(fb, ['theirs'], '2026-02-01T00:00:00.000Z');
+  const c = await A.download('cloud'); assert.equal(JSON.stringify(c.filters), JSON.stringify(['theirs'])); assert.ok(!c.merged);
+  /* a synced, unchanged device takes the cloud copy without a prompt */
+  cloudDoc(fb, ['newer'], '2026-03-01T00:00:00.000Z');
+  assert.equal((await A.syncState()).canAsk, false);
+  assert.equal(JSON.stringify((await A.download()).filters), JSON.stringify(['newer']));
+});
+
+test('Account page: last-synced line in both languages; merge prompt offers three choices and shows the cap note', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { w, fb, A } = boot({ lang });
+    await A.signUp('me@example.com', 'password123');
+    w.document.getElementById('xb-account').click(); await tick(80);
+    assert.match(w.document.getElementById('xa-last').textContent, lang === 'ar' ? /لم تتم المزامنة بعد/ : /Not synced yet/);
+    w.localStorage.setItem('tabshark.filters', JSON.stringify(Array.from({ length: 28 }, (_, i) => 'l' + i)));
+    cloudDoc(fb, ['c1', 'c2', 'c3', 'c4'], '2026-01-01T00:00:00.000Z');
+    w.document.getElementById('xa-down').click(); await tick(200);
+    for (const id of ['xa-merge', 'xa-cloud', 'xa-local']) assert.ok(w.document.getElementById(id), id + ' offered');
+    assert.equal(w.localStorage.getItem('tabshark.filters').split(',').length, 28, 'nothing changed before the person chooses');
+    w.document.getElementById('xa-merge').click(); await tick(300);
+    const m = w.document.querySelector('#xaccount .xmsg').textContent;
+    assert.match(m, lang === 'ar' ? /تم استبعاد 2 فلتر/ : /2 filters were left out because only 30/);
+    assert.match(w.document.getElementById('xa-last').textContent, lang === 'ar' ? /آخر مزامنة/ : /Last synced/);
+  }
+});

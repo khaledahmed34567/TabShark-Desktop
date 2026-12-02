@@ -24,6 +24,14 @@
     'Current password': 'كلمة المرور الحالية', 'Send me a code': 'أرسل لي رمزاً', 'Enter your current password first.': 'اكتب كلمة المرور الحالية أولاً.',
     'Choose a different password from the current one.': 'اختر كلمة مرور مختلفة عن الحالية.',
     'Password changed. Sign in again with the new password. On your other devices you may be asked to sign in again too.': 'تم تغيير كلمة المرور. سجّل الدخول مجدداً بكلمة المرور الجديدة. وقد يُطلب منك تسجيل الدخول مجدداً على أجهزتك الأخرى أيضاً.',
+    'Last synced': 'آخر مزامنة', 'Not synced yet.': 'لم تتم المزامنة بعد.',
+    'The cloud copy is different. Press Download or Merge first.': 'النسخة السحابية مختلفة. اضغط تنزيل أو دمج أولاً.',
+    'The cloud copy is different. Open Account and press Download or Merge first.': 'النسخة السحابية مختلفة. افتح الحساب واضغط تنزيل أو دمج أولاً.',
+    'This device has filters the cloud does not have. What should happen?': 'على هذا الجهاز فلاتر ليست في السحابة. ماذا تريد؟',
+    'Merge (recommended)': 'دمج (موصى به)', 'Use cloud copy': 'استخدام النسخة السحابية', 'Keep this device\'s copy': 'الإبقاء على نسخة هذا الجهاز',
+    'Merged. {n} filters were left out because only 30 can be saved.': 'تم الدمج. تم استبعاد {n} فلتر لأن الحد الأقصى المحفوظ 30.',
+    'Merged. {n} filter was left out because only 30 can be saved.': 'تم الدمج. تم استبعاد فلتر واحد لأن الحد الأقصى المحفوظ 30.',
+    'Merged.': 'تم الدمج.',
     'Delete my account': 'حذف حسابي', 'Delete account and cloud data?': 'حذف الحساب والبيانات السحابية؟',
     'Account deleted.': 'تم حذف الحساب.', 'For security, sign in again, then delete your account.': 'لأسباب أمنية، سجّل الدخول مرة أخرى ثم احذف حسابك.',
     'Only your email, and the saved filters and language you choose to sync, are stored. Packet captures and their contents never leave your device.': 'نخزّن بريدك فقط، والفلاتر المحفوظة واللغة التي تختار مزامنتها. ملفات الالتقاط ومحتواها لا تغادر جهازك أبداً.',
@@ -226,27 +234,91 @@
     var f = []; try { var v = JSON.parse(localStorage.getItem(FKEY) || '[]'); if (Array.isArray(v)) f = v.filter(function (x) { return typeof x === 'string' && x; }).slice(0, 30); } catch (e) { /* none */ }
     return { filters: f, lang: lang() };
   }
-  async function upload() {
+  /* ---- sync state. Filters have no timestamps of their own, so three small local marks decide what is safe:
+     FAT  = when the filters last changed on THIS device (set by the saved-filters list),
+     SYT  = when this device last synced successfully,
+     SEEN = the cloud copy's updatedAt as of that sync. ---- */
+  var FAT = 'tabshark.filters.at', SYT = 'tabshark.sync.at', SEEN = 'tabshark.sync.seen', FMAX = 30;
+  function lget(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+  function lset(k, v) { try { localStorage.setItem(k, String(v)); } catch (e) { /* session only */ } }
+  function localList() { return localPrefs().filters; }
+  /* true when this device has filter changes the cloud has not seen (or a first sync with filters already here) */
+  function dirty() { var sy = Number(lget(SYT)) || 0, at = Number(lget(FAT)) || 0; return sy ? at > sy : localList().length > 0; }
+  function lastSynced() { var v = Number(lget(SYT)) || 0; return v || 0; }
+  function markSynced(seen) { lset(SYT, Math.max(Date.now(), Number(lget(FAT)) || 0)); lset(SEEN, seen || ''); try { document.dispatchEvent(new window.CustomEvent('tabshark:synced')); } catch (e) { /* none */ } }
+  async function fetchRemote() {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
-    await requireDevice();
-    var body = { fields: { prefs: { stringValue: JSON.stringify(localPrefs()) }, updatedAt: { stringValue: new Date().toISOString() } } };
-    await call(docUrl(s.uid) + '?updateMask.fieldPaths=prefs&updateMask.fieldPaths=updatedAt', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(body) });
-  }
-  async function download() {
-    var s = session(); if (!s) throw fail('Sign in', 'nosession');
-    await requireDevice();
     var res;
     try { res = await window.fetch(docUrl(s.uid), { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
     if (res.status === 404) return null;
     var d = await res.json();
     if (!res.ok) throw fail(mapError(d && d.error && d.error.status), '');
+    var upd = d && d.fields && d.fields.updatedAt && d.fields.updatedAt.stringValue || '';
     /* a first sync: the document can exist (profile fields only) without saved prefs, or hold damaged text. That is "nothing saved", not an error. */
     var p = null; try { var raw = d && d.fields && d.fields.prefs && d.fields.prefs.stringValue; p = raw ? JSON.parse(raw) : null; } catch (e) { p = null; }
     if (!p || typeof p !== 'object') return null;
-    var f = Array.isArray(p.filters) ? p.filters.filter(function (x) { return typeof x === 'string' && x; }).slice(0, 30) : [];
-    try { localStorage.setItem(FKEY, JSON.stringify(f)); } catch (e) { /* session only */ }
-    return { filters: f, lang: p.lang === 'ar' ? 'ar' : 'en' };
+    var f = Array.isArray(p.filters) ? p.filters.filter(function (x) { return typeof x === 'string' && x; }).slice(0, FMAX) : [];
+    return { filters: f, lang: p.lang === 'ar' ? 'ar' : 'en', updatedAt: upd };
   }
+  /* Merge never reorders what the person has: local order first, then cloud-only items. Anything past the cap is counted, never dropped silently. */
+  function mergeLists(local, cloud) {
+    var seen = {}, out = [];
+    local.concat(cloud).forEach(function (x) { if (!seen[x]) { seen[x] = 1; out.push(x); } });
+    return { filters: out.slice(0, FMAX), dropped: Math.max(0, out.length - FMAX) };
+  }
+  /* upload: writes only when the cloud copy is the one this device last saw (or none). opts.force overwrites on purpose ("keep this device's copy"). */
+  async function upload(opts) {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    await requireDevice();
+    if (!(opts && opts.force)) {
+      var r = await fetchRemote();
+      if (r && r.updatedAt !== lget(SEEN)) throw fail('The cloud copy is different. Press Download or Merge first.', 'conflict');
+    }
+    var now = new Date().toISOString();
+    var body = { fields: { prefs: { stringValue: JSON.stringify(localPrefs()) }, updatedAt: { stringValue: now } } };
+    await call(docUrl(s.uid) + '?updateMask.fieldPaths=prefs&updateMask.fieldPaths=updatedAt', { method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(body) });
+    markSynced(now);
+  }
+  /* What would a download do? The Account page asks the person first when this device has changes the cloud does not have. */
+  async function syncState() {
+    await requireDevice();
+    var r = await fetchRemote(), local = localList();
+    return { remote: r, dirty: dirty(), differs: !!r && JSON.stringify(r.filters) !== JSON.stringify(local), canAsk: !!r && dirty() && JSON.stringify(r.filters) !== JSON.stringify(local) };
+  }
+  /* mode: 'merge' (default when this device has unsynced changes), 'cloud' (replace on purpose), or omitted = merge if dirty, else take the cloud copy.
+     A device with unsynced filters is never silently replaced. */
+  async function download(mode) {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    await requireDevice();
+    var r = await fetchRemote(); if (!r) return null;
+    var local = localList(), out = { filters: r.filters, lang: r.lang };
+    if (mode !== 'cloud' && dirty() && local.length) {
+      var m = mergeLists(local, r.filters);
+      try { localStorage.setItem(FKEY, JSON.stringify(m.filters)); } catch (e) { /* session only */ }
+      lset(SEEN, r.updatedAt); lset(SYT, Date.now());
+      lset(FAT, Date.now() + 1);   /* the merged list is a local change the cloud has not seen yet */
+      await upload();
+      out = { filters: m.filters, lang: r.lang, merged: true, dropped: m.dropped };
+      return out;
+    }
+    try { localStorage.setItem(FKEY, JSON.stringify(r.filters)); } catch (e) { /* session only */ }
+    markSynced(r.updatedAt);
+    return out;
+  }
+  /* Saving a filter uploads it by itself (upload only, never a download). If the cloud moved, nothing is written and the person is told once. */
+  var autoTimer = null, autoState = '';
+  function autoUpload() {
+    if (!enabled() || !session() || (cfg.otpUrl && !devOk)) return;
+    if (autoTimer) window.clearTimeout(autoTimer);
+    autoTimer = window.setTimeout(async function () {
+      autoTimer = null; autoState = '';
+      try { await upload(); } catch (e) {
+        if (e && e.code === 'conflict') { autoState = 'conflict'; try { if (window.TabSharkInternals && window.TabSharkInternals.toast) window.TabSharkInternals.toast(t('The cloud copy is different. Open Account and press Download or Merge first.'), true); } catch (x) { /* none */ } }
+      }
+      try { document.dispatchEvent(new window.CustomEvent('tabshark:synced')); } catch (e) { /* none */ }
+    }, 1500);
+  }
+  document.addEventListener('tabshark:filters-changed', autoUpload);
   /* Change password while signed in: (1) the current password is checked with Firebase WITHOUT touching this device's session or trust,
      (2) a 6-digit code is emailed to the account address, (3) the code and the new password go through the same Worker route the reset uses.
      This device is then signed out, so the next sign-in uses the new password and the emailed code like every sign-in. */
@@ -361,7 +433,7 @@
     var el = dlg('<p>' + esc(t('Signed in as')) + ' <b dir="ltr">' + esc(s.email) + '</b></p>' +
       '<p id="xa-ver" class="xver"></p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-send" type="button">' + esc(t('Send verification email')) + '</button><button class="btn ghost sm" id="xa-check" type="button">' + esc(t('Check again')) + '</button></div>' +
-      '<h3>' + esc(t('Sync saved filters and language')) + '</h3>' +
+      '<h3>' + esc(t('Sync saved filters and language')) + '</h3><p id="xa-last" class="xver"></p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-up2" type="button">' + esc(t('Upload now')) + '</button><button class="btn ghost sm" id="xa-down" type="button">' + esc(t('Download now')) + '</button></div>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-pw" type="button">' + esc(t('Change password')) + '</button></div>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-out" type="button">' + esc(t('Sign out')) + '</button><button class="btn ghost sm xdanger" id="xa-del" type="button">' + esc(t('Delete my account')) + '</button></div>' +
@@ -372,9 +444,40 @@
     var check = function () { return run(el, el.querySelector('#xa-check'), isVerified).then(setVer, function () {}); };
     el.querySelector('#xa-check').addEventListener('click', check);
     el.querySelector('#xa-send').addEventListener('click', function () { run(el, el.querySelector('#xa-send'), sendVerification, 'Verification email sent. Open the link in it, then press Check again.').catch(function () {}); });
-    el.querySelector('#xa-up2').addEventListener('click', function () { run(el, el.querySelector('#xa-up2'), upload, 'Synced.').catch(function () {}); });
+    var lastEl = el.querySelector('#xa-last');
+    var showLast = function () {
+      var v = lastSynced(), when = v ? new Date(v).toLocaleString(lang() === 'ar' ? 'ar-EG' : 'en-GB', { dateStyle: 'medium', timeStyle: 'short' }) : '';
+      lastEl.innerHTML = v ? esc(t('Last synced')) + ': <bdi>' + esc(when) + '</bdi>' : esc(t('Not synced yet.'));
+      lastEl.className = 'xver ' + (v && autoState !== 'conflict' ? 'ok' : 'warn');
+      if (autoState === 'conflict') lastEl.innerHTML += '<br>' + esc(t('The cloud copy is different. Press Download or Merge first.'));
+    };
+    showLast();
+    var onSynced = function () { if (document.body.contains(el)) showLast(); else document.removeEventListener('tabshark:synced', onSynced); };
+    document.addEventListener('tabshark:synced', onSynced);
+    el.querySelector('#xa-up2').addEventListener('click', function () { run(el, el.querySelector('#xa-up2'), upload, 'Synced.').then(showLast, function () {}); });
+    var finishDown = function (r) {
+      if (!r) { msg(el, t('Nothing saved in the cloud yet.'), false); return; }
+      if (r.merged) {
+        var txt = r.dropped ? (r.dropped === 1 ? t('Merged. {n} filter was left out because only 30 can be saved.') : t('Merged. {n} filters were left out because only 30 can be saved.')).replace('{n}', String(r.dropped)) : t('Merged.');
+        msg(el, txt, !r.dropped);
+      } else msg(el, t('Synced.'), true);
+      showLast();
+    };
+    var askRow = function () { var o = el.querySelector('#xa-ask'); if (o) o.remove(); };
     el.querySelector('#xa-down').addEventListener('click', function () {
-      run(el, el.querySelector('#xa-down'), download).then(function (r) { msg(el, r ? t('Synced.') : t('Nothing saved in the cloud yet.'), !!r); }, function () {});
+      askRow();
+      run(el, el.querySelector('#xa-down'), syncState).then(function (st) {
+        if (!st.remote) { msg(el, t('Nothing saved in the cloud yet.'), false); return; }
+        if (!st.canAsk) { run(el, el.querySelector('#xa-down'), function () { return download(); }).then(finishDown, function () {}); return; }
+        msg(el, t('This device has filters the cloud does not have. What should happen?'), false);
+        var row = document.createElement('div'); row.className = 'xrow'; row.id = 'xa-ask';
+        row.innerHTML = '<button class="btn sm" id="xa-merge" type="button">' + esc(t('Merge (recommended)')) + '</button><button class="btn ghost sm" id="xa-cloud" type="button">' + esc(t('Use cloud copy')) + '</button><button class="btn ghost sm" id="xa-local" type="button">' + esc(t('Keep this device\'s copy')) + '</button>';
+        el.querySelector('.xmsg').before(row);
+        var go = function (fn, done) { askRow(); run(el, el.querySelector('#xa-down'), fn).then(done, function () {}); };
+        row.querySelector('#xa-merge').addEventListener('click', function () { go(function () { return download('merge'); }, finishDown); });
+        row.querySelector('#xa-cloud').addEventListener('click', function () { go(function () { return download('cloud'); }, finishDown); });
+        row.querySelector('#xa-local').addEventListener('click', function () { go(function () { return upload({ force: true }); }, function () { msg(el, t('Synced.'), true); showLast(); }); });
+      }, function () {});
     });
     el.querySelector('#xa-pw').addEventListener('click', function () { showChangePassword(); });
     el.querySelector('#xa-out').addEventListener('click', function () { signOut(); if (required()) { var d = $('xaccount'); if (d) d.remove(); gate(); } else showForm(); });
@@ -530,6 +633,6 @@
   document.addEventListener('tabshark:unlocked', profileButton);
   setInterval(profileButton, 2000);
   if (enabled() && cfg.requireAccount !== false) { lock(true); }
-  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();

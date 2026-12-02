@@ -356,7 +356,7 @@
   var FKEY = 'tabshark.filters', FMAX = 30;
   var SavedFilters = {
     load: function () { try { var v = JSON.parse(localStorage.getItem(FKEY) || '[]'); return Array.isArray(v) ? v.filter(function (x) { return typeof x === 'string' && x; }) : []; } catch (e) { return []; } },
-    save: function (list) { try { localStorage.setItem(FKEY, JSON.stringify(list.slice(0, FMAX))); } catch (e) { /* session only */ } },
+    save: function (list) { try { localStorage.setItem(FKEY, JSON.stringify(list.slice(0, FMAX))); localStorage.setItem('tabshark.filters.at', String(Date.now())); } catch (e) { /* session only */ } try { document.dispatchEvent(new window.CustomEvent('tabshark:filters-changed')); } catch (e) { /* none */ } },
     add: function (f) {
       f = String(f || '').trim(); if (!f) return false;
       var l = SavedFilters.load().filter(function (x) { return x !== f; }); l.unshift(f); SavedFilters.save(l); return true;

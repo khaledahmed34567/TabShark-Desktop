@@ -47,7 +47,7 @@
     'Welcome back': 'أهلاً بعودتك', 'Sign in to your TabShark account.': 'سجّل الدخول إلى حسابك في TabShark.', 'Create your free account': 'أنشئ حسابك المجاني', 'It takes a minute. Then open any capture.': 'تأخذ دقيقة. بعدها افتح أي ملف التقاط.',
     'Enter the code and choose a new password.': 'اكتب الرمز واختر كلمة مرور جديدة.', 'Show': 'إظهار', 'Hide': 'إخفاء', 'Show password': 'إظهار كلمة المرور',
     'Your captures never leave your device': 'ملفات الالتقاط لا تغادر جهازك أبداً', 'Packets are analysed on your computer. Only your account details are stored.': 'تُحلَّل الحزم على جهازك. نخزّن بيانات حسابك فقط.',
-    'Try again': 'حاول مرة أخرى', "We can't check this device right now. This is not a problem with your code or password. Wait a minute and try again.": 'لا يمكننا التحقق من هذا الجهاز الآن. المشكلة ليست في الرمز أو كلمة المرور. انتظر دقيقة وحاول مرة أخرى.', 'This device cannot keep its identity because storage is blocked. Allow site storage for TabShark, then try again.': 'هذا الجهاز لا يستطيع حفظ هويته لأن التخزين محظور. اسمح بتخزين الموقع لـ TabShark ثم حاول مرة أخرى.', 'This device cannot keep its identity (storage is blocked), so it cannot be verified.': 'هذا الجهاز لا يستطيع حفظ هويته (التخزين محظور) فلا يمكن التحقق منه.',
+    'Try again': 'حاول مرة أخرى', "We can't check this device right now. This is not a problem with your code or password. Wait a minute and try again.": 'لا يمكننا التحقق من هذا الجهاز الآن. المشكلة ليست في الرمز أو كلمة المرور. انتظر دقيقة وحاول مرة أخرى.', 'This device cannot keep its identity because storage is blocked. Allow site storage for TabShark, then try again.': 'هذا الجهاز لا يستطيع حفظ هويته لأن التخزين محظور. اسمح بتخزين الموقع لـ TabShark ثم حاول مرة أخرى.', 'This device cannot be verified because site storage is blocked. Allow storage for TabShark, then try again.': 'لا يمكن التحقق من هذا الجهاز لأن تخزين الموقع محظور. اسمح بالتخزين لـ TabShark ثم حاول مرة أخرى.',
     'Safe on every sign-in': 'آمن مع كل تسجيل دخول', 'A short emailed code confirms every sign-in.': 'رمز قصير بالبريد يؤكد كل تسجيل دخول.',
     'Arabic and English': 'عربي وإنجليزي', 'A full interface in both languages, including right-to-left.': 'واجهة كاملة باللغتين، بما فيها من اليمين لليسار.',
     'Activate your email': 'فعّل بريدك الإلكتروني', 'We sent an activation email to': 'أرسلنا رسالة التفعيل إلى', 'Open the link in it, then press Continue.': 'افتح الرابط فيها ثم اضغط متابعة.',
@@ -160,7 +160,7 @@
   }
   var devOk = false;   /* true only after the Worker confirmed this device in this session */
   function verified() { return devOk; }
-  function devIdOrFail() { var id = deviceId(); if (!id) throw fail('This device cannot keep its identity (storage is blocked), so it cannot be verified.', 'nodevice'); return id; }
+  function devIdOrFail() { var id = deviceId(); if (!id) throw fail('This device cannot be verified because site storage is blocked. Allow storage for TabShark, then try again.', 'nodevice'); return id; }
   function devTokKey(uid) { return 'tabshark.devtok.' + uid; }
 
   /* Telegram bot: the same Worker routes the web account page uses (tabshark.qd.je/app/account).

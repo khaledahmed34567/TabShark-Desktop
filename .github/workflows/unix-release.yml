@@ -87,6 +87,8 @@ jobs:
 
   release:
     needs: build
+    # Publish whatever was built, even if the macOS job failed or was cancelled (no runner).
+    if: ${{ always() && needs.build.result != 'skipped' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -96,17 +98,23 @@ jobs:
         with:
           path: out
           merge-multiple: true
+        continue-on-error: true
       - name: Publish release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           VERSION=$(node -p "require('./tabshark-desktop/package.json').version")
           TAG="desktop-v${VERSION}"
+          mkdir -p out
           ls -la out
+          [ -n "$(ls -A out)" ] || { echo "::error::no build artifacts at all, nothing to publish"; exit 1; }
           (cd out && sha256sum * > SHA256SUMS.txt)
+          NOTES="Unsigned, unnotarized builds. Linux: AppImage and deb. macOS: dmg (Gatekeeper will refuse it until you right-click Open or allow it in System Settings)."
+          if ! ls out/*.dmg >/dev/null 2>&1; then
+            NOTES="$NOTES NOTE: the macOS build is not available for ${VERSION}: no macOS runner was available. The last macOS build is 1.1.39 (release desktop-v1.1.39)."
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
           else
-            gh release create "$TAG" out/* --target "${GITHUB_SHA}" --title "TabShark ${VERSION} (macOS and Linux)" \
-              --notes "Unsigned, unnotarized macOS (dmg) and Linux (AppImage, deb) builds. macOS Gatekeeper will warn on first open."
+            gh release create "$TAG" out/* --target "${GITHUB_SHA}" --title "TabShark ${VERSION} (macOS and Linux)" --notes "$NOTES"
           fi

@@ -12,7 +12,7 @@
   function tr(s) { return TT(s); }
   function fill(tpl, vals) { var x = tr(tpl); Object.keys(vals || {}).forEach(function (k) { x = x.split('{' + k + '}').join(FSI + vals[k] + PDI); }); return x; }
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function ts(p) { var t = p.ts != null ? p.ts : (p.time != null ? p.time : 0); return Number(t) || 0; }
+  function ts(p) { var t = p.rel_t != null ? p.rel_t : (p.ts != null ? p.ts : (p.time != null ? p.time : 0)); return Number(t) || 0; }
   function bytes(p) { var n = p.len != null ? p.len : (p.origLen != null ? p.origLen : (p.caplen != null ? p.caplen : 0)); return Number(n) || 0; }
   function endp(ip, port) { return String(ip || '?') + (port != null && port !== '' ? ':' + port : ''); }
 
@@ -25,10 +25,10 @@
       var a = endp(m.ipSrc, m.sp), b = endp(m.ipDst, m.dp);
       var fwd = a <= b;
       key = fwd ? a + '|' + b : b + '|' + a;
-      if (!convs[key]) { convs[key] = { a: fwd ? a : b, b: fwd ? b : a, af: 0, bf: 0, ab: 0, bb: 0, t0: ts(p), t1: ts(p), proto: m.proto || '' }; order.push(key); }
+      if (!convs[key]) { convs[key] = { a: fwd ? a : b, b: fwd ? b : a, af: 0, bf: 0, ab: 0, bb: 0, t0: null, t1: 0, proto: m.proto || '' }; order.push(key); }
       var c = convs[key];
       if (fwd) { c.af++; c.ab += bytes(p); } else { c.bf++; c.bb += bytes(p); }
-      var t = ts(p); if (t && (!c.t0 || t < c.t0)) c.t0 = t; if (t > c.t1) c.t1 = t;
+      var t = ts(p); if (c.t0 === null || (t && t < c.t0)) c.t0 = t; if (t > c.t1) c.t1 = t;
     }
     return order.map(function (k) { return convs[k]; });
   };
@@ -41,7 +41,7 @@
       if (!c.af || !c.bf) {
         var talker = c.af ? c.a : c.b, silent = c.af ? c.b : c.a;
         out.push({ talker: talker, silent: silent, packets: c.af ? c.af : c.bf, bytes: c.af ? c.ab : c.bb,
-                   seconds: c.t0 && c.t1 && c.t1 > c.t0 ? c.t1 - c.t0 : 0, proto: c.proto });
+                   seconds: c.t1 > c.t0 ? c.t1 - c.t0 : 0, proto: c.proto });
       }
     }
     out.sort(function (x, y) { return (y.bytes - x.bytes) || (y.packets - x.packets); });

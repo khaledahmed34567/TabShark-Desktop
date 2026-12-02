@@ -13,7 +13,7 @@
   function tr(s) { return TT(s); }
   function fill(tpl, vals) { var x = tr(tpl); Object.keys(vals || {}).forEach(function (k) { x = x.split('{' + k + '}').join(FSI + vals[k] + PDI); }); return x; }
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function ts(p) { var t = p.ts != null ? p.ts : (p.time != null ? p.time : 0); return Number(t) || 0; }
+  function ts(p) { var t = p.rel_t != null ? p.rel_t : (p.ts != null ? p.ts : (p.time != null ? p.time : 0)); return Number(t) || 0; }
   function r3(x) { return Math.round(x * 1000) / 1000; }
 
   /* per server: how many connections answered, how long the first reply took, summed and worst */
@@ -22,7 +22,12 @@
     for (i = 0; i < packets.length; i++) {
       p = packets[i]; m = dissect(p, false).m;
       if (!m || !m.ipSrc || !m.ipDst) continue;
-      if (String(m.proto || '').toUpperCase() !== 'TCP') continue;
+      /* accept the connection by the transport underneath: the app labels a TCP connection that
+         carries an HTTP request as "HTTP" and a TLS one as "TLS", and those are the conversations
+         people actually open a web capture to look at */
+      var l4 = String(m.l4 || '').toLowerCase();
+      var isTcp = l4 ? (l4 === 'tcp') : (!!m.tcp || String(m.proto || '').toUpperCase() === 'TCP');
+      if (!isTcp) continue;
       var a = m.ipSrc + ':' + m.sp, b = m.ipDst + ':' + m.dp;
       var fwd = a <= b, key = fwd ? a + '|' + b : b + '|' + a;
       if (!convs[key]) {

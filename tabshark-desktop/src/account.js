@@ -21,6 +21,9 @@
     'Verification email sent. Open the link in it, then press Check again.': 'تم إرسال رسالة التفعيل. افتح الرابط فيها ثم اضغط تحقق مرة أخرى.',
     'Sync saved filters and language': 'مزامنة الفلاتر المحفوظة واللغة', 'Upload now': 'رفع الآن', 'Download now': 'تنزيل الآن',
     'Synced.': 'تمت المزامنة.', 'Nothing saved in the cloud yet.': 'لا يوجد شيء محفوظ في السحابة بعد.',
+    'Current password': 'كلمة المرور الحالية', 'Send me a code': 'أرسل لي رمزاً', 'Enter your current password first.': 'اكتب كلمة المرور الحالية أولاً.',
+    'Choose a different password from the current one.': 'اختر كلمة مرور مختلفة عن الحالية.',
+    'Password changed. Sign in again with the new password. On your other devices you may be asked to sign in again too.': 'تم تغيير كلمة المرور. سجّل الدخول مجدداً بكلمة المرور الجديدة. وقد يُطلب منك تسجيل الدخول مجدداً على أجهزتك الأخرى أيضاً.',
     'Delete my account': 'حذف حسابي', 'Delete account and cloud data?': 'حذف الحساب والبيانات السحابية؟',
     'Account deleted.': 'تم حذف الحساب.', 'For security, sign in again, then delete your account.': 'لأسباب أمنية، سجّل الدخول مرة أخرى ثم احذف حسابك.',
     'Only your email, and the saved filters and language you choose to sync, are stored. Packet captures and their contents never leave your device.': 'نخزّن بريدك فقط، والفلاتر المحفوظة واللغة التي تختار مزامنتها. ملفات الالتقاط ومحتواها لا تغادر جهازك أبداً.',
@@ -244,6 +247,23 @@
     try { localStorage.setItem(FKEY, JSON.stringify(f)); } catch (e) { /* session only */ }
     return { filters: f, lang: p.lang === 'ar' ? 'ar' : 'en' };
   }
+  /* Change password while signed in: (1) the current password is checked with Firebase WITHOUT touching this device's session or trust,
+     (2) a 6-digit code is emailed to the account address, (3) the code and the new password go through the same Worker route the reset uses.
+     This device is then signed out, so the next sign-in uses the new password and the emailed code like every sign-in. */
+  async function changePasswordStart(current) {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    if (!current) throw fail('Enter your current password first.', 'nocurrent');
+    await requireDevice();
+    await post('signInWithPassword', { email: s.email, password: String(current), returnSecureToken: false });
+    await resetPassword(s.email);
+  }
+  async function changePasswordFinish(current, code, pw) {
+    var s = session(); if (!s) throw fail('Sign in', 'nosession');
+    if (String(pw || '').length < 8) throw fail('Password must be at least 8 characters.', 'WEAK_PASSWORD');
+    if (pw === current) throw fail('Choose a different password from the current one.', 'same');
+    await confirmReset(s.email, code, pw);
+    signOut();
+  }
   async function deleteAccount() {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
     var tk = await token();
@@ -314,6 +334,27 @@
     });
     el.querySelector('#xa-out').addEventListener('click', function () { signOut(); showForm(); });
   }
+  var PWDONE = 'Password changed. Sign in again with the new password. On your other devices you may be asked to sign in again too.';
+  function showChangePassword() {
+    var s = session(); if (!s) { showForm(); return; }
+    var el = dlg('<div class="xform"><h3>' + esc(t('Change password')) + '</h3>' +
+      '<label>' + esc(t('Current password')) + '<input id="xa-cur" type="password" autocomplete="current-password" dir="ltr"></label>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-pwsend" type="button">' + esc(t('Send me a code')) + '</button></div>' +
+      '<div id="xa-pwstep" hidden><p>' + esc(t('We emailed a 6-digit code to')) + ' <b dir="ltr">' + esc(s.email) + '</b></p>' +
+      '<label>' + esc(t('6-digit code')) + '<input id="xa-pwcode" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
+      '<label>' + esc(t('New password')) + '<input id="xa-pwnew" type="password" autocomplete="new-password" dir="ltr" placeholder="' + esc(t('At least 8 characters')) + '"></label>' +
+      '<div class="xrow"><button class="btn" id="xa-pwok" type="button">' + esc(t('Change password')) + '</button></div></div>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-pwback" type="button">' + esc(t('Back')) + '</button></div><div class="xmsg" role="status"></div></div>');
+    var cur = el.querySelector('#xa-cur');
+    el.querySelector('#xa-pwback').addEventListener('click', function () { showAccount(); });
+    el.querySelector('#xa-pwsend').addEventListener('click', function () {
+      run(el, el.querySelector('#xa-pwsend'), function () { return changePasswordStart(cur.value); }).then(function () { el.querySelector('#xa-pwstep').hidden = false; msg(el, t('Reset email sent. Check your inbox.'), true); }, function () {});
+    });
+    el.querySelector('#xa-pwok').addEventListener('click', function () {
+      run(el, el.querySelector('#xa-pwok'), function () { return changePasswordFinish(cur.value, el.querySelector('#xa-pwcode').value, el.querySelector('#xa-pwnew').value); })
+        .then(function () { var d = $('xaccount'); if (d) d.remove(); if (required()) { Promise.resolve(gate()).then(function () { if ($('xgate')) msg($('xgate'), t(PWDONE), true); }); } else { showForm(); msg($('xaccount'), t(PWDONE), true); } }, function () {});
+    });
+  }
   async function showAccount(justCreated) {
     var s = session(); if (!s) { showForm(); return; }
     if (cfg.otpUrl) { var ok = true; try { ok = await deviceTrusted(); } catch (e) { ok = !needCode() && e && e.code === 'offline'; } if (!ok) { showDevice(justCreated); return; } }
@@ -322,6 +363,7 @@
       '<div class="xrow"><button class="btn ghost sm" id="xa-send" type="button">' + esc(t('Send verification email')) + '</button><button class="btn ghost sm" id="xa-check" type="button">' + esc(t('Check again')) + '</button></div>' +
       '<h3>' + esc(t('Sync saved filters and language')) + '</h3>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-up2" type="button">' + esc(t('Upload now')) + '</button><button class="btn ghost sm" id="xa-down" type="button">' + esc(t('Download now')) + '</button></div>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-pw" type="button">' + esc(t('Change password')) + '</button></div>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-out" type="button">' + esc(t('Sign out')) + '</button><button class="btn ghost sm xdanger" id="xa-del" type="button">' + esc(t('Delete my account')) + '</button></div>' +
       '<div class="xmsg" role="status"></div>' + NOTE());
     var ver = el.querySelector('#xa-ver');
@@ -334,6 +376,7 @@
     el.querySelector('#xa-down').addEventListener('click', function () {
       run(el, el.querySelector('#xa-down'), download).then(function (r) { msg(el, r ? t('Synced.') : t('Nothing saved in the cloud yet.'), !!r); }, function () {});
     });
+    el.querySelector('#xa-pw').addEventListener('click', function () { showChangePassword(); });
     el.querySelector('#xa-out').addEventListener('click', function () { signOut(); if (required()) { var d = $('xaccount'); if (d) d.remove(); gate(); } else showForm(); });
     el.querySelector('#xa-del').addEventListener('click', function () {
       if (!window.confirm(t('Delete account and cloud data?'))) return;
@@ -487,6 +530,6 @@
   document.addEventListener('tabshark:unlocked', profileButton);
   setInterval(profileButton, 2000);
   if (enabled() && cfg.requireAccount !== false) { lock(true); }
-  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, workerCall: function (path, body) { return deviceCall(path, body); }, tg: tgCall, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();

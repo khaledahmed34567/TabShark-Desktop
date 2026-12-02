@@ -427,3 +427,41 @@ test('explain and share offers wait for the device check', async () => {
   await A.deviceTrusted();
   assert.equal(A.verified(), true, 'after it they can show');
 });
+
+test('change password while signed in: checks the current password, emails a code, uses the Worker route, then signs this device out', async () => {
+  const { w, fb, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  const calls = []; A.cfg.otpUrl = 'https://x.example.workers.dev';
+  const base = w.fetch;
+  w.fetch = async (u, o) => { if (String(u).includes('workers.dev')) { calls.push({ u: String(u), b: JSON.parse(o.body) }); return { ok: true, status: 200, json: async () => ({ ok: true, trusted: true }) }; } return base(u, o); };
+  w.localStorage.setItem('tabshark.devtok.' + A.session().uid, 'tok');
+  /* positive control: a wrong current password stops before any code is sent */
+  await assert.rejects(A.changePasswordStart('wrongpass1'), /Wrong email or password/);
+  assert.ok(!calls.some(c => c.u.endsWith('/reset/send')), 'no code is sent for a wrong current password');
+  await assert.rejects(A.changePasswordStart(''), /current password/);
+  const before = JSON.stringify(A.session());
+  await A.changePasswordStart('password123');
+  assert.equal(JSON.stringify(A.session()), before, 'checking the current password does not replace this session');
+  const send = calls.find(c => c.u.endsWith('/reset/send')); assert.equal(send.b.email, 'me@example.com');
+  await assert.rejects(A.changePasswordFinish('password123', '123456', 'short'), /at least 8/);
+  await assert.rejects(A.changePasswordFinish('password123', '123456', 'password123'), /different password/);
+  assert.ok(!calls.some(c => c.u.endsWith('/reset/confirm')), 'weak or unchanged passwords never reach the Worker');
+  await A.changePasswordFinish('password123', '12 34 56', 'newpassword1');
+  const conf = calls.find(c => c.u.endsWith('/reset/confirm')); assert.equal(conf.b.code, '123456'); assert.equal(conf.b.password, 'newpassword1'); assert.equal(conf.b.email, 'me@example.com');
+  assert.equal(A.session(), null, 'this device is signed out; the next sign-in needs the new password and the emailed code');
+});
+
+test('Account page offers Change password, in English and Arabic, with the plain result message', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { w, A } = boot({ lang });
+    await A.signUp('me@example.com', 'password123');
+    A.cfg.otpUrl = ''; w.document.getElementById('xb-account').click(); await tick(60);
+    const btn = w.document.getElementById('xa-pw'); assert.ok(btn, 'button exists');
+    assert.equal(btn.textContent, lang === 'ar' ? 'تغيير كلمة المرور' : 'Change password');
+    btn.click();
+    for (const id of ['xa-cur', 'xa-pwsend', 'xa-pwcode', 'xa-pwnew', 'xa-pwok', 'xa-pwback']) assert.ok(w.document.getElementById(id), id);
+    assert.equal(w.document.getElementById('xa-pwstep').hidden, true, 'code step stays hidden until the code was sent');
+  }
+  const src = read('account.js');
+  assert.ok(/'Password changed\. Sign in again with the new password\. On your other devices you may be asked to sign in again too\.': '[^']*[\u0600-\u06FF]/.test(src), 'result message has an Arabic translation');
+});

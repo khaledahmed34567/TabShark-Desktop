@@ -49,6 +49,7 @@
     'Accounts are not turned on in this build yet.': 'الحسابات غير مفعّلة في هذه النسخة بعد.',
     'No internet connection. The app still works offline.': 'لا يوجد اتصال بالإنترنت. التطبيق يعمل بدون إنترنت.',
     'Something went wrong. Try again.': 'حدث خطأ. حاول مرة أخرى.',
+    'The account service is not available right now. Try again in a few minutes; your captures stay on this device.': 'خدمة الحساب غير متاحة الآن. حاول مرة أخرى بعد دقائق، وملفات الالتقاط تبقى على جهازك.',
     'Wrong email or password.': 'البريد أو كلمة المرور غير صحيحة.',
     'This email already has an account. Sign in instead.': 'هذا البريد لديه حساب بالفعل. سجّل الدخول.',
     'Enter a valid email address.': 'اكتب بريداً إلكترونياً صحيحاً.',
@@ -116,7 +117,7 @@
     try { res = await window.fetch(url, opts); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
     var data = {};
     try { data = await res.json(); } catch (e) { /* empty body */ }
-    if (!res.ok) { var code = data && data.error && (data.error.message || data.error.status) || ''; throw fail(mapError(code), String(code)); }
+    if (!res.ok) { var code = data && data.error && (data.error.message || data.error.status) || ''; if (res.status >= 500 || /suspended/i.test(code)) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down'); throw fail(mapError(code), String(code)); }
     return data;
   }
   function post(method, body) {
@@ -177,6 +178,7 @@
     try { res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok || !data.ok) {
+      if (res.status >= 500) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down');
       var m = { rate: 'Wait a minute before sending another code.', wrong: 'Wrong code.', expired: 'Code expired. Send a new one.', locked: 'Too many wrong codes. Send a new one.', weak: 'Password must be at least 8 characters.', not_configured: 'Could not send the email. Try again later.' };
       throw fail(m[data.error] || 'Something went wrong. Try again.', data.error || 'http');
     }
@@ -226,6 +228,7 @@
     catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok || !data.ok) {
+      if (res.status >= 500) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down');
       var m = { rate: 'Wait a minute before sending another code.', wrong: 'Wrong code.', expired: 'Code expired. Send a new one.', locked: 'Too many wrong codes. Send a new one.', mail_failed: 'Could not send the email. Try again later.', busy: 'Busy. Try again tomorrow.', verify: 'Verify your email first.', auth: 'Sign in again.' };
       throw fail(m[data.error] || 'Something went wrong. Try again.', data.error || 'http');
     }
@@ -822,9 +825,9 @@
   /* 'ok' | 'login' | 'device' | 'offline' */
   async function gateState() {
     var s = session(); if (!s) return 'login';
-    try { await token(); } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; signOut(); return 'login'; }
+    try { await token(); } catch (e) { if (e.code === 'offline' || e.code === 'down') return withinGrace() ? 'ok' : (e.code === 'down' ? 'down' : 'offline'); signOut(); return 'login'; }
     try { if (!(await deviceTrusted())) return 'device'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; if (e.code === 'nodevice') return 'nodevice'; if (e.code === 'device' || e.code === 'auth') return 'device'; return 'unchecked'; }
-    if (!reviewAcct) { try { if (!(await isVerified())) return 'activate'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; return 'activate'; } }
+    if (!reviewAcct) { try { if (!(await isVerified())) return 'activate'; } catch (e) { if (e.code === 'offline' || e.code === 'down') return withinGrace() ? 'ok' : (e.code === 'down' ? 'down' : 'offline'); return 'activate'; } }
     markOk(); return 'ok';
   }
   function lock(on) { var a = $('app'); if (a) { if (on) a.setAttribute('inert', ''); else a.removeAttribute('inert'); } }
@@ -910,7 +913,7 @@
   async function gate() {
     if (!required()) { gateDone(); return 'ok'; }
     var st = await gateState();
-    if (st === 'ok') gateDone(); else if (st === 'activate') gateActivate(); else if (st === 'device') gateDevice(); else if (st === 'offline') gateOffline(); else if (st === 'unchecked') gateNote("We can't check this device right now. This is not a problem with your code or password. Wait a minute and try again."); else if (st === 'nodevice') gateNote('This device cannot keep its identity because storage is blocked. Allow site storage for TabShark, then try again.'); else { var seen = lget('tabshark.seen'); lset('tabshark.seen', '1'); gateLogin(!seen); }
+    if (st === 'ok') gateDone(); else if (st === 'activate') gateActivate(); else if (st === 'device') gateDevice(); else if (st === 'offline') gateOffline(); else if (st === 'down') gateNote('The account service is not available right now. Try again in a few minutes; your captures stay on this device.'); else if (st === 'unchecked') gateNote("We can't check this device right now. This is not a problem with your code or password. Wait a minute and try again."); else if (st === 'nodevice') gateNote('This device cannot keep its identity because storage is blocked. Allow site storage for TabShark, then try again.'); else { var seen = lget('tabshark.seen'); lset('tabshark.seen', '1'); gateLogin(!seen); }
     return st;
   }
   function addButton() {

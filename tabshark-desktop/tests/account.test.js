@@ -887,3 +887,50 @@ test('support message: signed out, it asks for a sign-in instead of posting an a
   const { A } = boot();
   await assert.rejects(A.sendSupport('Something is wrong with my account and I need help.'), /Sign in again/);
 });
+
+/* --- when the account service itself is down or suspended, say that plainly --- */
+const suspendedFetch = () => async () => ({ ok: false, status: 403, json: async () => ({ error: { message: "Permission denied: Consumer 'projects/372161334835' has been suspended." } }) });
+
+test('sign-in: a suspended account service says so plainly and does not blame the password', async () => {
+  const { A } = boot({ pre: w => { w.fetch = suspendedFetch(); } });
+  await assert.rejects(A.signIn('me@example.com', 'password123'), e => {
+    assert.equal(e.code, 'down', 'the caller can tell this apart from a wrong password');
+    assert.match(e.message, /The account service is not available right now/);
+    assert.doesNotMatch(e.message, /Wrong email or password/, 'a service outage must not read as a bad password');
+    return true;
+  });
+});
+
+test('sign-in: a 503 from the account service gives the same plain message, not "Something went wrong"', async () => {
+  const { A } = boot({ pre: w => { w.fetch = async () => ({ ok: false, status: 503, json: async () => ({}) }); } });
+  await assert.rejects(A.signIn('me@example.com', 'password123'), e => {
+    assert.equal(e.code, 'down');
+    assert.match(e.message, /The account service is not available right now/);
+    assert.doesNotMatch(e.message, /Something went wrong/);
+    return true;
+  });
+});
+
+test('sign-in: a wrong password still says wrong password (positive control for the two tests above)', async () => {
+  const { A } = boot({ pre: w => { w.fetch = async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'INVALID_LOGIN_CREDENTIALS' } }) }); } });
+  await assert.rejects(A.signIn('me@example.com', 'wrongpass1'), e => {
+    assert.equal(e.code, 'INVALID_LOGIN_CREDENTIALS');
+    assert.equal(e.message, 'Wrong email or password.');
+    return true;
+  });
+});
+
+test('gate: a suspended account service at startup says the service is down, not that a password is wanted', async () => {
+  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.fetch = suspendedFetch(); } });
+  await tick(150);
+  const txt = $(w, 'xgate').textContent;
+  assert.match(txt, /The account service is not available right now/);
+  assert.doesNotMatch(txt, /Password/, 'must not show the password form');
+  assert.ok($(w, 'xg-retry'), 'offers Try again');
+});
+
+test('gate: the same message is Arabic on the Arabic interface', async () => {
+  const { w } = boot({ gate: true, lang: 'ar', pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.fetch = suspendedFetch(); } });
+  await tick(150);
+  assert.match($(w, 'xgate').textContent, /خدمة الحساب غير متاحة الآن/);
+});

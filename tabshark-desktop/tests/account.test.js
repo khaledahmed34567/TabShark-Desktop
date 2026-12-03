@@ -934,3 +934,83 @@ test('gate: the same message is Arabic on the Arabic interface', async () => {
   await tick(150);
   assert.match($(w, 'xgate').textContent, /خدمة الحساب غير متاحة الآن/);
 });
+
+/* ---- how many tries are left on a code: the Worker counts down to 0, so 1, 2, 3 and none each read right ---- */
+function codeWorld(w, A, reply) {
+  A.cfg.otpUrl = 'https://tries.example.workers.dev';
+  const base = w.fetch;
+  w.fetch = async (url, o = {}) => {
+    const u = String(url);
+    if (u.startsWith(A.cfg.otpUrl)) {
+      const p = u.slice(A.cfg.otpUrl.length);
+      const J = (j, s) => ({ ok: !s || s < 400, status: s || 200, json: async () => j });
+      if (p === '/device/status') return J({ ok: true, trusted: false });
+      if (p === '/device/send') return J({ ok: true, masked: 'a***@example.com', wait: 60 });
+      if (p === '/device/check') return reply(p, JSON.parse(o.body));
+    }
+    return base(url, o);
+  };
+}
+
+test('a wrong code says how many tries are left, in both languages, including none left', async () => {
+  for (const lang of ['en', 'ar']) {
+    const { w, A } = boot({ lang });
+    let left = 3;
+    codeWorld(w, A, () => ({ ok: false, status: 400, json: async () => ({ ok: false, error: 'wrong', left }) }));
+    await A.signUp('t@example.com', 'password123');
+    const say = async n => { left = n; try { await A.checkDeviceCode('000000'); } catch (e) { return e.message; } throw new Error('a wrong code must be rejected'); };
+    const got = { 3: await say(3), 2: await say(2), 1: await say(1), 0: await say(0) };
+    if (lang === 'ar') {
+      assert.equal(got[3], 'الرمز غير صحيح. بقيت 3 محاولات.');
+      assert.equal(got[2], 'الرمز غير صحيح. بقيت محاولتان.');
+      assert.equal(got[1], 'الرمز غير صحيح. بقيت محاولة واحدة.');
+      assert.equal(got[0], 'الرمز غير صحيح. لم تبقَ أي محاولة، اطلب رمزاً جديداً.');
+    } else {
+      assert.equal(got[3], 'Wrong code. 3 tries left.');
+      assert.equal(got[2], 'Wrong code. 2 tries left.');
+      assert.equal(got[1], 'Wrong code. 1 try left.');
+      assert.equal(got[0], 'Wrong code. No tries left, send a new code.');
+    }
+  }
+});
+
+test('the sign-in code screen shows the tries-left sentence, not just Wrong code', async () => {
+  const { w, A } = boot();
+  codeWorld(w, A, () => ({ ok: false, status: 400, json: async () => ({ ok: false, error: 'wrong', left: 1 }) }));
+  await A.signUp('u@example.com', 'password123');
+  w.document.getElementById('xb-account').click(); await tick(300);
+  const code = w.document.getElementById('xa-code');
+  assert.ok(code, 'the code step is on screen for an untrusted device');
+  code.value = '000000';
+  w.document.getElementById('xa-dok').click(); await tick(120);
+  assert.match(w.document.getElementById('xaccount').textContent, /Wrong code\. 1 try left\./);
+  assert.doesNotMatch(w.document.getElementById('xaccount').textContent, /1 tries left/, 'no "1 tries" in English');
+});
+
+test('the change-email code counts down in the same words', async () => {
+  const { w, A } = boot();
+  await A.signUp('m@example.com', 'password123');
+  const W = deviceWorld(w, A);
+  A.cfg.emailChange = true;
+  w.localStorage.setItem('tabshark.device', 'DEV1');
+  w.localStorage.setItem('tabshark.devtok.' + A.session().uid, 'tok');
+  const inner = w.fetch;
+  w.fetch = async (u, o = {}) => {
+    const s = String(u);
+    if (s.startsWith(A.cfg.otpUrl)) {
+      const p = s.slice(A.cfg.otpUrl.length);
+      const J = (j, st) => ({ ok: !st || st < 400, status: st || 200, json: async () => j });
+      if (p === '/email/send') return J({ ok: true, masked: 'ne***@example.com' });
+      if (p === '/email/confirm') return J({ ok: false, error: 'wrong', left: 0 }, 400);
+    }
+    return inner(u, o);
+  };
+  w.document.getElementById('xb-account').click(); await tick(300);
+  w.document.getElementById('xa-em').click(); await tick(80);
+  w.document.getElementById('xa-ne').value = 'new@example.com';
+  w.document.getElementById('xa-ecur').value = 'password123';
+  w.document.getElementById('xa-esend').click(); await tick(120);
+  w.document.getElementById('xa-ecode').value = '000000';
+  w.document.getElementById('xa-eok').click(); await tick(150);
+  assert.match(w.document.getElementById('xaccount').textContent, /Wrong code\. No tries left, send a new code\./);
+});

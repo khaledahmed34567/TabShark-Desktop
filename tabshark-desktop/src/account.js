@@ -88,7 +88,7 @@
     'The current password is not right.': 'كلمة المرور الحالية غير صحيحة.', 'Too many wrong tries. Try again later.': 'محاولات خاطئة كثيرة. حاول لاحقاً.',
     'Wait a minute before asking for another code.': 'انتظر دقيقة قبل طلب رمز آخر.', 'This is not available right now. Try again later.': 'هذا غير متاح الآن. حاول لاحقاً.',
     'Email changed. Sign in again with the new address. We also told the old address about the change.': 'تم تغيير البريد. سجّل الدخول مجدداً بالعنوان الجديد. وأخبرنا العنوان القديم بالتغيير أيضاً.',
-    'Enter the 6-digit code.': 'اكتب الرمز المكوّن من 6 أرقام.', 'Wrong code. {n} tries left.': 'الرمز غير صحيح. بقيت {n} محاولات.',
+    'Enter the 6-digit code.': 'اكتب الرمز المكوّن من 6 أرقام.',
     'Confirm this device again.': 'أكّد هذا الجهاز مرة أخرى.', 'Sign in again.': 'سجّل الدخول مرة أخرى.',
     'Please wait...': 'يرجى الانتظار...', 'Close': 'إغلاق', 'Cancel': 'إلغاء', 'Yes, delete': 'نعم، احذف'
   };
@@ -108,6 +108,20 @@
     TOO_MANY_ATTEMPTS_TRY_LATER: 'Too many tries. Wait a few minutes.'
   };
   function fail(msg, code) { var e = new Error(msg); e.code = code || ''; return e; }
+  /* How many tries are left on a code. The Worker counts down to 0, so the sentence has to read
+     correctly at 1, 2, 3 and none, in both languages. */
+  function wrongCode(left) {
+    var n = Number(left); if (!isFinite(n) || n < 0) n = 0; n = Math.floor(n);
+    if (lang() === 'ar') {
+      if (n === 0) return 'الرمز غير صحيح. لم تبقَ أي محاولة، اطلب رمزاً جديداً.';
+      if (n === 1) return 'الرمز غير صحيح. بقيت محاولة واحدة.';
+      if (n === 2) return 'الرمز غير صحيح. بقيت محاولتان.';
+      if (n <= 10) return 'الرمز غير صحيح. بقيت ' + n + ' محاولات.';
+      return 'الرمز غير صحيح. بقيت ' + n + ' محاولة.';
+    }
+    if (n === 0) return 'Wrong code. No tries left, send a new code.';
+    return 'Wrong code. ' + n + (n === 1 ? ' try left.' : ' tries left.');
+  }
   function mapError(code) {
     code = String(code || '').split(' ')[0].split(':')[0];
     return ERR[code] || 'Something went wrong. Try again.';
@@ -179,6 +193,7 @@
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok || !data.ok) {
       if (res.status >= 500) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down');
+      if (data.error === 'wrong') throw fail(wrongCode(data.left), 'wrong');
       var m = { rate: 'Wait a minute before sending another code.', wrong: 'Wrong code.', expired: 'Code expired. Send a new one.', locked: 'Too many wrong codes. Send a new one.', weak: 'Password must be at least 8 characters.', not_configured: 'Could not send the email. Try again later.' };
       throw fail(m[data.error] || 'Something went wrong. Try again.', data.error || 'http');
     }
@@ -229,6 +244,7 @@
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok || !data.ok) {
       if (res.status >= 500) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down');
+      if (data.error === 'wrong') throw fail(wrongCode(data.left), 'wrong');
       var m = { rate: 'Wait a minute before sending another code.', wrong: 'Wrong code.', expired: 'Code expired. Send a new one.', locked: 'Too many wrong codes. Send a new one.', mail_failed: 'Could not send the email. Try again later.', busy: 'Busy. Try again tomorrow.', verify: 'Verify your email first.', auth: 'Sign in again.' };
       throw fail(m[data.error] || 'Something went wrong. Try again.', data.error || 'http');
     }
@@ -528,7 +544,7 @@
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (res.status === 501 || res.status === 404) throw fail('This is not available right now. Try again later.', 'off');
     if (res.status === 401) throw fail('Sign in again.', 'auth');
-    if (data.error === 'wrong' && data.left) throw fail(t('Wrong code. {n} tries left.').replace('{n}', String(data.left)), 'wrong');
+    if (data.error === 'wrong') throw fail(wrongCode(data.left), 'wrong');
     var m = {
       bad: 'Enter a valid email address.', same: 'That is already the email on your account.', taken: 'That address already has an account. Use another one.',
       cred: 'The current password is not right.', locked: 'Too many wrong tries. Try again later.', rate: 'Wait a minute before asking for another code.',

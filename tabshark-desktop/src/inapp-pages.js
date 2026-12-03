@@ -343,12 +343,37 @@
   function close() {
     var el = document.getElementById('xpage');
     if (el) el.remove();
+    document.removeEventListener('keydown', onKey, true);
     cur = null;
     tgStop();
+    var back = opener;
+    opener = null;
+    if (back && back.focus) { try { back.focus(); } catch (e) { /* the button may be gone */ } }
   }
 
+  /* Keyboard use: Escape closes the page, Tab stays inside it, and focus returns to the button that opened it. */
+  function focusables(el) {
+    var list = el.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+    var out = [];
+    for (var i = 0; i < list.length; i++) { var n = list[i]; if (!n.disabled && n.getAttribute('aria-hidden') !== 'true') out.push(n); }
+    return out;
+  }
+  function onKey(e) {
+    var el = document.getElementById('xpage');
+    if (!el || !cur) return;
+    if (e.key === 'Escape' || e.key === 'Esc') { e.preventDefault(); close(); return; }
+    if (e.key !== 'Tab') return;
+    var f = focusables(el);
+    if (!f.length) return;
+    var first = f[0], last = f[f.length - 1], active = document.activeElement;
+    if (e.shiftKey && (active === first || active === el)) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  }
+
+  var opener = null;
   function open(kind) {
     close();
+    opener = document.activeElement || null;
     var el = document.createElement('div');
     el.id = 'xpage';
     el.className = 'xpage';
@@ -390,6 +415,9 @@
       var b = e.target && e.target.closest ? e.target.closest('[data-xp]') : null;
       if (b) tgWire(b.getAttribute('data-xp'), b);
     });
+    var title = el.querySelector('#xp-title');
+    if (title) { if (!title.id) title.id = 'xp-title'; el.setAttribute('aria-labelledby', title.id); }
+    document.addEventListener('keydown', onKey, true);
     if (el.focus) el.focus();
     return el;
   }

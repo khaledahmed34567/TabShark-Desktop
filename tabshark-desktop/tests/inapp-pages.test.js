@@ -305,3 +305,35 @@ test('support: a failed send keeps the words the person wrote and shows the reas
   assert.match(el.querySelector('#xp-msgout').className, /err/);
   assert.equal(btn.disabled, false, 'the person can try again');
 });
+
+/* --- keyboard use: Escape, focus back to the opener, Tab stays inside the page --- */
+test('keyboard: Escape closes the page and puts focus back on the button that opened it', () => {
+  const b = boot({ signed: true });
+  const opener = b.w.document.createElement('button');
+  opener.id = 'opener';
+  b.w.document.body.appendChild(opener);
+  opener.focus();
+  assert.equal(b.w.document.activeElement, opener, 'positive control: the opener has focus before opening');
+  b.w.TabSharkPages.open('support');
+  assert.ok(b.w.document.getElementById('xpage'), 'the page is open');
+  b.w.document.dispatchEvent(new b.w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.equal(b.w.document.getElementById('xpage'), null, 'Escape closes it');
+  assert.equal(b.w.document.activeElement, opener, 'focus is back on the button the person used');
+});
+
+test('keyboard: Tab from the last control stays inside the page instead of walking out behind it', () => {
+  const { w, el } = supportBoot({ signed: true });
+  const f = el.querySelectorAll('button, [href], input, select, textarea');
+  const first = f[0], last = f[f.length - 1];
+  last.focus();
+  assert.equal(w.document.activeElement, last, 'positive control: focus is on the last control');
+  w.document.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+  assert.equal(w.document.activeElement, first, 'Tab wraps to the first control inside the page');
+});
+
+test('keyboard: the page is labelled by its own title, so a screen reader says what opened', () => {
+  const { el } = supportBoot({ signed: true });
+  const title = el.querySelector('h2');
+  assert.ok(title && title.textContent.trim(), 'there is a title');
+  assert.equal(el.getAttribute('aria-labelledby'), title.id, 'the dialog points at that title');
+});

@@ -645,11 +645,11 @@
     });
   }
   function showDevice(justCreated) {
-    var el = dlg('<h3>' + esc(t('Confirm your sign-in')) + '</h3><p>' + esc(t('To sign in, we email you a 6-digit code to confirm it is you.')) + '</p>' +
+    var el = dlg('<div class="xform"><h3>' + esc(t('Confirm your sign-in')) + '</h3><p>' + esc(t('To sign in, we email you a 6-digit code to confirm it is you.')) + '</p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-dsend" type="button">' + esc(t('Send code')) + '</button></div>' +
       '<label>' + esc(t('6-digit code')) + '<input id="xa-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
       '<div class="xrow"><button class="btn" id="xa-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xa-out" type="button">' + esc(t('Sign out')) + '</button></div>' +
-      '<div class="xmsg" role="status"></div>');
+      '<div class="xmsg" role="status"></div></div>');
     var send = el.querySelector('#xa-dsend');
     send.addEventListener('click', function () {
       run(el, send, sendDeviceCode).then(function (r) { send.textContent = t('Resend code'); msg(el, t('Code sent to') + ' ' + r.masked, true); }, function () {});
@@ -897,9 +897,9 @@
   }
   function gateDevice() {
     var el = gateShell(
-      '<div class="xrow"><button class="btn ghost sm" id="xg-dsend" type="button">' + esc(t('Send code')) + '</button></div>' +
+      '<div class="xform"><div class="xrow"><button class="btn ghost sm" id="xg-dsend" type="button">' + esc(t('Send code')) + '</button></div>' +
       '<label>' + esc(t('6-digit code')) + '<input id="xg-code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" dir="ltr"></label>' +
-      '<div class="xrow"><button class="btn primary" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div>', 'Confirm your sign-in', 'To sign in, we email you a 6-digit code to confirm it is you.');
+      '<div class="xrow"><button class="btn primary" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div></div>', 'Confirm your sign-in', 'To sign in, we email you a 6-digit code to confirm it is you.');
     var send = el.querySelector('#xg-dsend');
     if (needCode()) setTimeout(function () { if (send.isConnected && !el.querySelector('.xmsg.ok')) send.click(); }, 150);
     send.addEventListener('click', function () { run(el, send, sendDeviceCode).then(function (r) { send.textContent = t('Resend code'); msg(el, t('Code sent to') + ' ' + r.masked, true); }, function () {}); });

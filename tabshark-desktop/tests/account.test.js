@@ -1014,3 +1014,24 @@ test('the change-email code counts down in the same words', async () => {
   w.document.getElementById('xa-eok').click(); await tick(150);
   assert.match(w.document.getElementById('xaccount').textContent, /Wrong code\. No tries left, send a new code\./);
 });
+
+test('the code box on both sign-in code screens is inside .xform, so it gets the app input styling', async () => {
+  const { w, A } = boot();
+  codeWorld(w, A, () => ({ ok: false, status: 400, json: async () => ({ ok: false, error: 'wrong', left: 3 }) }));
+  await A.signUp('s@example.com', 'password123');
+  w.document.getElementById('xb-account').click(); await tick(300);
+  const inp = w.document.getElementById('xa-code');
+  assert.ok(inp, 'the account dialog shows the code box');
+  assert.ok(inp.closest('.xform'), 'the account code box sits in .xform, like every other form in the app');
+
+  const g = boot({ gate: true, pre: w2 => {
+    w2.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' }));
+    w2.TABSHARK_CLOUD.otpUrl = 'https://x.example.workers.dev';
+    const base = w2.fetch;
+    w2.fetch = async (u, o) => String(u).startsWith('https://x.example') ? { ok: true, status: 200, json: async () => ({ ok: true, trusted: false }) } : base(u, o);
+  } });
+  await tick(80);
+  const gin = g.w.document.getElementById('xg-code');
+  assert.ok(gin, 'the gate shows the code box');
+  assert.ok(gin.closest('.xform'), 'the gate code box sits in .xform too');
+});

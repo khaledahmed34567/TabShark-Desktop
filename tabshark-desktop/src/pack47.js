@@ -64,3 +64,6 @@
     fn: T.dnsunans
   });
 })();
+
+/* Arabic for the empty-state line: it was added after the Arabic table and had no key, so an Arabic panel showed English. */
+(function () { try { var TB = window.TabSharkToolbox; if (TB && TB.addAR) TB.addAR({"Every DNS query in this capture has a reply. No client is waiting on an answer, so nothing here is silently retrying.": "كل استعلام DNS في هذا الالتقاط له رد. لا يوجد عميل ينتظر ردًا، فلا شيء هنا يعيد المحاولة بصمت."}); } catch (e) { /* no toolbox */ } })();

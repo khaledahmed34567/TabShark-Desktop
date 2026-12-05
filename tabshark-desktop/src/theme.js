@@ -21,10 +21,28 @@
     var L = TXT[lang()], el = document.createElement('div'); el.id = 'xtheme'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('dir', lang() === 'ar' ? 'rtl' : 'ltr');
     var card = function (m) { return '<button type="button" class="xth-card ' + m + '" data-theme-pick="' + m + '"><span class="xth-prev" aria-hidden="true"><i class="a"></i><i class="b"></i><i class="c"></i></span><b>' + L[m] + '</b></button>'; };
     el.innerHTML = '<div class="xth-box"><h2>' + L.title + '</h2><p>' + L.sub + '</p><div class="xth-row">' + card('dark') + card('light') + '</div></div>';
-    el.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-theme-pick]'); if (!b) return; set(b.getAttribute('data-theme-pick')); el.remove(); });
+    el.addEventListener('click', function (e) { var b = e.target.closest && e.target.closest('[data-theme-pick]'); if (!b) return; set(b.getAttribute('data-theme-pick')); el.remove(); back(); });
+    var opener = document.activeElement; if (!opener || opener === document.body || el.contains(opener)) opener = null;
     document.body.appendChild(el);
     var cards = el.querySelectorAll('.xth-card'); el.addEventListener('mouseover', function (e) { var c = e.target.closest && e.target.closest('.xth-card'); if (c) apply(c.getAttribute('data-theme-pick')); });
     el.addEventListener('mouseleave', function () { apply(get() || 'dark'); }); if (cards[0]) cards[0].focus();
+    /* Keyboard: focus stays on the chooser cards (other scripts may grab it while the page loads), Tab cycles between the two cards. */
+    var keep = 0, kv = setInterval(function () { keep += 1; if (!el.isConnected || keep > 12) { clearInterval(kv); return; } if (!el.contains(document.activeElement) && cards[0]) cards[0].focus(); }, 250);
+    el.addEventListener('keydown', function (e) {
+      if (e.key !== 'Tab') return;
+      var l = [].slice.call(cards), i = l.indexOf(document.activeElement), n = i < 0 ? (e.shiftKey ? l.length - 1 : 0) : (i + (e.shiftKey ? -1 : 1) + l.length) % l.length;
+      e.preventDefault(); e.stopPropagation(); l[n].focus();
+    });
+    window.addEventListener('keydown', function trap(e) {
+      if (!el.isConnected) { window.removeEventListener('keydown', trap, true); return; }
+      if (e.key === 'Tab' && !el.contains(document.activeElement) && cards[0]) { e.preventDefault(); e.stopImmediatePropagation(); (e.shiftKey ? cards[cards.length - 1] : cards[0]).focus(); }
+    }, true);
+    function back() {
+      clearInterval(kv);
+      var g = document.getElementById('xgate'), fine = false; try { fine = window.matchMedia('(pointer: fine)').matches; } catch (x) { /* none */ }
+      var tg = opener && opener.isConnected ? opener : g && (fine ? g.querySelector('input:not([type=hidden]):not([type=checkbox])') : null) || g && g.querySelector('h2');
+      if (tg) { if (tg.tagName === 'H2') tg.setAttribute('tabindex', '-1'); try { tg.focus({ preventScroll: true }); } catch (x) { /* none */ } }
+    }
   }
   function button() {
     if (document.getElementById('xb-theme')) return;

@@ -13,6 +13,11 @@
   function tr(s) { return TT(s); }
   function fill(tpl, vals) { var x = tr(tpl); Object.keys(vals || {}).forEach(function (k) { x = x.split('{' + k + '}').join(FSI + vals[k] + PDI); }); return x; }
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function isAR() { return String(document.documentElement.lang || '').slice(0, 2) === 'ar'; }
+  function cntLine(n, en1, enN, ar1, arFew, arMany) {
+    if (isAR()) return fill(n === 1 ? ar1 : (n <= 10 ? arFew : arMany), { n: n });
+    return fill(n === 1 ? en1 : enN, { n: n });
+  }
   function ts(p) { var t = p.rel_t != null ? p.rel_t : (p.ts != null ? p.ts : (p.time != null ? p.time : 0)); return Number(t) || 0; }
   function r3(x) { return Math.round(x * 1000) / 1000; }
 
@@ -69,7 +74,9 @@
     });
     h += '</table>';
     var top = rows[0];
-    h += '<p><b>' + esc(fill('The slowest far end is {host}, {n} connections costing {sec} s in total.', { host: top.server, n: top.conns, sec: r3(top.total) })) + '</b></p>';
+    h += '<p><b>' + esc(top.conns === 1
+      ? fill(isAR() ? 'أبطأ طرف هو {host}، واتصال واحد بتكلفة {sec} ثانية إجمالاً.' : 'The slowest far end is {host}, one connection costing {sec} s in total.', { host: top.server, sec: r3(top.total) })
+      : fill('The slowest far end is {host}, {n} connections costing {sec} s in total.', { host: top.server, n: top.conns, sec: r3(top.total) })) + '</b></p>';
     if (rows.length > 25) h += '<p class="note">' + esc(fill('Showing the {n} slowest of {total} servers.', { n: 25, total: rows.length })) + '</p>';
     h += '<p class="note">' + esc(tr('A server at the top with many connections is usually a busy page loading from one place. A server at the top with one connection and a long wait is the one worth a second look.')) + '</p>';
     return h;

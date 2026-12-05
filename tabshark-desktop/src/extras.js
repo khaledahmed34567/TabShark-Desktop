@@ -79,6 +79,19 @@
   var lang = function () { try { return localStorage.getItem('tabshark.lang') === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; } };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
 
+  /* The Problems list builds the same sentences the packet list's Information column does, so it
+     reads the same dictionary that column reads. Captured values (addresses, ports, the arrow
+     between endpoints) come back exactly as captured. */
+  var arw = function (name, s) {
+    try {
+      var I = window.TabSharkI18n, f = I && I[name];
+      if (f) { var a = f(s); if (a) return a; }
+      var P = window.TabSharkTreeAr, g = P && P[name];
+      if (g) { var b = g(s); if (b) return b; }
+    } catch (e) {}
+    return s;
+  };
+
   var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
   var fmtBytes = function (n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; };
 
@@ -531,7 +544,7 @@
     if (!App.state.packets.length) return;
     var body = list.length ? '<table class="xtable xprob"><thead><tr><th class="num">No.</th><th>' + t('Kind') + '</th><th>' + t('Info') + '</th></tr></thead><tbody>' +
       list.map(function (r) {
-        return '<tr data-xno="' + r.no + '"><td class="num">' + r.no + '</td><td>' + esc(t(r.kind)) + '</td><td class="mono" dir="ltr">' + esc(r.info) + '</td></tr>';
+        return '<tr data-xno="' + r.no + '"><td class="num">' + r.no + '</td><td>' + esc(arw('proto', t(r.kind))) + '</td><td class="mono"' + (lang() === 'ar' ? ' dir="rtl"' : ' dir="ltr"') + '>' + esc(arw('info', r.info)) + '</td></tr>';
       }).join('') + '</tbody></table>' : '<p>' + t('No problems found.') + '</p>';
     var el = dialog('xprob', t('Problems list'), body);
     el.addEventListener('click', function (ev) {

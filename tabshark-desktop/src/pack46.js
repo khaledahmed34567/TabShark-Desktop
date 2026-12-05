@@ -53,3 +53,6 @@
     fn: T.dnserr
   });
 })();
+
+/* Arabic for the empty-state line: it was added after the Arabic table and had no key, so an Arabic panel showed English. */
+(function () { try { var TB = window.TabSharkToolbox; if (TB && TB.addAR) TB.addAR({"No DNS reply in this capture carries an error code. Every answer was NOERROR, so no lookup failed at the DNS level.": "لا يحمل أي رد DNS في هذا الالتقاط رمز خطأ. كل إجابة كانت NOERROR، فلم يفشل أي استعلام على مستوى DNS."}); } catch (e) { /* no toolbox */ } })();

@@ -2786,8 +2786,22 @@
   function rowLabel(p) {
     const m = p.m || {}, ar = uiLang() === 'ar';
     const arrow = ar ? ' إلى ' : ' to ';
-    return (ar ? 'حزمة ' : 'Packet ') + p.no + (ar ? '، ' : ', ') + (m.proto || '?') + (ar ? '، ' : ', ') + (m.src || '') + arrow + (m.dst || '') + (m.info ? '. ' + m.info : '');
+    return (ar ? 'حزمة ' : 'Packet ') + p.no + (ar ? '، ' : ', ') + tProto(m.proto || '?') + (ar ? '، ' : ', ') + (m.src || '') + arrow + (m.dst || '') + (m.info ? '. ' + tInfo(m.info) : '');
   }
+
+  /* The packet list's protocol badge and Information column read the dictionary's wording when
+     there is one; anything it does not know keeps the English the capture builder produced. */
+  function dictWord(name, s) {
+    try {
+      const I = window.TabSharkI18n, f = I && I[name];
+      if (f) { const t = f(s); if (t) return t; }
+      const P = window.TabSharkTreeAr, g = P && P[name];
+      if (g) { const u = g(s); if (u) return u; }
+      return s;
+    } catch (e) { return s; }
+  }
+  function tProto(s) { return dictWord('proto', s); }
+  function tInfo(s) { return dictWord('info', s); }
 
   function renderRows() {
     rafPending = false;
@@ -2805,9 +2819,9 @@
       html += '<div class="' + cls + '" role="row" aria-label="' + esc(rowLabel(p)) + '" aria-selected="' + (idx === state.sel ? 'true' : 'false') + '" data-v="' + vi + '" style="top:' + vi * ROW + 'px;' + d + '">' +
         '<div class="c-no">' + p.no + '</div><div class="c-time">' + timeCell(p) + '</div>' +
         '<div class="c-src" title="' + esc(m.src) + '">' + esc(m.src) + '</div><div class="c-dst" title="' + esc(m.dst) + '">' + esc(m.dst) + '</div>' +
-        '<div><span class="badge b-' + st.cls + '">' + icon(st.icon) + esc(m.proto) + '</span></div>' +
+        '<div><span class="badge b-' + st.cls + '">' + icon(st.icon) + esc(tProto(m.proto)) + '</span></div>' +
         '<div class="c-len">' + p.origLen + '</div>' +
-        '<div class="c-info" title="' + esc(m.info) + '">' + (m.error ? icon('alert', 'eic') : '') + esc(m.info) + '</div></div>';
+        '<div class="c-info" title="' + esc(tInfo(m.info)) + '">' + (m.error ? icon('alert', 'eic') : '') + esc(tInfo(m.info)) + '</div></div>';
     }
     vrows.innerHTML = html;
     if (anim) { state.animate = false; }

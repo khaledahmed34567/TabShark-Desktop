@@ -72,7 +72,17 @@
     var h = '<p class="note">' + esc(tr('Groups the HTTP requests in this capture by what was asked for and lists the ones that repeat. A request that comes back on a steady gap is a poll or a retry loop; an irregular one is usually normal browsing.')) + '</p>';
     if (!rows.length) return h + '<p>' + esc(tr('No request repeats three times or more in this capture.')) + '</p>';
     var steady = rows.filter(function (r) { return r.regular; }).length;
-    h += '<p><b>' + FSI + rows.length + PDI + ' ' + esc(tr('requests repeat')) + '</b>' + (steady ? ', ' + FSI + steady + PDI + ' ' + esc(tr('of them on a steady gap')) : '') + '.</p>';
+    var arOn = false;
+    try { arOn = window.localStorage.getItem('tabshark.lang') === 'ar'; } catch (e) { arOn = false; }
+    var repTxt = arOn ? (rows.length === 1 ? '\u0637\u0644\u0628 \u0645\u062a\u0643\u0631\u0631' : '\u0637\u0644\u0628\u0627\u062a \u0645\u062a\u0643\u0631\u0631\u0629')
+                      : (rows.length === 1 ? 'request repeats' : tr('requests repeat'));
+    var steadyTxt = '';
+    if (steady) {
+      steadyTxt = arOn
+        ? (steady === 1 ? '\u060c \u0648\u0627\u062d\u062f \u0645\u0646\u0647\u0627 \u0628\u0641\u0627\u0635\u0644 \u062b\u0627\u0628\u062a' : '\u060c ' + FSI + steady + PDI + ' \u0645\u0646\u0647\u0627 \u0628\u0641\u0627\u0635\u0644 \u062b\u0627\u0628\u062a')
+        : ', ' + FSI + steady + PDI + ' ' + esc(tr('of them on a steady gap'));
+    }
+    h += '<p><b>' + FSI + rows.length + PDI + ' ' + esc(repTxt) + '</b>' + steadyTxt + '.</p>';
     h += '<table class="xtable"><thead><tr><th>' + esc(tr('Request')) + '</th><th>' + esc(tr('Times')) + '</th><th>' + esc(tr('Typical gap')) + '</th><th>' + esc(tr('Pattern')) + '</th><th>' + esc(tr('First')) + '</th><th>' + esc(tr('Last')) + '</th></tr></thead><tbody>';
     h += rows.slice(0, 40).map(function (r) {
       return '<tr><td dir="ltr">' + esc(r.key) + '</td><td class="num">' + r.count + '</td><td class="num" dir="ltr">' + (r.gap ? r.gap.toFixed(r.gap < 10 ? 2 : 0) + ' s' : '-') + '</td>' +

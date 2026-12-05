@@ -79,12 +79,16 @@
   T3.parseHttp = parseHttp;
   function httpObjects(P) {
     if (!EX || !EX.follow) return [];
-    var seen = {}, out = [];
+    var groups = {}, order = [], out = [];
     P.forEach(function (p) {
       if (!(p.m && p.m.tcp && p.m.ipSrc)) return;
       var a = p.m.ipSrc + ':' + p.m.sp, b = p.m.ipDst + ':' + p.m.dp, key = a < b ? a + '|' + b : b + '|' + a;
-      if (seen[key]) return; seen[key] = 1;
-      var r = EX.follow(P, p); if (!r || !r.bytes.s) return;
+      if (!groups[key]) { groups[key] = []; order.push(key); }
+      groups[key].push(p);
+    });
+    /* follow() scans the list it is given for one connection, so give it only that connection's packets. */
+    order.forEach(function (key) {
+      var g = groups[key], r = EX.follow(g, g[0]); if (!r || !r.bytes.s) return;
       var c = [], s = []; r.chunks.forEach(function (ch) { if (ch.gap) return; (ch.side === 'c' ? c : s).push(ch.bytes); });
       parseHttp(cat(s), cat(c)).forEach(function (o) { o.stream = r.key.replace('|', ' <-> '); out.push(o); });
     });

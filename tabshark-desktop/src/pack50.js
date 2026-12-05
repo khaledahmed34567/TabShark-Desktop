@@ -66,3 +66,6 @@
     fn: T.dnssrvtime
   });
 })();
+
+/* Arabic for the empty-state line: it was added after the Arabic table and had no key, so an Arabic panel showed English. */
+(function () { try { var TB = window.TabSharkToolbox; if (TB && TB.addAR) TB.addAR({"No DNS query got an answer in this capture, so no server has a time to compare. Either there is no DNS here or every lookup went unanswered.": "لم يحصل أي استعلام DNS على رد في هذا الالتقاط، فلا يوجد خادم له زمن للمقارنة. إما أنه لا يوجد DNS هنا أو أن كل استعلام ذهب بلا رد."}); } catch (e) { /* no toolbox */ } })();

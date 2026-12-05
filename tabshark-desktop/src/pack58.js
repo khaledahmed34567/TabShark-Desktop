@@ -83,7 +83,7 @@
     'Open a capture first: this saves packets from the capture you have open.': 'افتح التقاطًا أولًا: هذه الأداة تحفظ حزمًا من الالتقاط المفتوح.',
     'This writes a real .pcap of the packets that match the filter. It opens in Wireshark and in this app, and it never leaves the device.': 'تكتب هذه الأداة ملف .pcap حقيقيًا للحزم المطابقة للفلتر. يفتحه Wireshark وهذا التطبيق، ولا يغادر الجهاز.',
     'The filter is on: {s} of {a} packets will be saved.': 'الفلتر مفعّل: ستُحفظ {s} حزمة من {a}.',
-    'No filter is on: all {a} packets will be saved.': 'لا فلتر مفعّل: ستُحفظ كل الحزم وعددها {a}.',
+    'No filter is on: all {a} packets will be saved.': 'لا فلتر مفعّل: ستُحفظ الحزم كلها ({a}).',
     'File name': 'اسم الملف', 'Save these packets': 'احفظ هذه الحزم',
     'Tip: set a filter first and only the packets you are looking at get saved.': 'نصيحة: ضع فلترًا أولًا فتُحفظ الحزم التي تنظر إليها فقط.',
     'Saved': 'تم الحفظ', 'Nothing matched, so there is nothing to save.': 'لا شيء مطابق، فلا شيء يُحفظ.'

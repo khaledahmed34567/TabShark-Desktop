@@ -139,7 +139,7 @@
     'Passwords in a form': 'كلمات مرور في نموذج', 'Bearer tokens': 'رموز Bearer',
     'Private addresses': 'عناوين داخلية', 'Device MAC addresses': 'عناوين MAC للأجهزة',
     'Host names asked for': 'أسماء مضيفين مطلوبة',
-    'Encrypted traffic cannot be read, so a capture of HTTPS says nothing about what was said in it. This is a check of the readable text, not a guarantee.': 'لا يمكن قراءة الحركة المشفّرة، فالتقاط HTTPS لا يقول شيئًا عمّا قيل فيه. هذا فحص للنص المقروء، وليس ضمانًا.'
+    'Encrypted traffic cannot be read, so a capture of HTTPS says nothing about what was said in it. This is a check of the readable text, not a guarantee.': 'الحزم المشفّرة لا يمكن قراءتها، فلن يقول الالتقاط شيئًا عمّا قيل فيه. هذا فحص للنص المقروء، وليس ضمانًا.'
   });
   TB.register({ id: 'sharecheck', g: 'h', n: 'Check a capture before you share it', form: [], out: function () { return T.panel(); } });
 })();

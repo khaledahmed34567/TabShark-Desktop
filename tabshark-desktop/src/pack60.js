@@ -81,6 +81,14 @@
     });
     var n = T.save(map);
     var status = main.querySelector('[data-dl-status]');
-    if (status) status.textContent = tr('Saved {n} names.').split('{n}').join(FSI + n + PDI);
+    if (status) {
+      var arL = String(document.documentElement.lang || '').slice(0, 2) === 'ar', msg;
+      if (arL) {
+        msg = n === 0 ? 'لم يُحفظ أي اسم.' : (n === 1 ? 'حُفظ اسم واحد.' : (n === 2 ? 'حُفظ اسمان.' : (n <= 10 ? 'حُفظت ' + FSI + n + PDI + ' أسماء.' : 'حُفظ ' + FSI + n + PDI + ' اسمًا.')));
+      } else {
+        msg = n === 1 ? 'Saved 1 name.' : 'Saved ' + FSI + n + PDI + ' names.';
+      }
+      status.textContent = msg;
+    }
   });
 })();

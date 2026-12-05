@@ -59,3 +59,6 @@
     fn: T.httpnoans
   });
 })();
+
+/* Arabic for the empty-state line: it was added after the Arabic table and had no key, so an Arabic panel showed English. */
+(function () { try { var TB = window.TabSharkToolbox; if (TB && TB.addAR) TB.addAR({"Every HTTP request in this capture got a response. Nothing here is waiting on a server that went quiet.": "كل طلب HTTP في هذا الالتقاط حصل على رد. لا شيء هنا ينتظر خادمًا صمت."}); } catch (e) { /* no toolbox */ } })();

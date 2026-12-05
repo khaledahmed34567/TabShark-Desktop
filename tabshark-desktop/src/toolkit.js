@@ -223,7 +223,7 @@
     { id: 'ports', g: 'c', n: 'Top ports', out: needCap(function (P) { var r = topPorts(P).slice(0, 15); if (!r.length) return A.none(); return A.table(['Port', 'Packets', '', ''], r.map(function (x) { var p = x.k.split(' '); return [A.mono(x.k) + (x.name ? ' ' + esc(x.name) : ''), x.n, '', A.fbtn(p[0].toLowerCase() + '.port == ' + p[1])]; })); }) },
     { id: 'convs', g: 'c', n: 'Conversations', out: needCap(function (P) { var r = conversations(P).slice(0, 20); if (!r.length) return A.none(); return A.table(['Host', 'Packets', 'Bytes', 'Duration', ''], r.map(function (c) { return [A.mono(c.k), c.packets, fmtBytes(c.bytes), fmtT(c.last - c.first), A.fbtn('ip.addr == ' + c.a + ' && ip.addr == ' + c.b)]; })); }) },
     { id: 'timeline', g: 'c', n: 'Traffic timeline', out: needCap(function (P) { var tl = timeline(P, 40), mx = Math.max.apply(null, tl.map(function (b) { return b.bytes; })) || 1; return '<div class="xspark" dir="ltr">' + tl.map(function (b) { return '<i title="' + esc(fmtT(b.start) + ': ' + b.packets + ' packets, ' + fmtBytes(b.bytes)) + '" style="height:' + Math.max(2, b.bytes / mx * 100).toFixed(0) + '%"></i>'; }).join('') + '</div><p class="note">' + esc(fmtT(P[0].rel_t)) + ' - ' + esc(fmtT(P[P.length - 1].rel_t)) + '</p>'; }) },
-    { id: 'peak', g: 'c', n: 'Peak throughput', out: needCap(function (P) { var b = peak(P); return A.cards([['Busiest second', b.sec + ' s'], ['Bytes', fmtBytes(b.bytes)], ['Packets', b.packets], ['Speed', (b.bytes * 8 / 1000).toFixed(1) + ' kbps']]) + '<p>' + A.fbtn('frame.time_relative >= ' + b.sec + ' && frame.time_relative < ' + (b.sec + 1), 'Show') + '</p>'; }) },
+    { id: 'peak', g: 'c', n: 'Peak throughput', out: needCap(function (P) { var b = peak(P); return A.cards([['Busiest second', t('at {n} s').split('{n}').join('\u2066' + b.sec + '\u2069')], ['Bytes', fmtBytes(b.bytes)], ['Packets', b.packets], ['Speed', (b.bytes * 8 / 1000).toFixed(1) + ' kbps']]) + '<p>' + A.fbtn('frame.time_relative >= ' + b.sec + ' && frame.time_relative < ' + (b.sec + 1), 'Show') + '</p>'; }) },
     { id: 'gaps', g: 'c', n: 'Largest silences', out: needCap(function (P) { var r = gaps(P, 10); return A.table(['Duration', 'Packet', 'Packet'], r.map(function (g) { return [fmtT(g.gap), A.jbtn(g.after), A.jbtn(g.before)]; })); }) },
     { id: 'ttl', g: 'c', n: 'TTL values', out: needCap(function (P) { var r = ttls(P).slice(0, 12); if (!r.length) return A.none(); return bars(r.map(function (x) { var h = hops(x.k); return { k: x.k + (h ? '  (' + h.os + ', ' + h.hops + ' hops)' : ''), n: x.n, raw: x.k }; }), null, function (r) { return 'ip.ttl == ' + r.raw; }); }) },
     { id: 'inventory', g: 'c', n: 'Device inventory (IP and MAC)', out: needCap(function (P) { var r = inventory(P).slice(0, 30); if (!r.length) return A.none(); return A.table(['Host', 'MAC', 'Packets', ''], r.map(function (x) { return [A.mono(x.ip), A.mono(x.macs.join(', ')), x.packets, A.fbtn('ip.addr == ' + x.ip)]; })); }) },
@@ -284,6 +284,18 @@
   }
   function values(el) { var v = {}; Array.prototype.forEach.call(el.querySelectorAll('[data-k]'), function (i) { v[i.getAttribute('data-k')] = i.value; }); return v; }
 
+  /* Packs register as their scripts run, which can be well after the panel is on screen. Without
+     this, a tool that registers late is missing from the list until the panel is closed and opened
+     again. One short timer coalesces a burst of registrations into a single redraw, and the redraw
+     reads the search box and the current pick as it goes, so a reader's query and place survive. */
+  var OPEN = null, REFRESH = null;
+  function scheduleListRefresh() {
+    if (!OPEN || !OPEN.list || !OPEN.list.isConnected || REFRESH) return;
+    REFRESH = setTimeout(function () {
+      REFRESH = null;
+      if (OPEN && OPEN.list && OPEN.list.isConnected) OPEN.render();
+    }, 200);
+  }
   function open(startId) {
     var old = $('xtoolbox'); if (old) old.remove();
     var el = document.createElement('div'); el.id = 'xtoolbox'; el.className = 'xdlg';
@@ -297,7 +309,7 @@
        and Tab stays inside the dialog instead of wandering into the page behind it. */
     var prevFocus = document.activeElement;
     function close() {
-      el.remove();
+      el.remove(); OPEN = null;
       try { if (prevFocus && prevFocus.focus && document.contains(prevFocus)) prevFocus.focus(); } catch (e) { /* gone */ }
     }
     function items() { return Array.prototype.slice.call(list.querySelectorAll('.xtbitem')); }
@@ -373,6 +385,7 @@
       var n = e.target.closest('[data-no]'); if (n) { var no = Number(n.getAttribute('data-no')); close(); if (window.TabSharkExtras && window.TabSharkExtras.jumpTo) window.TabSharkExtras.jumpTo(no); return; }
       var c = e.target.closest('[data-copy]'); if (c) { var txt = c.getAttribute('data-copy'); try { navigator.clipboard.writeText(txt); } catch (x) { /* clipboard blocked */ } c.textContent = t('Copied'); }
     });
+    OPEN = { list: list, render: renderList };
     renderList(); pick(startId || (pk().length ? 'overview' : 'subnet'), true);
     try { search.focus(); } catch (e) { /* nothing to focus */ }
     return el;
@@ -383,6 +396,8 @@
     b.addEventListener('click', function () { open(); }); wrap.appendChild(b);
   }
   addButton();
-  window.TabSharkToolbox = { register: function (x) { TOOLS.push(x); }, addAR: function (o) { Object.keys(o).forEach(function (k) { AR[k] = o[k]; }); }, A: A, esc: esc, t: t, fmtBytes: fmtBytes, fmtT: fmtT, counter: counter, pktList: pktList, needCap: needCap, bars: bars, PORTS: PORTS, hops: hops, open: open, tools: TOOLS, subnet: subnet, ipConvert: ipConvert, ip6expand: ip6expand, ip6short: ip6short, decodeText: decodeText, checksum: checksum, macFormats: macFormats, transfer: transfer, flagsDecode: flagsDecode, epoch: epoch, hops: hops, baseConv: baseConv, inNet: inNet, mtu: mtu, buildFilter: buildFilter,
+  window.TabSharkToolbox = { register: function (x) { TOOLS.push(x); scheduleListRefresh(); }, addAR: function (o) { Object.keys(o).forEach(function (k) { AR[k] = o[k]; }); }, A: A, esc: esc, t: t, fmtBytes: fmtBytes, fmtT: fmtT, counter: counter, pktList: pktList, needCap: needCap, bars: bars, PORTS: PORTS, hops: hops, open: open, tools: TOOLS, subnet: subnet, ipConvert: ipConvert, ip6expand: ip6expand, ip6short: ip6short, decodeText: decodeText, checksum: checksum, macFormats: macFormats, transfer: transfer, flagsDecode: flagsDecode, epoch: epoch, hops: hops, baseConv: baseConv, inNet: inNet, mtu: mtu, buildFilter: buildFilter,
     overview: overview, protoBreakdown: protoBreakdown, protoFilter: protoFilter, topPorts: topPorts, conversations: conversations, timeline: timeline, peak: peak, gaps: gaps, ttls: ttls, inventory: inventory, sniList: sniList, httpHosts: httpHosts, dnsNames: dnsNames, portScans: portScans, halfOpen: halfOpen, bcast: bcast, longConns: longConns, searchPackets: searchPackets, byConnections: byConnections, largest: largest, ipVersions: ipVersions, flagCounts: flagCounts };
 })();
+
+try { window.TabSharkToolbox.addAR({ 'at {n} s': 'الثانية {n}' }); } catch (e) { /* no toolbox */ }

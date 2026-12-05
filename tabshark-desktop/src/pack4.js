@@ -57,12 +57,17 @@
     var mal = P.filter(function (p) { return p.m && p.m.errKind === 'Malformed'; }).length; ded('Malformed packets', Math.min(15, mal * 3), mal);
     return { score: Math.max(0, sc), ded: D };
   };
-  T.markdown = function (P, name) {
-    var L = ['# TabShark report: ' + (name || 'capture'), '', '## Summary', ''].concat(summaryText(P, false).map(function (x) { return '- ' + x; })); L.push('', '## Top protocols', '', '| Protocol | Packets | Share |', '|---|---|---|');
+  T.markdown = function (P, name, arOpt) {
+    var ar = arOpt !== undefined ? !!arOpt : (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang === 'ar');
+    var TBx = window.TabSharkToolbox;
+    function L10(en, arText) { return ar ? arText : en; }
+    function tr(x) { return ar && TBx && TBx.t ? TBx.t(x) : x; }
+    var L = ['# ' + L10('TabShark report: ', 'تقرير TabShark: ') + (name || 'capture'), '', '## ' + L10('Summary', 'الملخص'), ''].concat(summaryText(P, ar).map(function (x) { return '- ' + x; }));
+    L.push('', '## ' + L10('Top protocols', 'أهم البروتوكولات'), '', '| ' + L10('Protocol', 'البروتوكول') + ' | ' + L10('Packets', 'الحزم') + ' | ' + L10('Share', 'النسبة') + ' |', '|---|---|---|');
     T.pivot(P, 'Protocol', 'Packets', 8).rows.forEach(function (r) { L.push('| ' + r.k + ' | ' + r.n + ' | ' + r.pct.toFixed(1) + '% |'); });
-    L.push('', '## Top talkers (bytes)', '', '| Host | Bytes |', '|---|---|'); T.pivot(P, 'Source IP', 'Bytes', 8).rows.forEach(function (r) { L.push('| ' + r.k + ' | ' + r.b + ' |'); });
-    if (window.TabSharkPack3 && window.TabSharkPack3.checklist) { L.push('', '## Security checklist', '', '| Check | Result | Count |', '|---|---|---|'); window.TabSharkPack3.checklist(P).rows.forEach(function (r) { L.push('| ' + r.c[0] + ' | ' + r.c[1] + ' | ' + r.c[2] + ' |'); }); }
-    var sc = T.score(P); L.push('', '## Health score', '', sc.score + ' / 100'); sc.ded.forEach(function (d) { L.push('- ' + d.n + ': -' + d.pts); });
+    L.push('', '## ' + L10('Top talkers (bytes)', 'أكثر الأجهزة إرسالاً (بايت)'), '', '| ' + L10('Host', 'الجهاز') + ' | ' + L10('Bytes', 'البايتات') + ' |', '|---|---|'); T.pivot(P, 'Source IP', 'Bytes', 8).rows.forEach(function (r) { L.push('| ' + r.k + ' | ' + r.b + ' |'); });
+    if (window.TabSharkPack3 && window.TabSharkPack3.checklist) { L.push('', '## ' + L10('Security checklist', 'قائمة فحص الأمان'), '', '| ' + L10('Check', 'الفحص') + ' | ' + L10('Result', 'النتيجة') + ' | ' + L10('Count', 'العدد') + ' |', '|---|---|---|'); window.TabSharkPack3.checklist(P).rows.forEach(function (r) { L.push('| ' + tr(String(r.c[0])) + ' | ' + tr(String(r.c[1])) + ' | ' + r.c[2] + ' |'); }); }
+    var sc = T.score(P); L.push('', '## ' + L10('Health score', 'درجة سلامة الالتقاط'), '', sc.score + ' / 100'); sc.ded.forEach(function (d) { L.push('- ' + tr(d.n) + ': -' + d.pts); });
     return L.join('\n') + '\n';
   };
   window.TabSharkPack4 = T;

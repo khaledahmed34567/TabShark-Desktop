@@ -64,3 +64,6 @@
     fn: T.dhcplease
   });
 })();
+
+/* Arabic for the empty-state line: it was added after the Arabic table and had no key, so an Arabic panel showed English. */
+(function () { try { var TB = window.TabSharkToolbox; if (TB && TB.addAR) TB.addAR({"No DHCP in this capture. Every machine already had an address, or the capture started after the lease was taken.": "لا يوجد DHCP في هذا الالتقاط. كل جهاز كان يملك عنوانًا بالفعل، أو بدأ الالتقاط بعد أخذ الإجازة."}); } catch (e) { /* no toolbox */ } })();

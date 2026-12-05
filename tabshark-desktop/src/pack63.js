@@ -62,9 +62,22 @@
       if (c.total === 0) return 'This address is not in the capture at all.';
       if (c.src === 0) return 'It only ever appears as a destination, so ip.src == will never match it.';
       if (c.dst === 0) return 'It only ever appears as a source, so ip.dst == will never match it.';
+      if (String(document.documentElement.lang || '').slice(0, 2) === 'ar') {
+        var t1 = c.total === 1 ? 'إنه في حزمة واحدة من الالتقاط، فشيء آخر في الفلتر يستبعده.' : (c.total === 2 ? 'إنه في حزمتين من الالتقاط، فشيء آخر في الفلتر يستبعده.' : (c.total <= 10 ? 'إنه في {n} حزم من الالتقاط، فشيء آخر في الفلتر يستبعده.' : 'إنه في {n} حزمة من الالتقاط، فشيء آخر في الفلتر يستبعده.'));
+        return [t1, { n: c.total }];
+      }
+      if (c.total === 1) return 'It is in 1 packet of the capture, so something else in the filter is excluding it.';
       return ['It is in {n} packets of the capture, so something else in the filter is excluding it.', { n: c.total }];
     }
-    if (c.kind === 'addrone') return c.total ? fill('It appears {n} times in that field.', { n: c.total }) : tr('It never appears in that field.');
+    if (c.kind === 'addrone') {
+      if (!c.total) return tr('It never appears in that field.');
+      if (String(document.documentElement.lang || '').slice(0, 2) === 'ar') {
+        var t2 = c.total === 1 ? 'يظهر مرة واحدة في هذا الحقل.' : (c.total === 2 ? 'يظهر مرتين في هذا الحقل.' : (c.total <= 10 ? 'يظهر {n} مرات في هذا الحقل.' : 'يظهر {n} مرة في هذا الحقل.'));
+        return [t2, { n: c.total }];
+      }
+      if (c.total === 1) return 'It appears once in that field.';
+      return ['It appears {n} times in that field.', { n: c.total }];
+    }
     if (c.kind === 'port') {
       if (c.total === 0) return 'That port number is not in the capture.';
       if (c.dst === 0) return 'It is only ever a source port, so this usually matches the reply, not the request.';
@@ -75,12 +88,22 @@
     return 'This part was not recognised here, so check its spelling against the filter help.';
   }
 
+  function matchWord(n) {
+    var ar = false;
+    try { ar = window.localStorage.getItem('tabshark.lang') === 'ar'; } catch (e) { ar = false; }
+    if (!ar) return tr('packets match now.');
+    if (n === 1) return '\u062d\u0632\u0645\u0629 \u0648\u0627\u062d\u062f\u0629 \u0645\u0637\u0627\u0628\u0642\u0629 \u0627\u0644\u0622\u0646.';
+    if (n === 2) return '\u062d\u0632\u0645\u062a\u0627\u0646 \u0645\u0637\u0627\u0628\u0642\u062a\u0627\u0646 \u0627\u0644\u0622\u0646.';
+    if (n >= 3 && n <= 10) return '\u062d\u0632\u0645 \u0645\u0637\u0627\u0628\u0642\u0629 \u0627\u0644\u0622\u0646.';
+    return tr('packets match now.');
+  }
+
   T.render = function (packets, dissect, filterText, viewCount) {
     var a = T.analyze(packets, dissect, filterText, viewCount);
     var h = '<p class="note">' + esc(tr('Says what the open capture actually has for each part of the filter, which is usually enough to see why it matched nothing.')) + '</p>';
     h += '<p><b>' + esc(tr('Filter')) + ':</b> ' + (a.text ? '<code dir="ltr">' + esc(a.text) + '</code>' : '<span class="note">' + esc(tr('none set')) + '</span>') + '</p>';
     h += '<p>' + (a.text
-      ? FSI + a.shown + PDI + ' ' + esc(tr('of')) + ' ' + FSI + a.total + PDI + ' ' + esc(tr('packets match now.')) + (a.shown === 0 ? ' ' + esc(tr('Nothing matched, so here is what the capture has instead:')) : '')
+      ? FSI + a.shown + PDI + ' ' + esc(tr('of')) + ' ' + FSI + a.total + PDI + ' ' + esc(matchWord(a.total)) + (a.shown === 0 ? ' ' + esc(tr('Nothing matched, so here is what the capture has instead:')) : '')
       : esc(tr('No filter is on. Set one in the filter bar and come back, or use the table below to see what the capture holds.'))) + '</p>';
     if (!a.parts.length) return h;
     h += '<table class="xtable"><thead><tr><th>' + esc(tr('Part of the filter')) + '</th><th>' + esc(tr('In the capture')) + '</th><th>' + esc(tr('What that means')) + '</th></tr></thead><tbody>' +

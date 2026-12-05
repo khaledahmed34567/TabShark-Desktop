@@ -30,8 +30,8 @@ test('the tool is registered with the kit and carries Arabic text', () => {
   assert.equal(defined.length, 1);
   const d = defined[0];
   assert.equal(d.id, 'p32dhcp');
-  assert.equal(d.n, 'DHCP requests and replies per client');
-  assert.equal(d.ar, 'طلبات وردود DHCP لكل عميل');
+  assert.equal(d.n, 'DHCP leases');
+  assert.equal(d.ar, 'إجارات DHCP');
   assert.equal(JSON.stringify(d.cols), JSON.stringify(['Client', 'Host name', 'Address', 'Server', 'Lease min']));
   assert.equal(d.tr['Lease min'], 'الإجارة (دقيقة)');
   assert.ok(d.descAr.length > 100);

@@ -47,3 +47,6 @@
     KIT.define({ id: d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] });
   });
 })();
+
+/* Arabic for the empty-state line: it was added after the Arabic table and had no key, so an Arabic panel showed English. */
+(function () { try { var TB = window.TabSharkToolbox; if (TB && TB.addAR) TB.addAR({"No IPv6 extension headers in this capture. Most IPv6 traffic has none: they appear when a packet is fragmented, when it must visit named addresses, or when a router alert has to reach every hop, so an ordinary web capture usually shows nothing here.": "لا توجد ترويسات IPv6 إضافية في هذا الالتقاط. حركة IPv6 العادية لا تحتوي عليها: تظهر عندما تُجزأ الحزمة، أو عندما يجب أن تمر بعناوين محددة، أو عندما يجب أن يصل تنبيه راوتر إلى كل قفزة، فالتقاط ويب عادي لا يُظهر شيئًا هنا."}); } catch (e) { /* no toolbox */ } })();

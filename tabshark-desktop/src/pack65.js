@@ -12,6 +12,11 @@
   function tr(s) { return TT(s); }
   function fill(tpl, vals) { var x = tr(tpl); Object.keys(vals || {}).forEach(function (k) { x = x.split('{' + k + '}').join(FSI + vals[k] + PDI); }); return x; }
   function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function isAR() { return String(document.documentElement.lang || '').slice(0, 2) === 'ar'; }
+  function cntLine(n, en1, enN, ar1, arFew, arMany) {
+    if (isAR()) return fill(n === 1 ? ar1 : (n <= 10 ? arFew : arMany), { n: n });
+    return fill(n === 1 ? en1 : enN, { n: n });
+  }
   function ts(p) { var t = p.rel_t != null ? p.rel_t : (p.ts != null ? p.ts : (p.time != null ? p.time : 0)); return Number(t) || 0; }
   function bytes(p) { var n = p.len != null ? p.len : (p.origLen != null ? p.origLen : (p.caplen != null ? p.caplen : 0)); return Number(n) || 0; }
   function endp(ip, port) { return String(ip || '?') + (port != null && port !== '' ? ':' + port : ''); }
@@ -55,10 +60,10 @@
     var h = '<p class="note">' + esc(tr('Conversations where one side sent packets and the other never sent a single one back. A slow answer is not this: here nothing came back at all.')) + '</p>';
     if (!rows.length) {
       h += '<p><b>' + esc(tr('Every conversation in this capture got an answer.')) + '</b></p>';
-      h += '<p class="note">' + esc(fill('{n} conversations checked.', { n: T.scan(packs, App.dissect).length })) + '</p>';
+      h += '<p class="note">' + esc(cntLine(T.scan(packs, App.dissect).length, '{n} conversation checked.', '{n} conversations checked.', 'تم فحص محادثة واحدة.', 'تم فحص {n} محادثات.', 'تم فحص {n} محادثة.')) + '</p>';
       return h;
     }
-    h += '<p><b>' + esc(fill('{n} conversations got no answer at all.', { n: rows.length })) + '</b></p>';
+    h += '<p><b>' + esc(cntLine(rows.length, '{n} conversation got no answer at all.', '{n} conversations got no answer at all.', 'محادثة واحدة لم تحصل على أي رد.', '{n} محادثات لم تحصل على أي رد.', '{n} محادثة لم تحصل على أي رد.')) + '</b></p>';
     h += '<table class="xtable"><tr><th>' + esc(tr('Sent by')) + '</th><th>' + esc(tr('Nobody answered')) + '</th><th>' + esc(tr('Packets')) + '</th><th>' + esc(tr('Bytes')) + '</th><th>' + esc(tr('Waited')) + '</th><th></th></tr>';
     rows.slice(0, 40).forEach(function (r) {
       h += '<tr><td class="mono">' + FSI + esc(r.talker) + PDI + '</td><td class="mono">' + FSI + esc(r.silent) + PDI + '</td><td>' + FSI + r.packets + PDI + '</td><td>' + FSI + r.bytes + PDI + '</td><td>' + FSI + Math.round(r.seconds * 1000) / 1000 + ' s' + PDI + '</td>' +

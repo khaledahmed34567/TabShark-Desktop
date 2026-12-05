@@ -1,0 +1,67 @@
+/* TabShark design94 (web + desktop): calmer, easier-to-scan Toolbox results.
+   Scoped to .xtbout (the Toolbox result pane) so the packet list, report and account pages are untouched.
+   Uses only the theme variables, so dark, light, Arabic and right-to-left all follow. */
+.xtbout > .note:first-child {
+  font-weight: 400; font-size: 13.5px; line-height: 1.65; color: var(--text-2);
+  max-width: 72ch; margin: 2px 0 14px;
+}
+.xtbout > p:has(b[data-xk]) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px;
+  margin: 0 0 14px; padding: 10px 14px; font-size: 13px; color: var(--text-2);
+  background: var(--elevated); border: 1px solid var(--border); border-radius: 10px;
+}
+.xtbout > p:has(b[data-xk]) b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+.xtbout .xtable {
+  border-collapse: separate; border-spacing: 0; width: 100%;
+  border: 1px solid var(--border); border-radius: 10px; font-size: 13px;
+}
+.xtbout .xtable thead th:first-child { border-start-start-radius: 9px; }
+.xtbout .xtable thead th:last-child { border-start-end-radius: 9px; }
+.xtbout .xtable tbody tr:last-child td:first-child { border-end-start-radius: 9px; }
+.xtbout .xtable tbody tr:last-child td:last-child { border-end-end-radius: 9px; }
+.xtbout .xtable th {
+  background: var(--elevated); color: var(--text-2); font-size: 12.5px; font-weight: 600;
+  padding: 9px 8px; line-height: 1.3;
+  cursor: pointer; user-select: none; transition: color .15s var(--ease);
+}
+.xtbout .xtable th:hover { color: var(--accent); }
+.xtbout .xtable td { padding: 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.xtbout .xtable tbody tr:last-child td { border-bottom: 0; }
+.xtbout .xtable tbody tr:nth-child(even) td { background: rgba(var(--accent-rgb), .035); }
+.xtbout .xtable tbody tr { transition: background .12s var(--ease); }
+.xtbout .xtable tbody tr:hover td { background: rgba(var(--accent-rgb), .10); }
+.xtbout .xtable td:first-child { font-family: var(--mono); font-size: 12.5px; }
+.xtbout .xtable td:last-child:has(button) { text-align: end; width: 1%; }
+.xtbout .xtable td:last-child:has(button) .btn { display: block; width: 100%; margin: 0 0 4px; white-space: nowrap; font-size: 11.5px; padding: 3px 8px; }
+.xtbout .xtable td:last-child:has(button) .btn:last-child { margin-bottom: 0; }
+.xtbout .xtable td[dir="ltr"] { font-family: var(--mono); font-size: 12.5px; }
+.xtbout p:has([data-xk-csv]) {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 14px 0 6px;
+}
+.xtbout p:has([data-xk-csv]) input[type="search"] { flex: 1 1 200px; min-width: 160px; max-width: 320px; }
+.xtbout p:has([data-xk-csv]) .btn { margin: 0; }
+.xtbout .xtable [hidden] { display: none; }
+@media (max-width: 900px) {
+  .xtbout .xtable { display: block; overflow-x: auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xtbout .xtable th, .xtbout .xtable tbody tr { transition: none; }
+}
+.xtbout .xtable[data-xk-tbl="p94sizes"] td:nth-child(5) { color: var(--accent); font-size: 12px; line-height: 1; }
+/* Arabic: the page keeps direction ltr and only adds the .ar class, so Arabic sentences in the
+   Toolbox result were laid out with a left-to-right base and read out of order. Give the result
+   pane the right base direction. Hosts, ports and filters keep dir="ltr" on their own cells. */
+html.ar .xtbout { direction: rtl; }
+html.ar .xtbout .xtable td[dir="ltr"], html.ar .xtbout .xtable td:first-child { direction: ltr; text-align: end; }
+html.ar .xtbout input[type="search"] { direction: rtl; }
+html.ar .xtbmain > :not(.xtbout) { direction: rtl; }
+
+/* Wide result tables: wrap the button text, break long cells, and scroll inside the pane on narrow screens */
+.xtbout { overflow-x: auto; }
+.xtbout .xtable td:last-child:has(button) { min-width: 7.5em; }
+.xtbout .xtable td:last-child:has(button) .btn { white-space: normal; text-align: center; line-height: 1.25; }
+@media (min-width: 700px) { .xtbout .xtable td { overflow-wrap: anywhere; } }
+@media (max-width: 699px) {
+  .xtbout .xtable { width: max-content; min-width: 100%; }
+  .xtbout .xtable td:last-child:has(button) .btn { white-space: nowrap; }
+}

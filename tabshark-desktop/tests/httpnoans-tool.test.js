@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack52.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack52.js', 'pack-http-unanswered.js']) w.eval(read(f));
   return w;
 }
 const req = (no, src, sp, dst, dp, host, method, target) => ({ no, len: 300, m: { ipSrc: src, sp, ipDst: dst, dp,

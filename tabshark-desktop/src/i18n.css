@@ -1,12 +1,12 @@
 /* Language choice screen and Arabic (right-to-left) text. The panes stay left-to-right because they show packet data. */
-#langgate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(8, 8, 8, .94); backdrop-filter: blur(6px); }
-.lg-card { width: min(460px, 100%); text-align: center; background: var(--surface, #312D44); color: var(--text, #FFF8F0); border: 1px solid var(--border, #4B4565); border-radius: 18px; padding: 28px 28px 24px; box-shadow: 0 24px 80px rgba(0, 0, 0, .6); }
+#langgate { position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center; padding: 16px; background: rgba(8, 8, 8, .94);  }
+.lg-card { width: min(460px, 100%); text-align: center; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 28px 28px 24px; box-shadow: 0 24px 80px rgba(0, 0, 0, .6); }
 .lg-logo { display: block; margin: 4px auto 22px; width: 250px; max-width: 80%; height: auto; }
-.lg-card h2 { color: var(--text, #FFF8F0); margin: 0 0 18px; font-family: var(--display); font-size: 20px; line-height: 1.6; }
+.lg-card h2 { margin: 0 0 18px; font-family: var(--display); font-size: 20px; line-height: 1.6; }
 .lg-card h2 span { display: block; font-size: 22px; font-weight: 700; }
 .lg-btns { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
 .lg-btn { min-width: 150px; justify-content: center; font-size: 17px; padding: 12px 22px; height: auto; }
-.lg-note { margin: 18px 0 0; color: var(--text-2, #C4BDD6); font-size: 12.5px; line-height: 1.7; }
+.lg-note { margin: 18px 0 0; color: var(--text-2); font-size: 12.5px; line-height: 1.7; }
 .lg-note span { display: block; }
 
 html.ar .empty-inner .info, html.ar .empty-inner .detail, html.ar .drop-target,
@@ -24,16 +24,12 @@ html.ar .pane-head h2 { margin-left: 0; }
 html.ar .kbd-hint { direction: rtl; }
 html.ar .pane-head h2, html.ar #steps-nav span, html.ar .btn span, html.ar .dlg-head h2, html.ar .step h3 { unicode-bidi: plaintext; }
 
-/* The tree's value cells are monospace, and a monospace font cannot shape Arabic: "بايت" and
-   "ثانية" come out torn. In Arabic the tree uses a stack whose first fonts shape Arabic, with
-   the monospace faces kept behind them for the hex, addresses and numbers that stay Latin. */
-html.ar #tree .tl, html.ar #tree .tv, html.ar #hex, html.ar #hex-meta,
-html.ar #list-meta, html.ar #st-main, html.ar #st-field,
-html[lang="ar"] #tree .tl, html[lang="ar"] #tree .tv, html[lang="ar"] #hex,
-html[lang="ar"] #hex-meta, html[lang="ar"] #list-meta {
-  font-family: 'Noto Naskh Arabic', 'Segoe UI', 'Tahoma', 'Geeza Pro', var(--mono);
-}
+#btn-contact{text-decoration:none}
+#btn-home,#btn-signin,#btn-signup{text-decoration:none}.msbadge{display:inline-block;line-height:0}.msbadge img{display:block;height:36px;width:auto}
+html[dir=rtl] .badge-en,html:not([dir=rtl]) .badge-ar{display:none}
+#topbar{flex-wrap:wrap}.actions{flex-wrap:wrap;justify-content:flex-end}.msbadge img{height:32px}
+a:not(.btn):not(.msbadge){color:#14B8A6}a:not(.btn):not(.msbadge):hover{color:#2DD4BF}
 
 /* Arabic inside the toolbox: the bundled Latin faces carry Arabic glyphs that do not join, so a
-   button label in the tool output comes out as loose letters. Name the Arabic faces first here. */
-html.ar .xtb .btn, html.ar .xtbout .btn, html.ar .xtb input, html.ar .xtblist button { font-family: "Noto Naskh Arabic", "Segoe UI", Tahoma, var(--ui); }
+   button label under a tool table comes out as loose letters. Name the Arabic faces first here. */
+html.ar .xtb .btn, html.ar .xtbout .btn, html.ar .xtb input, html.ar .xtblist button{font-family:"Noto Naskh Arabic","Segoe UI",Tahoma,var(--ui)}

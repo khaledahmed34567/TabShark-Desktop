@@ -8,7 +8,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var lang = function () { var v = ''; try { v = window.TabSharkI18n && window.TabSharkI18n.getLang(); } catch (e) { /* none */ } if (!v) { try { v = localStorage.getItem('tabshark.lang'); } catch (e2) { /* none */ } } return v === 'ar' ? 'ar' : 'en'; };
-  var SITE = 'https://tabshark.qd.je/';
+  var SITE = (window.TS && window.TS.siteBase) || (/^https?:$/.test(location.protocol) ? location.origin + '/' : 'https://tabshark.cv/');
   var S = {
     en: { fileH: 'Capture file (optional)', fileL: 'Also share the capture file and the full analyses', fileWarn: 'Warning: the capture file holds the real packets, addresses and any data that was not encrypted. Recipients will be able to download it and read every analysis. Off by default. Only you can approve this.', apprL: 'I approve sharing the capture file and full analyses with:', e_big: 'The capture file is too large to share (limit 1.2 MB).', e_approve: 'Tick the approval box to share the capture file.', t: 'Share analytics by email', intro: 'Each recipient gets an email, confirms with a one-time code, and sees summary analytics only. The capture file, packets and raw data are shared only if you tick the approval box below.',
       incl: 'Always included: packet and byte totals, duration, protocol mix, TCP handshake times, DNS and HTTP counts, packet sizes.',
@@ -29,7 +29,7 @@
   var FILE_MAX = 1200000;
   var b64u = function (u8) { var s = ''; for (var i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   var fileSize = function () { var r = App.state.raw; return r ? (r.byteLength || r.length || 0) : 0; };
-  var canShare = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall && (!A.verified || A.verified())); };
+  var canShare = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall); };
   var signedIn = function () { var A = window.TabSharkAccount; try { return !!(A && A.session && A.session()); } catch (e) { return false; } };
 
   /* The payload. Only aggregates. No packet, no payload, no file name beyond the capture title, no passwords. */

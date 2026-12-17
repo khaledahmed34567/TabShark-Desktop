@@ -41,6 +41,7 @@
     var by = {}, order = [];
     P.forEach(function (p, i) {
       var m = p.m || {}, me = (m.method || '').toUpperCase(); if (!me) return;
+      if (m.retrans) return; /* the same request again is not another request of that method */
       var r = by[me]; if (!r) { r = by[me] = { me: me, n: 0, hosts: {}, idx: i, no: p.no }; order.push(me); }
       r.n++; if (m.ipDst) r.hosts[m.ipDst] = 1;
     });

@@ -24,7 +24,7 @@ function load() {
     } });
   const w = dom.window;
   w.localStorage.clear();
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack60.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack60.js', 'pack-device-names.js']) w.eval(read(f));
   return w;
 }
 const dissect = (p) => ({ m: p.m });

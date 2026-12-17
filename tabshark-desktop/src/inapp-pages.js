@@ -1,12 +1,12 @@
 'use strict';
 /* TabShark in-app pages: Account and Features, rendered inside the app window (desktop app).
    External links go to the system browser through the preload bridge, never inside the window.
-   The Telegram block mirrors the web account page (tabshark.qd.je/app/account) so the two do not drift. */
+   The Telegram block mirrors the web account page (tabshark.cv/app/account) so the two do not drift. */
 (function () {
   var TB = window.TabSharkToolbox, A = window.TabSharkAccount;
   if (!TB) return;
   var esc = TB.esc, t = function (s) { return TB.t ? TB.t(s) : s; };
-  var SITE = 'https://tabshark.qd.je/';
+  var SITE = 'https://tabshark.cv/';
   var BOT = 'tabshark_bot';
   var AR = {
     'Account': 'الحساب', 'Features': 'الميزات', 'Close': 'إغلاق', 'Signed in as': 'مسجّل الدخول باسم',

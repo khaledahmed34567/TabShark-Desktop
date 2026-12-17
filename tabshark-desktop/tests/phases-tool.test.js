@@ -22,7 +22,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack55.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack55.js', 'pack-phases.js']) w.eval(read(f));
   return w;
 }
 const pkt = (no, t, src, sp, dst, dp, flags, len, info) => ({ no, rel_t: t, len: 100, m: { ipSrc: src, sp, ipDst: dst, dp,

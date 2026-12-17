@@ -1,56 +1,53 @@
-/* TabShark pack 42 (web + desktop): the DHCPv6 exchanges a capture contains, one line each.
-   DHCPv6 is a conversation, not a packet: a client solicits, a server advertises, the client
-   requests, the server replies, and the addresses and DNS servers arrive as options spread over
-   those messages. Read one by one the pieces are scattered; the transaction id ties them
-   together, so this table groups by it. */
+/* TabShark pack 42 (web): upload vs download per service, average packet size per device. */
 (function () {
   'use strict';
+  function keys(o) { return Object.keys(o); }
+  var KNOWN = {};
+  [20, 21, 22, 23, 25, 53, 67, 68, 69, 80, 110, 123, 135, 137, 138, 139, 143, 161, 179, 389, 443, 445, 465, 514, 587, 636, 853, 993, 995, 1433, 2049, 3306, 3389, 5432, 5900, 6379, 8080, 8443, 27017].forEach(function (p) { KNOWN[p] = 1; });
+  function serverPort(m) {
+    var a = m.sp || 0, b = m.dp || 0;
+    if (!a || !b) return 0;
+    if (KNOWN[a] && !KNOWN[b]) return a;
+    if (KNOWN[b] && !KNOWN[a]) return b;
+    return Math.min(a, b);
+  }
   var T = {};
-
-  var MSG = { 1: 'Solicit', 2: 'Advertise', 3: 'Request', 4: 'Confirm', 5: 'Renew', 6: 'Rebind', 7: 'Reply',
-    8: 'Release', 9: 'Decline', 10: 'Reconfigure', 11: 'Information-request', 12: 'Relay-forward', 13: 'Relay-reply' };
-
-  T.dhcp6 = function (P) {
-    var order = [], byXid = {}, clients = {}, addrs = 0;
-    P.forEach(function (p) {
-      var m = p.m || {};
-      if (!m.dhcp6) return;
-      var d = m.dhcp6, key = d.xid || ('relay-' + p.no), r = byXid[key];
-      if (!r) {
-        r = byXid[key] = { xid: d.xid ? ('0x' + ('000000' + d.xid.toString(16)).slice(-6)) : '', client: '', server: '', msgs: 0, types: {}, addrs: [], dns: [], status: '', idx: P.indexOf(p), no: p.no };
-        order.push(key);
-      }
-      r.msgs++;
-      r.types[d.type] = (r.types[d.type] || 0) + 1;
-      if (d.clientId && !r.client) { r.client = d.clientId; clients[d.clientId] = true; }
-      if (d.serverId && !r.server) r.server = d.serverId;
-      (d.addrs || []).forEach(function (a) { if (r.addrs.indexOf(a.addr) < 0) { r.addrs.push(a.addr); addrs++; } });
-      (d.dns || []).forEach(function (a) { if (r.dns.indexOf(a) < 0) r.dns.push(a); });
-      if (d.status && !r.status) r.status = d.status;
+  T.portdirections = function (P) {
+    var H = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}, port = serverPort(m); if (!port) return;
+      var h = H[port];
+      if (!h) { h = H[port] = { p: port, up: 0, down: 0, idx: i, no: p.no }; order.push(port); }
+      if (m.dp === port) h.up += p.origLen || 0; else h.down += p.origLen || 0;
     });
-    var rows = order.map(function (k) {
-      var r = byXid[k];
-      return { c: [r.xid, r.client, r.msgs, r.addrs.join(' '), r.dns.join(' '), r.status], idx: r.idx, no: r.no, tr: [0, 1, 3, 4] };
-    });
-    return {
-      /* a transaction id, a DUID, addresses, a count and a short status token: no prose */
-      rows: rows,
-      sum: [['Transactions', rows.length], ['Clients', Object.keys(clients).length], ['Addresses offered', addrs]],
-      emptyNote: 'No DHCPv6 in this capture. It runs over UDP 546 and 547 between a host and its DHCP server, so a capture taken after the host already has an address shows none: look for a Solicit and an Advertise at the start of a session.'
-    };
+    var rows = order.map(function (k) { return H[k]; }).sort(function (a, b) { return (b.up + b.down) - (a.up + a.down); }).slice(0, 15);
+    return { rows: rows.map(function (h) {
+      var t = h.up + h.down, d = 'Both';
+      if (t && h.up / t > 0.85) d = 'Upload'; else if (t && h.down / t > 0.85) d = 'Download';
+      return { c: [h.p, h.down, h.up, d], idx: h.idx, no: h.no };
+    }), sum: [['Service ports', order.length]], emptyNote: 'No service traffic in this capture.' };
   };
-
-  T.dhcpv6 = T.dhcp6;
+  T.avgpacket = function (P) {
+    var H = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {};
+      [m.ipSrc, m.ipDst].forEach(function (a) {
+        if (!a) return;
+        var h = H[a];
+        if (!h) { h = H[a] = { a: a, n: 0, by: 0, max: 0, idx: i, no: p.no }; order.push(a); }
+        var l = p.origLen || 0;
+        h.n++; h.by += l; if (l > h.max) { h.max = l; h.idx = i; h.no = p.no; }
+      });
+    });
+    var rows = order.map(function (k) { return H[k]; }).filter(function (h) { return h.n >= 5; })
+      .map(function (h) { h.avg = h.by / h.n; return h; }).sort(function (a, b) { return b.avg - a.avg; }).slice(0, 15);
+    return { rows: rows.map(function (h) { return { c: [h.a, h.n, Math.round(h.avg), h.max], idx: h.idx, no: h.no }; }), sum: [['Hosts measured', rows.length]], emptyNote: 'Not enough traffic to measure packet sizes (five packets per host minimum).' };
+  };
   window.TabSharkPack42 = T;
-  var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
+  var KIT = window.TabSharkKit, TB = window.TabSharkToolbox; if (!KIT || !TB) return;
   var D = [
-    ['dhcp6', 'DHCPv6 exchanges', 'تبادلات DHCPv6',
-      ['Transaction', 'Client DUID', 'Messages', 'Addresses', 'DNS servers', 'Status'],
-      'DHCPv6 is a conversation, not a packet: a client solicits, a server advertises, the client requests and the server replies, and the addresses and DNS servers arrive as options spread over those messages. Read one by one the pieces are scattered across frames; the transaction id ties them together. This table groups by transaction: the id, the client DUID, how many messages the exchange took, the addresses offered or assigned, the DNS servers, and the status code when the server refused something.',
-      'DHCPv6 محادثة وليس حزمة واحدة: يطلب العميل، يعلن الخادم، ثم يطلب العميل ويجيب الخادم، وتصل العناوين وخوادم DNS كخيارات موزعة على تلك الرسائل. عند القراءة حزمةً حزمة تبدو الأجزاء متناثرة بين الحزم، ومعرّف التبادل يربطها. هذا الجدول يجمعها بالمعرّف: المعرّف، وDUID العميل، وعدد رسائل التبادل، والعناوين المعروضة أو المخصصة، وخوادم DNS، ورمز الحالة حين يرفض الخادم شيئًا.',
-      { 'Transaction': 'التبادل', 'Client DUID': 'DUID العميل', 'Messages': 'الرسائل', 'Addresses': 'العناوين', 'DNS servers': 'خوادم DNS', 'Status': 'الحالة',
-        'Transactions': 'التبادلات', 'Clients': 'العملاء', 'Addresses offered': 'العناوين المعروضة' }]];
-  D.forEach(function (d) {
-    KIT.define({ id: d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] });
-  });
+    ['portdirections', 'Upload and download per service', 'الرفع والتنزيل لكل خدمة', ['Service port', 'From server (bytes)', 'From client (bytes)', 'Direction'], 'For each service, how many bytes went each way. "Upload" on a service that should only send you data is the one line worth reading twice.', 'لكل خدمة، كم بايتاً ذهب في كل اتجاه. "رفع" على خدمة يُفترض أن ترسل إليك فقط هو السطر الذي يستحق القراءة مرتين.', { 'Service port': 'منفذ الخدمة', 'From server (bytes)': 'من الخادم (بايت)', 'From client (bytes)': 'من العميل (بايت)', 'Direction': 'الاتجاه', 'Upload': 'رفع', 'Download': 'تنزيل', 'Both': 'الاثنان', 'Service ports': 'منافذ خدمات', 'No service traffic in this capture.': 'لا توجد حركة خدمات في هذا الالتقاط.' }],
+    ['avgpacket', 'Average packet size per device', 'متوسط حجم الحزمة لكل جهاز', ['Host', 'Packets', 'Average (bytes)', 'Largest (bytes)'], 'The average size of each device packets, with its largest. Big averages mean bulk transfer; small ones mean chat, acknowledgements and keep-alives.', 'متوسط حجم حزم كل جهاز، مع أكبرها. المتوسط الكبير يعني نقل بيانات كثيف، والصغير يعني أحاديث وإقرارات وحفاظاً على الاتصال.', { 'Host': 'الجهاز', 'Packets': 'الحزم', 'Average (bytes)': 'المتوسط (بايت)', 'Largest (bytes)': 'الأكبر (بايت)', 'Hosts measured': 'أجهزة مقيسة', 'Not enough traffic to measure packet sizes (five packets per host minimum).': 'لا توجد حركة كافية لقياس أحجام الحزم (خمس حزم لكل جهاز كحد أدنى).' }]
+  ];
+  D.forEach(function (d) { KIT.define({ id: 'p42' + d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] }); });
 })();

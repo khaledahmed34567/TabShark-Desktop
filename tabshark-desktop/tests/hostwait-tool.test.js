@@ -24,7 +24,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack66.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack66.js', 'pack-servers-that-waited.js']) w.eval(read(f));
   return w;
 }
 function pk(src, sport, dst, dport, t, proto) {

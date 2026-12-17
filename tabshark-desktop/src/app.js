@@ -180,6 +180,9 @@
       const fr = new Node('Frame ' + pkt.no + ': ' + pkt.origLen + ' bytes on wire (' + pkt.origLen * 8 + ' bits), ' +
         pkt.capLen + ' bytes captured (' + pkt.capLen * 8 + ' bits)', '', 0, d.length);
       fr.parent = c.root;
+      if (pkt.showIface && pkt.iface !== undefined) {
+        fr.add('Interface', pkt.iface + ': ' + (LINKTYPES[pkt.link] || 'Link type ' + pkt.link), 0, 0);
+      }
       fr.add('Arrival Time', fmtAbs(pkt), 0, 0);
       fr.add('Epoch Time', pkt.sec + '.' + String(pkt.nsec).padStart(9, '0') + ' seconds', 0, 0);
       fr.add('Time since first packet', pkt.rel_t.toFixed(9) + ' seconds', 0, 0);
@@ -1777,7 +1780,8 @@
           q = q + 4 + hl;
         }
         rec.label = vn + ' Record Layer: Handshake Protocol: ' + hsNames.join(', ');
-        infos.push(hsNames.join(', ') + (m.sni && hsNames[0] === 'Client Hello' ? ' (SNI=' + m.sni + ')' : ''));
+        infos.push(hsNames.join(', ') + (m.sni && hsNames[0] === 'Client Hello' ? ' (SNI=' + m.sni + ')'
+          : (m.sniBad && hsNames[0] === 'Client Hello' ? ' (SNI malformed)' : '')));
       } else if (ct === 23) {
         rec.add('Encrypted Application Data', (rend - p - 5) + ' bytes', p + 5, rend - p - 5);
         infos.push('Application Data');
@@ -1831,7 +1835,11 @@
     if (r + 2 > hend) { finishJa3(c, n, st); return; }
     const el = dv.getUint16(r);
     n.add('Extensions Length', el, r, 2); r += 2;
-    try { extensions(c, n, r, Math.min(r + el, hend), true, st); } finally { finishJa3(c, n, st); }
+    /* The declared extensions length is a claim like every other length here. The handshake length says
+       where the bytes really end, so that is the boundary the parser uses; if the extensions do not
+       consume exactly the declared length, that disagreement is reported instead of silently obeyed. */
+    st.extStart = r; st.extDeclared = el;
+    try { extensions(c, n, r, Math.min(hend, d.length), true, st); } finally { finishJa3(c, n, st); }
   }
 
   /* JA3 is the MD5 of version,ciphers,extensions,curves,point formats - the order matters,
@@ -1881,19 +1889,44 @@
     const { d, dv, m } = c;
     while (r + 4 <= eend) {
       const t = dv.getUint16(r), l = dv.getUint16(r + 2);
+      let next = null;
       if (isClient && st.ja3) st.ja3.exts.push(t);
       if (!isClient && st.ja3s) st.ja3s.exts.push(t);
       const en = n.add('Extension: ' + (TLS_EXT[t] || 'type ' + t) + ' (len=' + l + ')', '', r, Math.min(4 + l, eend - r));
       en.add('Type', (TLS_EXT[t] || 'Unknown') + ' (' + t + ')', r, 2);
       en.add('Length', l, r + 2, 2);
       const b = r + 4;
-      if (t === 0 && l >= 5 && isClient) {
-        const nl = dv.getUint16(b + 3);
-        const name = ascii(d, b + 5, b + 5 + nl);
-        m.sni = name;
-        en.add('Server Name Indication extension', '', b, l)
-          .add('Server Name', name, b + 5, nl);
-        en.label = 'Extension: server_name (len=' + l + ') name=' + name;
+      if (t === 0 && isClient) {
+        /* The name is wrapped in four numbers the sender writes: a list length, a name type, a name
+           length, then the name. Every one is a claim, so each is checked against the bytes that are
+           really inside this extension before it is used. Following a claim that does not fit is how
+           this field used to come out padded with dots nobody sent. */
+        const end = Math.max(b, Math.min(b + l, eend));
+        const avail = end - b;
+        const sn = en.add('Server Name Indication extension', '', b, avail);
+        const malformed = (why) => {
+          m.sniBad = true;
+          sn.add('Malformed: ' + why, '', b, avail);
+          sn.add('Raw extension bytes', hexStr(d, b, end), b, avail);
+          en.label = 'Extension: server_name (len=' + l + ') malformed: ' + why;
+        };
+        if (avail < 5) malformed('only ' + avail + ' byte(s) where the name list header needs 5');
+        else {
+          const listLen = dv.getUint16(b), nType = d[b + 2], nl = dv.getUint16(b + 3);
+          if (nType !== 0) malformed('name type ' + nType + ' is not host_name (0), so there is no name at the expected place');
+          else if (5 + nl > avail) malformed('the name claims ' + nl + ' bytes and only ' + Math.max(0, avail - 5) + ' are inside this extension');
+          else if (listLen !== 3 + nl) malformed('the list length says ' + listLen + ' bytes but the name it holds is ' + nl + ' bytes');
+          else {
+            const name = ascii(d, b + 5, b + 5 + nl);
+            m.sni = name;
+            sn.add('Server Name', name, b + 5, nl);
+            en.label = 'Extension: server_name (len=' + l + ') name=' + name;
+            /* the structure is sound, so where the next extension starts is known even when the
+               declared length is wrong: step to the real boundary rather than skipping over it */
+            if (b + l > eend && b + 5 + nl <= eend) { next = b + 5 + nl; en.label += ' (length says ' + l + ', the name ends at ' + (5 + nl) + ')'; }
+          }
+        }
+        if (b + l > eend) m.tlsExtBad = true;
       } else if (t === 43) {
         if (isClient) {
           const ll = d[b], list = [];
@@ -1921,7 +1954,23 @@
         st.alpn = names.join(',');
         en.add('ALPN Protocols', names.join(', '), b, l);
       }
+      if (next !== null) { r = next; continue; }
+      if (l > eend - b) {
+        /* where the next extension starts cannot be worked out from a length that does not fit, and
+           guessing would invent structure, so the list stops here and says so */
+        m.tlsExtBad = true;
+        en.add('Malformed: length ' + l + ' does not fit the ' + Math.max(0, eend - b) + ' byte(s) left', '', b, Math.max(0, eend - b));
+        en.label += ' malformed: length ' + l + ' runs past the end of the extensions';
+        r = b;
+        break;
+      }
       r += 4 + l;
+    }
+    if (isClient && st && st.extDeclared !== undefined && r - st.extStart !== st.extDeclared) {
+      m.tlsExtBad = true;
+      m.extLenDeclared = st.extDeclared;
+      m.extLenReal = r - st.extStart;
+      n.add('Extensions length mismatch: the field says ' + st.extDeclared + ' bytes, parsing stops after ' + (r - st.extStart), 0, 0);
     }
   }
 
@@ -2155,9 +2204,10 @@
       const sec = dv.getUint32(p, le), frac = dv.getUint32(p + 4, le);
       let incl = dv.getUint32(p + 8, le);
       const orig = dv.getUint32(p + 12, le);
-      if (incl > 0x1000000) { cap.warnings.push('Stopped at packet ' + (no + 1) + ': implausible captured length.'); break; }
+      if (incl > 0x1000000) { cap.incomplete = true; cap.warnings.push('Stopped at packet ' + (no + 1) + ': implausible captured length.'); break; }
       if (p + 16 + incl > buf.byteLength) {
         incl = buf.byteLength - p - 16;
+        cap.incomplete = true;
         cap.warnings.push('The final packet is truncated in the file.');
       }
       cap.packets.push({
@@ -2166,12 +2216,18 @@
       });
       p += 16 + incl;
     }
+    /* Whatever is left is shorter than one record header. The old reader walked past it without a word,
+       which turned a file that stopped mid-record into a file that looked finished. */
+    if (p < buf.byteLength) {
+      cap.incomplete = true;
+      cap.warnings.push('The file ends in the middle of a packet header.');
+    }
     return cap;
   }
 
   function readPcapng(buf, dv) {
     const total = buf.byteLength;
-    const cap = { format: 'pcapng', littleEndian: true, nano: false, packets: [], warnings: [], size: total, linkType: -1, snaplen: 0, versionMajor: 1, versionMinor: 0 };
+    const cap = { format: 'pcapng', littleEndian: true, nano: false, packets: [], warnings: [], size: total, linkType: -1, snaplen: 0, versionMajor: 1, versionMinor: 0, links: [] };
     let p = 0, le = true, ifs = [], no = 0;
     while (p + 12 <= total) {
       let type = dv.getUint32(p, le);
@@ -2184,7 +2240,7 @@
         type = 0x0a0d0d0a;
       }
       const blen = dv.getUint32(p + 4, le);
-      if (blen < 12 || blen % 4 || p + blen > total) { cap.warnings.push('Stopped at a damaged block at byte ' + p + '.'); break; }
+      if (blen < 12 || blen % 4 || p + blen > total) { cap.incomplete = true; cap.warnings.push('Stopped at a damaged block at byte ' + p + '.'); break; }
       const b = p + 8;
       if (type === 1) {
         const link = dv.getUint16(b, le), snap = dv.getUint32(b + 4, le);
@@ -2196,6 +2252,9 @@
           q += 4 + ((ol + 3) & ~3);
         }
         ifs.push({ link, snap, ups });
+        /* A pcapng file can carry several interfaces, and they need not share a link type. The strip used to
+           name only the first one, which quietly mislabelled every packet captured on another interface. */
+        if (cap.links.indexOf(link) < 0) cap.links.push(link);
         if (cap.linkType < 0) { cap.linkType = link; cap.snaplen = snap; }
       } else if (type === 6 && blen >= 32) {
         const id = dv.getUint32(b, le), hi = dv.getUint32(b + 4, le), lo = dv.getUint32(b + 8, le);
@@ -2206,14 +2265,18 @@
         const sec = Number(t / ub), rem = Number(t % ub);
         cap.packets.push({
           no: ++no, sec, nsec: Math.round(rem * 1e9 / itf.ups), capLen: incl, origLen: orig,
-          data: new Uint8Array(buf, b + 20, incl), link: itf.link, fileOffset: p
+          data: new Uint8Array(buf, b + 20, incl), link: itf.link, iface: id, fileOffset: p
         });
       } else if (type === 3 && blen >= 16) {
         const orig = dv.getUint32(b, le), itf = ifs[0] || { link: 1 };
         const incl = Math.min(orig, blen - 16);
-        cap.packets.push({ no: ++no, sec: 0, nsec: 0, capLen: incl, origLen: orig, data: new Uint8Array(buf, b + 4, incl), link: itf.link, fileOffset: p });
+        cap.packets.push({ no: ++no, sec: 0, nsec: 0, capLen: incl, origLen: orig, data: new Uint8Array(buf, b + 4, incl), link: itf.link, iface: 0, fileOffset: p });
       }
       p += blen;
+    }
+    if (p < total) {
+      cap.incomplete = true;
+      cap.warnings.push('The file ends in the middle of a block.');
     }
     if (cap.linkType < 0) cap.linkType = 1;
     return cap;
@@ -2467,6 +2530,10 @@
 
   /* ----------------------------- file loading ---------------------------- */
   const nextFrame = () => new Promise((r) => requestAnimationFrame(() => r()));
+  /* A parse of a very large capture runs in chunks between frames. Each load takes a number, and a cancel
+     bumps the number, so the loop can stop at the next chunk instead of running to the end of a file the
+     person has already given up on. */
+  let parseSeq = 0;
 
   async function loadFile(file) {
     if (!file) return;
@@ -2487,12 +2554,18 @@
   }
 
   async function loadBuffer(buf, name) {
+    const seq = ++parseSeq;
+    const stale = () => seq !== parseSeq;
     progress(0.02);
     await nextFrame();
+    if (stale()) { progress(null); return false; }
     let cap;
     try { cap = TS.readCapture(buf); }
-    catch (e) { progress(null); toast(e.message, true); return; }
-    if (!cap.packets.length) { progress(null); toast('This capture contains no packets.', true); return; }
+    catch (e) { progress(null); toast(e.message, true); return false; }
+    if (!cap.packets.length) { progress(null); toast('This capture contains no packets.', true); return false; }
+    /* A file with more than one interface says so on each packet, so the frame line can name where it came from. */
+    cap.multiIface = !!(cap.links && cap.links.length > 1);
+    if (cap.multiIface) for (let i = 0; i < cap.packets.length; i++) cap.packets[i].showIface = true;
 
     const ft = new TS.FlowTracker(), pk = cap.packets, first = pk[0];
     for (let i = 0; i < pk.length; i++) {
@@ -2500,7 +2573,12 @@
       p.rel_t = (p.sec - first.sec) + (p.nsec - first.nsec) / 1e9;
       p.m = TS.dissect(p, false).m;
       ft.process(p);
-      if (i % 1500 === 1499) { progress(0.05 + 0.9 * (i / pk.length)); await nextFrame(); }
+      if (i % 1500 === 1499) {
+        if (stale()) { progress(null); return false; }
+        progress(0.05 + 0.9 * (i / pk.length));
+        await nextFrame();
+        if (stale()) { progress(null); return false; }
+      }
     }
     /* ARP carries no authentication at all. When two different hardware addresses claim the same
        IP inside one capture, the later claim is either a duplicate address on the wire or someone
@@ -2520,7 +2598,19 @@
     $('fileinfo').hidden = false; $('btn-clear').hidden = false;
     $('fi-name').textContent = name;
     $('fi-format').textContent = (cap.format === 'pcapng' ? 'pcapng' : 'pcap ' + (cap.nano ? 'ns' : 'us') + ', ' + (cap.littleEndian ? 'little' : 'big') + '-endian') + ', ' + fmtBytes(cap.size);
-    $('fi-link').textContent = TS.LINKTYPES[cap.linkType] || 'Link type ' + cap.linkType;
+    const linkName = (l) => TS.LINKTYPES[l] || 'Link type ' + l;
+    const links = cap.links && cap.links.length ? cap.links : [cap.linkType];
+    const fi = $('fi-link');
+    fi.textContent = '';
+    if (links.length > 1) {
+      const lab = document.createElement('span');
+      lab.textContent = 'Interfaces';
+      fi.appendChild(lab);
+      fi.appendChild(document.createTextNode(': ' + links.map(linkName).join(', ')));
+    } else {
+      fi.textContent = linkName(cap.linkType);
+    }
+    setFileWarn(cap.incomplete ? 'This file is incomplete: it stops in the middle of a record, so anything after that point is missing.' : null);
     state.animate = true;
     applyFilter($('filter').value, true);
     renderChips();
@@ -2529,12 +2619,32 @@
     setTimeout(() => progress(null), 250);
     cap.warnings.forEach((w) => toast(w, true));
     plist.focus({ preventScroll: true });
+    return true;
+  }
+
+  /* A file that stopped early is a fact about the capture, not a passing toast. The note sits in the file
+     strip for as long as that capture is open, so a cut-off file is never read as the whole story. */
+  function setFileWarn(msg) {
+    const box = $('fileinfo');
+    if (!box) return;
+    let el = $('fi-warn');
+    if (!msg) { if (el) el.hidden = true; return; }
+    if (!el) {
+      el = document.createElement('span');
+      el.id = 'fi-warn';
+      el.className = 'chip-static';
+      el.style.cssText = 'background:rgba(214,69,69,.16);color:#ffb4b4;border-color:rgba(214,69,69,.55)';
+      box.appendChild(el);
+    }
+    el.textContent = msg;
+    el.hidden = false;
   }
 
   function closeCapture() {
     state.cap = null; state.raw = null; state.packets = []; state.view = []; state.sel = -1; state.selNode = null;
     $('workspace').hidden = true; $('filterbar').hidden = true; $('empty').hidden = false;
     $('fileinfo').hidden = true; $('btn-clear').hidden = true;
+    setFileWarn(null);
     $('filter').value = ''; $('find').value = '';
     treeEl.innerHTML = '<div class="pane-empty">Select a packet to inspect its layers.</div>';
     hexEl.innerHTML = '<div class="pane-empty">Bytes appear here.</div>';
@@ -2786,8 +2896,22 @@
   function rowLabel(p) {
     const m = p.m || {}, ar = uiLang() === 'ar';
     const arrow = ar ? ' إلى ' : ' to ';
-    return (ar ? 'حزمة ' : 'Packet ') + p.no + (ar ? '، ' : ', ') + (m.proto || '?') + (ar ? '، ' : ', ') + (m.src || '') + arrow + (m.dst || '') + (m.info ? '. ' + m.info : '');
+    return (ar ? 'حزمة ' : 'Packet ') + p.no + (ar ? '، ' : ', ') + tProto(m.proto || '?') + (ar ? '، ' : ', ') + (m.src || '') + arrow + (m.dst || '') + (m.info ? '. ' + tInfo(m.info) : '');
   }
+
+  /* The packet list's protocol badge and Information column read the dictionary's wording when
+     there is one; anything it does not know keeps the English the capture builder produced. */
+  function dictWord(name, s) {
+    try {
+      const I = window.TabSharkI18n, f = I && I[name];
+      if (f) { const t = f(s); if (t) return t; }
+      const P = window.TabSharkTreeAr, g = P && P[name];
+      if (g) { const u = g(s); if (u) return u; }
+      return s;
+    } catch (e) { return s; }
+  }
+  function tProto(s) { return dictWord('proto', s); }
+  function tInfo(s) { return dictWord('info', s); }
 
   function renderRows() {
     rafPending = false;
@@ -2805,9 +2929,9 @@
       html += '<div class="' + cls + '" role="row" aria-label="' + esc(rowLabel(p)) + '" aria-selected="' + (idx === state.sel ? 'true' : 'false') + '" data-v="' + vi + '" style="top:' + vi * ROW + 'px;' + d + '">' +
         '<div class="c-no">' + p.no + '</div><div class="c-time">' + timeCell(p) + '</div>' +
         '<div class="c-src" title="' + esc(m.src) + '">' + esc(m.src) + '</div><div class="c-dst" title="' + esc(m.dst) + '">' + esc(m.dst) + '</div>' +
-        '<div><span class="badge b-' + st.cls + '">' + icon(st.icon) + esc(m.proto) + '</span></div>' +
+        '<div><span class="badge b-' + st.cls + '">' + icon(st.icon) + esc(tProto(m.proto)) + '</span></div>' +
         '<div class="c-len">' + p.origLen + '</div>' +
-        '<div class="c-info" title="' + esc(m.info) + '">' + (m.error ? icon('alert', 'eic') : '') + esc(m.info) + '</div></div>';
+        '<div class="c-info" title="' + esc(tInfo(m.info)) + '">' + (m.error ? icon('alert', 'eic') : '') + esc(tInfo(m.info)) + '</div></div>';
     }
     vrows.innerHTML = html;
     if (anim) { state.animate = false; }
@@ -3210,15 +3334,62 @@
     loadFile(e.dataTransfer.files[0]);
   });
 
+  /* Every shortcut the app offers, in one table: the guide is drawn from it and the tests press each key
+     in it, so the help cannot drift away from what the keys actually do. */
+  const SHORTCUTS = [
+    { keys: ['/', 'f'], key: 'f', where: 'filter', label: 'Filter box' },
+    { keys: ['l'], key: 'l', where: 'list', label: 'Packet list' },
+    { keys: ['d'], key: 'd', where: 'tree', label: 'Detail pane' },
+    { keys: ['↑', '↓'], key: 'ArrowDown', where: 'list', label: 'Move through the packets' },
+    { keys: ['PgUp', 'PgDn', 'Home', 'End'], key: 'Home', where: 'list', label: 'Jump through the list' },
+    { keys: ['?'], key: '?', where: 'guide', label: 'This guide' },
+    { keys: ['Esc'], key: 'Escape', where: 'guide', label: 'Close this guide' }
+  ];
+  function shortcutTarget(where) {
+    if (where === 'filter') return $('filter');
+    if (where === 'list') return $('plist');
+    if (where === 'tree') return $('tree');
+    return null;
+  }
+  function goShortcut(where) {
+    const el = shortcutTarget(where);
+    if (!el || !state.cap) {
+      toast('Open a capture first. The filter bar, the packet list and the detail pane appear once a capture is loaded.', true);
+      return false;
+    }
+    try { el.focus({ preventScroll: false }); } catch (e) { /* none */ }
+    if (where === 'filter') { try { el.select(); } catch (e) { /* none */ } }
+    return true;
+  }
+  function shortcutGuide() {
+    const m = $('modal'); if (!m) return;
+    let box = $('shortcut-list');
+    if (!box) {
+      box = document.createElement('div');
+      box.id = 'shortcut-list';
+      box.className = 'xnote';
+      box.style.cssText = 'margin:14px auto 0;max-width:640px;text-align:left';
+      box.innerHTML = '<h3 style="margin:0 0 6px">Keyboard shortcuts</h3><ul style="margin:0;padding-inline-start:18px">' +
+        /* the label sits in its own element so the Arabic pass sees exactly the word it has a translation for */
+        SHORTCUTS.map((x) => '<li><b dir="ltr">' + x.keys.join('</b> or <b dir="ltr">') + '</b> — <span>' + x.label + '</span></li>').join('') +
+        '</ul>';
+      (m.querySelector('.dialog') || m).appendChild(box);
+    }
+  }
   document.addEventListener('keydown', (e) => {
     const tag = (e.target.tagName || '').toLowerCase();
     if (e.key === 'Escape' && !$('modal').hidden) { closeModal(); return; }
     if (tag === 'input' || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === '/' && state.cap) { e.preventDefault(); $('filter').focus(); $('filter').select(); }
-    if (e.key === '?' ) openModal();
+    if (e.key === '/' && state.cap) { e.preventDefault(); $('filter').focus(); $('filter').select(); return; }
+    if (e.key === 'f') { e.preventDefault(); goShortcut('filter'); return; }
+    if (e.key === 'l') { e.preventDefault(); goShortcut('list'); return; }
+    if (e.key === 'd') { e.preventDefault(); goShortcut('tree'); return; }
+    if (e.key === '?' ) { openModal(); shortcutGuide(); }
   });
 
-  window.TabSharkApp = { loadBuffer: loadBuffer, loadSample: loadSample, closeCapture: closeCapture };
+  /* cancelParse stops a parse at its next chunk: the workspace is left exactly as it was, and nothing
+     half-parsed is ever shown as if it were a capture. */
+  window.TabSharkApp = { loadBuffer: loadBuffer, loadSample: loadSample, closeCapture: closeCapture, cancelParse: function () { parseSeq++; }, shortcuts: SHORTCUTS };
   showStep(0);
   renderChips();
 })();

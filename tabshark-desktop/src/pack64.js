@@ -1,69 +1,134 @@
-/* TabShark pack 64 (web + desktop): bigger text for reading dense tables.
-   A packet table is small type by design, and on a laptop screen, or for anyone reading Arabic at
-   the end of a long day, it is smaller than it should be. This gives three sizes - normal, larger,
-   largest - applied to the whole app and remembered on this device. It changes nothing about the
-   data or the layout logic: it scales what is already drawn. */
+/* TabShark pack64: input, chip and high-contrast polish (features 96-100).
+   96 Escape in the filter box clears the filter
+   97 quick filter chips report whether they are on (aria-pressed)
+   98 the find box announces its match count
+   99 Windows high-contrast (forced colors): sticky header and selected row stay readable
+   100 a tool panel starts focus on its heading, so the title is read first
+   Every part no-ops when its element is absent. */
 (function () {
   'use strict';
-  var App = window.TabSharkInternals;
-  var T = {};
-  var KEY = 'tabshark.zoom';
-  var LEVELS = [{ id: 'normal', zoom: 1, label: 'Normal size' }, { id: 'large', zoom: 1.15, label: 'Larger' }, { id: 'largest', zoom: 1.3, label: 'Largest' }];
-  var TT = (window.TabSharkToolbox && window.TabSharkToolbox.t) || function (s) { return s; };
-  var FSI = '\u2068', PDI = '\u2069';
-  function tr(s) { return TT(s); }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function byId(id) { return LEVELS.filter(function (l) { return l.id === id; })[0] || LEVELS[0]; }
+  if (window.__ts64) { return; }
+  window.__ts64 = true;
 
-  T.levels = function () { return LEVELS.map(function (l) { return { id: l.id, zoom: l.zoom, label: l.label }; }); };
-
-  /* the stored level, or normal when nothing is stored or the value is junk */
-  T.stored = function () {
-    var id;
-    try { id = localStorage.getItem(KEY); } catch (e) { return 'normal'; }
-    return LEVELS.filter(function (l) { return l.id === id; }).length ? id : 'normal';
+  var L = {
+    found: ['{n} of {m} matches.', '{n} من {m} نتيجة.'],
+    nomatch: ['No matches.', 'لا نتائج.']
+  };
+  var lang = function () { return document.documentElement.lang === 'ar' ? 'ar' : 'en'; };
+  var tr = function (k, a) {
+    var p = L[k]; if (!p) { return k; }
+    var s = p[lang() === 'ar' ? 1 : 0];
+    if (a) { Object.keys(a).forEach(function (x) { s = s.replace('{' + x + '}', a[x]); }); }
+    return s;
   };
 
-  /* apply to the whole document and remember it; returns the level that was applied */
-  T.apply = function (id) {
-    var l = byId(id);
-    try {
-      var root = document.documentElement;
-      root.style.zoom = l.zoom === 1 ? '' : String(l.zoom);
-      localStorage.setItem(KEY, l.id);
-    } catch (e) { /* a blocked store still lets the size apply for this session */ }
-    return l.id;
-  };
+  var CSS = [
+    '@media (forced-colors:active){',
+    '.phead{background:Canvas!important;border-bottom:1px solid CanvasText!important}',
+    '.pane-head{background:Canvas!important;border-bottom:1px solid CanvasText!important}',
+    '#plist .row.sel{outline:2px solid Highlight!important;outline-offset:-2px!important}',
+    '.chip.on{border:2px solid Highlight!important}',
+    '.btn:focus-visible,.chip:focus-visible,a:focus-visible,button:focus-visible{outline:2px solid Highlight!important;outline-offset:2px!important}',
+    '.xtb-head,.xtb-top{background:Canvas!important}',
+    '}'
+  ].join('');
 
-  T.render = function () {
-    var cur = T.stored();
-    var h = '<p class="note">' + esc(tr('Scales the whole app so a dense packet table is easier to read. The choice is remembered on this device.')) + '</p>';
-    h += '<p><b>' + esc(tr('Current size')) + ':</b> ' + esc(tr(byId(cur).label)) + '</p>';
-    h += '<p>' + LEVELS.map(function (l) {
-      return '<button class="btn' + (l.id === cur ? '' : ' ghost') + ' sm" type="button" data-zm="' + l.id + '">' + esc(tr(l.label)) + ' ' + FSI + Math.round(l.zoom * 100) + '%' + PDI + '</button>';
-    }).join(' ') + '</p>';
-    h += '<p class="note">' + esc(tr('Everything else stays where it is: this only changes how large the same screen is drawn.')) + '</p>';
-    return h;
-  };
+  function style() {
+    if (document.getElementById('p64-style')) { return; }
+    var s = document.createElement('style');
+    s.id = 'p64-style'; s.textContent = CSS;
+    (document.head || document.documentElement).appendChild(s);
+  }
 
-  window.TabSharkPack64 = T;
-  T.apply(T.stored());   /* a reader who chose larger text keeps it next time */
+  function say(msg) {
+    var live = document.getElementById('p62-live') || document.getElementById('p63-live') || document.getElementById('p64-live');
+    if (!live) {
+      live = document.createElement('div');
+      live.id = 'p64-live';
+      live.className = 'p63-sr';
+      live.setAttribute('role', 'status');
+      live.setAttribute('aria-live', 'polite');
+      document.body.appendChild(live);
+    }
+    live.textContent = '';
+    setTimeout(function () { live.textContent = msg; }, 60);
+  }
 
-  var TB = window.TabSharkToolbox; if (!TB) return;
-  TB.addAR({
-    'Bigger text': 'نص أكبر',
-    'Scales the whole app so a dense packet table is easier to read. The choice is remembered on this device.': 'تكبّر التطبيق كله لتسهيل قراءة جدول الحزم الكثيف. يُحفظ الاختيار على هذا الجهاز.',
-    'Current size': 'الحجم الحالي', 'Normal size': 'الحجم العادي', 'Larger': 'أكبر', 'Largest': 'الأكبر',
-    'Everything else stays where it is: this only changes how large the same screen is drawn.': 'كل شيء آخر يبقى في مكانه: هذا يغيّر فقط حجم رسم الشاشة نفسها.'
-  });
-  TB.register({ id: 'bigtext', g: 'h', n: 'Bigger text', form: [], out: function () { return T.render(); } });
+  /* ---------- 96: Escape clears the filter ---------- */
+  function escFilter() {
+    var f = document.getElementById('filter');
+    if (!f) { return; }
+    f.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !f.value) { return; }
+      e.preventDefault();
+      var c = document.getElementById('filter-clear');
+      if (c && !c.hidden) { c.click(); setTimeout(function () { try { f.focus(); } catch (x) {} }, 30); return; }
+      f.value = '';
+      f.dispatchEvent(new Event('input', { bubbles: true }));
+      f.focus();
+    });
+  }
 
-  document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('[data-zm]');
-    if (!b) return;
-    T.apply(b.getAttribute('data-zm'));
-    var main = b.closest('.xtbmain') || document;
-    var out = main.querySelector('.xtbout');
-    if (out) out.innerHTML = T.render();
-  });
+  /* ---------- 97: chips report pressed state ---------- */
+  function chips() {
+    var box = document.getElementById('chips');
+    if (!box) { return; }
+    var all = box.querySelectorAll('.chip');
+    for (var i = 0; i < all.length; i++) {
+      var c = all[i];
+      if (c.hasAttribute('data-clear')) { c.setAttribute('aria-label', (c.textContent || '').trim() + ' - remove'); }
+      c.setAttribute('aria-pressed', c.classList.contains('on') ? 'true' : 'false');
+    }
+  }
+
+  /* ---------- 98: find box announces its count ---------- */
+  function findCount() {
+    var f = document.getElementById('find');
+    if (!f) { return; }
+    var t = null;
+    var check = function () {
+      var c = document.getElementById('find-count') || document.querySelector('.find-count');
+      if (!c) { return; }
+      var txt = (c.textContent || '').trim();
+      if (txt === t) { return; }
+      t = txt;
+      var m = txt.match(/(\d+)\s*\/\s*(\d+)/);
+      if (m) { say(tr('found', { n: m[1], m: m[2] })); }
+      else if (/^(0|)$/.test(txt.replace(/\s/g, '')) || /0\s*\/\s*0/.test(txt)) { say(tr('nomatch')); }
+    };
+    f.addEventListener('input', function () { setTimeout(check, 420); });
+    f.addEventListener('keydown', function () { setTimeout(check, 420); });
+    f.addEventListener('blur', function () { t = null; });
+  }
+
+  /* ---------- 100: a panel starts focus on its heading ---------- */
+  var seen = null;
+  function panelFocus() {
+    if (!window.MutationObserver) { return; }
+    new MutationObserver(function () {
+      var p = document.getElementById('xtoolbox');
+      if (!p || p === seen) { return; }
+      seen = p;
+      var head = p.querySelector('h1,h2,h3,h4,.xtb-title');
+      if (!head) { return; }
+      head.setAttribute('tabindex', '-1');
+      setTimeout(function () {
+        if (document.getElementById('xtoolbox') === p) { try { head.focus(); } catch (e) {} }
+      }, 120);
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  function boot() {
+    style();
+    escFilter();
+    chips();
+    findCount();
+    panelFocus();
+    var box = document.getElementById('chips');
+    if (box && window.MutationObserver) {
+      new MutationObserver(chips).observe(box, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    }
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', boot); }
+  else { boot(); }
 })();

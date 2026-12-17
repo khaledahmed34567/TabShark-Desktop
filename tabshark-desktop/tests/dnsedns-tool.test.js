@@ -22,7 +22,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack54.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack54.js', 'pack-dns-edns.js']) w.eval(read(f));
   return w;
 }
 const q = (no, src, edns) => ({ no, len: 80, m: { ipSrc: src, ipDst: '8.8.8.8', dnsNames: ['a.example'],

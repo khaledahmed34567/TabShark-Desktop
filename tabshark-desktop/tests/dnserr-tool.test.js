@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack46.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack46.js', 'pack-dnserrors.js']) w.eval(read(f));
   return w;
 }
 const reply = (no, ipSrc, rc, rcn) => ({ no, len: 80, m: { ipv: 4, ipSrc, ipDst: '10.0.0.5', dns: { id: 1, qr: 1, rc, rcn, qtype: 'A' } } });

@@ -67,7 +67,7 @@
     'Requests': 'الطلبات',
     'Saved filters': 'الفلاتر المحفوظة',
     'Save current filter': 'احفظ الفلتر الحالي',
-    'No saved filters yet.': 'لا توجد فلاتر محفوظة بعد.',
+    'No saved filters yet.': 'لا توجد فلاتر محفوظة بعد.', 'Saved filters changed in another tab.': 'تم تغيير الفلاتر المحفوظة في تبويب آخر.',
     'Type a filter first.': 'اكتب فلترًا أولًا.',
     'Filter saved.': 'تم حفظ الفلتر.',
     'Delete': 'حذف',
@@ -78,6 +78,19 @@
   };
   var lang = function () { try { return localStorage.getItem('tabshark.lang') === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; } };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
+
+  /* The Problems list builds the same sentences the packet list's Information column does, so it
+     reads the same dictionary that column reads. Captured values (addresses, ports, the arrow
+     between endpoints) come back exactly as captured. */
+  var arw = function (name, s) {
+    try {
+      var I = window.TabSharkI18n, f = I && I[name];
+      if (f) { var a = f(s); if (a) return a; }
+      var P = window.TabSharkTreeAr, g = P && P[name];
+      if (g) { var b = g(s); if (b) return b; }
+    } catch (e) {}
+    return s;
+  };
 
   var esc = function (s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
   var fmtBytes = function (n) { return n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB'; };
@@ -100,7 +113,7 @@
 
   /* ----------------------------- statistics ------------------------------- */
   function stats(packets) {
-    var byProto = {}, conv = {}, bytes = 0, prob = { retrans: 0, reset: 0, other: 0 }, dns = {}, http = {}, sni = {};
+    var byProto = {}, conv = {}, bytes = 0, prob = { retrans: 0, reset: 0, other: 0 }, dns = {}, http = {}, sni = {}, httpRepeats = 0;
     var bump = function (o, k) { o[k] = (o[k] || 0) + 1; };
     packets.forEach(function (p) {
       var m = p.m, k = m.proto || 'Other';
@@ -114,7 +127,9 @@
         v.packets++; v.bytes += p.origLen;
       }
       (m.dnsNames || []).forEach(function (n) { if (n) bump(dns, n); });
-      if (m.method && m.host) bump(http, m.host);
+      /* The same request seen twice is one request; the repeat is already counted as a problem below. */
+      if (m.method && m.retrans) httpRepeats++;
+      else if (m.method && m.host) bump(http, m.host);
       if (m.sni) bump(sni, m.sni);
       if (m.error) {
         if (m.retrans) prob.retrans++; else if (m.errKind === 'TCP Reset') prob.reset++; else prob.other++;
@@ -126,7 +141,7 @@
       .sort(function (x, y) { return y.bytes - x.bytes || (x.name < y.name ? -1 : 1); }).slice(0, 8);
     var dur = packets.length ? packets[packets.length - 1].rel_t - packets[0].rel_t : 0;
     var list = function (o) { return Object.keys(o).map(function (k) { return { name: k, count: o[k] }; }).sort(function (x, y) { return y.count - x.count || (x.name < y.name ? -1 : 1); }).slice(0, 10); };
-    return { hosts: { dns: list(dns), http: list(http), sni: list(sni) }, packets: packets.length, bytes: bytes, duration: dur, protos: protos, top: top, problems: prob };
+    return { hosts: { dns: list(dns), http: list(http), sni: list(sni) }, httpRepeats: httpRepeats, packets: packets.length, bytes: bytes, duration: dur, protos: protos, top: top, problems: prob };
   }
 
   /* ---------------------------- stream follow ----------------------------- */
@@ -282,6 +297,7 @@
     if (s.top.length) L.push('Top conversation: ' + s.top[0].name + ' (' + s.top[0].packets + ' packets, ' + s.top[0].bytes + ' bytes)');
     var pr = s.problems;
     L.push('Problems: ' + pr.retrans + ' retransmissions, ' + pr.reset + ' resets, ' + pr.other + ' other');
+    if (s.httpRepeats) L.push('Repeated HTTP requests not counted: ' + s.httpRepeats);
     ['dns', 'http', 'sni'].forEach(function (k) {
       if (s.hosts[k].length) L.push({ dns: 'DNS names', http: 'HTTP hosts', sni: 'TLS server names' }[k] + ': ' + s.hosts[k].map(function (h) { return h.name + ' (' + h.count + ')'; }).join(', '));
     });
@@ -363,14 +379,46 @@
     },
     remove: function (f) { SavedFilters.save(SavedFilters.load().filter(function (x) { return x !== f; })); }
   };
+  /* The saved filters live in localStorage, which every tab of the app shares. A change made in another tab
+     reaches this one only as a storage event, and nothing was listening, so an open list kept showing what was
+     true when it was drawn: filters deleted in one tab still there, filters saved in one tab missing from the
+     other. This is the notice, and it redraws the open list in place. */
+  var filterRedraw = null;
+  try {
+    window.addEventListener('storage', function (e) {
+      if (!e || (e.key !== FKEY && e.key !== null)) return;
+      if (!filterRedraw) return;
+      try { filterRedraw(); } catch (x) { /* none */ }
+    });
+  } catch (e) { /* no storage events here */ }
   function showFilters() {
+    var el = null;
     var render = function () {
+      /* A redraw can land while the person is standing on a row, so remember where focus was and put it back. */
+      var had = document.activeElement;
+      var fi = had && had.getAttribute ? had.getAttribute('data-fi') : null;
+      /* Follow the filter, not the slot: another tab may have inserted a row above it. */
+      var fname = (fi !== null && had.textContent) ? had.textContent : null;
+      var fd = had && had.getAttribute ? had.getAttribute('data-fdel') : null;
+      var fs = !!(had && had.hasAttribute && had.hasAttribute('data-fsave'));
       var l = SavedFilters.load();
       var body = '<div class="xactions"><button class="btn" type="button" data-fsave>' + t('Save current filter') + '</button></div>' +
         (l.length ? '<ul class="xflist">' + l.map(function (f, i) {
           return '<li><button class="xfapply" type="button" data-fi="' + i + '" dir="ltr">' + esc(f) + '</button><button class="x" type="button" data-fdel="' + i + '" aria-label="' + esc(t('Delete')) + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></li>';
         }).join('') + '</ul>' : '<p>' + t('No saved filters yet.') + '</p>');
-      var el = dialog('xfilters', t('Saved filters'), body);
+      el = dialog('xfilters', t('Saved filters'), body);
+      /* Only a list that is actually on screen can be stale, so the redraw stops watching once it is closed. */
+      filterRedraw = function () {
+        if (!el || !el.isConnected) { filterRedraw = null; return; }
+        render();
+        try { if (App && App.toast) App.toast(t('Saved filters changed in another tab.')); } catch (x) { /* none */ }
+      };
+      var back = null;
+      if (fname !== null) { var cands = el.querySelectorAll('[data-fi]'); for (var ci = 0; ci < cands.length; ci++) { if (cands[ci].textContent === fname) { back = cands[ci]; break; } } }
+      if (!back && fi !== null) back = el.querySelector('[data-fi="' + fi + '"]');
+      if (!back && fd !== null) back = el.querySelector('[data-fdel="' + fd + '"]');
+      if (!back && fs) back = el.querySelector('[data-fsave]');
+      if (back) { try { back.focus(); } catch (x) { /* none */ } }
       el.querySelector('[data-fsave]').addEventListener('click', function () {
         var cur = App.state.filterText;
         if (!cur) { App.toast(t('Type a filter first.'), true); return; }
@@ -531,7 +579,7 @@
     if (!App.state.packets.length) return;
     var body = list.length ? '<table class="xtable xprob"><thead><tr><th class="num">No.</th><th>' + t('Kind') + '</th><th>' + t('Info') + '</th></tr></thead><tbody>' +
       list.map(function (r) {
-        return '<tr data-xno="' + r.no + '"><td class="num">' + r.no + '</td><td>' + esc(t(r.kind)) + '</td><td class="mono" dir="ltr">' + esc(r.info) + '</td></tr>';
+        return '<tr data-xno="' + r.no + '"><td class="num">' + r.no + '</td><td>' + esc(arw('proto', t(r.kind))) + '</td><td class="mono"' + (lang() === 'ar' ? ' dir="rtl"' : ' dir="ltr"') + '>' + esc(arw('info', r.info)) + '</td></tr>';
       }).join('') + '</tbody></table>' : '<p>' + t('No problems found.') + '</p>';
     var el = dialog('xprob', t('Problems list'), body);
     el.addEventListener('click', function (ev) {

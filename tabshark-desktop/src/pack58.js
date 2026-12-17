@@ -1,113 +1,141 @@
-/* TabShark pack 58 (web + desktop): save the packets you filtered as a real capture file.
-   A reader narrows a capture down to the packets that matter and then has no way to hand those
-   packets to anyone: a screenshot of a packet list is not evidence. This writes the packets that
-   match the current filter into a standard .pcap on the device, which opens in Wireshark and in
-   this app. Nothing is uploaded and the capture already open is not changed. */
+/* TabShark pack 58 (web + desktop): redirects, connection churn, low source ports, devices that only
+   listen or only talk, and devices that show up late. */
 (function () {
   'use strict';
-  var App = window.TabSharkInternals;
   var T = {};
-  var TT = (window.TabSharkToolbox && window.TabSharkToolbox.t) || function (s) { return s; };
-  var FSI = '\u2068', PDI = '\u2069';
-  function tr(s) { return TT(s); }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  var SYN = 0x02, ACK = 0x10;
+  function ep(m, a, b) { return (m[a] || '?') + ':' + (m[b] || 0); }
+  function rel(p) { return typeof p.rel_t === 'number' ? p.rel_t : 0; }
+  function isLocal(ip) { return /^(10\.|192\.168\.|172\.(1[6-9]|2[0-9]|3[01])\.)/.test(ip || ''); }
 
-  /* the packets the user is looking at: the filtered view when there is one, else everything */
-  T.selected = function (st) {
-    var P = (st && st.packets) || [];
-    if (st && st.view && st.view.length && st.view.length !== P.length) {
-      return st.view.map(function (i) { return P[i]; }).filter(Boolean);
-    }
-    return P.slice();
+  /* A 3xx answer sends the browser somewhere else. Grouped by server. */
+  T.httpredir = function (P) {
+    var st = {}, order = [], nAll = 0;
+    P.forEach(function (p, i) {
+      var m = p.m || {};
+      if (!(m.status >= 300 && m.status < 400)) return;
+      var k = m.ipSrc || '?';
+      var r = st[k]; if (!r) { r = st[k] = { k: k, n: 0, codes: {}, idx: i, no: p.no }; order.push(k); }
+      r.n++; r.codes[m.status] = 1; nAll++;
+    });
+    var rows = order.map(function (k) { return st[k]; }).sort(function (a, b) { return b.n - a.n; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) { return { c: [r.k, r.n, Object.keys(r.codes).sort().join(', ')], idx: r.idx, no: r.no }; }),
+      sum: [['Redirect answers', nAll], ['Servers', rows.length]],
+      emptyNote: 'No HTTP redirects in this capture.'
+    };
   };
 
-  /* a classic pcap: one global header, then per packet a 16-byte record and the frame bytes */
-  T.buildPcap = function (packets, link) {
-    var n = packets.length, total = 24, i;
-    for (i = 0; i < n; i++) total += 16 + (packets[i].data ? packets[i].data.length : 0);
-    var out = new Uint8Array(total), dv = new DataView(out.buffer), o = 0;
-    dv.setUint32(o, 0xa1b2c3d4, false); o += 4;      /* magic, big endian */
-    dv.setUint16(o, 2, false); o += 2;               /* version major */
-    dv.setUint16(o, 4, false); o += 2;               /* version minor */
-    dv.setUint32(o, 0, false); o += 4;               /* thiszone */
-    dv.setUint32(o, 0, false); o += 4;               /* sigfigs */
-    dv.setUint32(o, 262144, false); o += 4;          /* snaplen */
-    dv.setUint32(o, link || 1, false); o += 4;       /* link type: 1 = Ethernet */
-    for (i = 0; i < n; i++) {
-      var p = packets[i], d = p.data || new Uint8Array(0);
-      dv.setUint32(o, p.sec || 0, false); o += 4;
-      dv.setUint32(o, p.nsec || 0, false); o += 4;
-      dv.setUint32(o, p.capLen || d.length, false); o += 4;
-      dv.setUint32(o, p.origLen || d.length, false); o += 4;
-      out.set(d, o); o += d.length;
-    }
-    return out;
+  /* Many separate connections from one client to the same service: a script, a scan, or a client
+     that cannot keep a connection open. Listed from 8 connection attempts. */
+  T.churn = function (P) {
+    var st = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}, t = m.tcp;
+      if (!t || !(t.flags & SYN) || (t.flags & ACK)) return;
+      var k = (m.ipSrc || '?') + ' > ' + ep(m, 'ipDst', 'dp');
+      var r = st[k]; if (!r) { r = st[k] = { k: k, ports: {}, n: 0, idx: i, no: p.no }; order.push(k); }
+      r.n++; r.ports[m.sp] = 1;
+    });
+    var rows = order.map(function (k) { return st[k]; }).filter(function (r) { return Object.keys(r.ports).length >= 8; }).sort(function (a, b) { return b.n - a.n; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) { return { c: [r.k, r.n, Object.keys(r.ports).length], idx: r.idx, no: r.no }; }),
+      sum: [['Busy client-service pairs', rows.length]],
+      emptyNote: 'No client opens an unusual number of separate connections to one service.'
+    };
   };
 
-  /* the name a reader sees in the field: the capture's own name, no suffix yet */
-  T.baseName = function (name) {
-    var base = String(name || '').replace(/^.*[\\/]/, '').replace(/\.pcap(?:ng)?$/i, '').replace(/[^\w\u0600-\u06FF .-]/g, '').trim();
-    if (!base) base = 'tabshark';
-    return base;
-  };
-  /* and the file that actually gets written: "lab-session" -> "lab-session-filtered-12.pcap".
-     It strips a suffix that is already there first, so a name that came from this same function
-     can be passed straight back in without ending up as ...-filtered-4-filtered-4.pcap. */
-  T.fileName = function (name, count) {
-    var base = T.baseName(String(name || '').replace(/-filtered(?:-\d+)?\.pcap$/i, ''));
-    return base + '-filtered' + (count ? '-' + count : '') + '.pcap';
+  /* Clients normally pick a high random source port. A new connection from a port below 1024 is
+     unusual: a tool that sets it by hand, or a firewall trick. */
+  T.lowsrc = function (P) {
+    var st = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}, t = m.tcp;
+      if (!t || !(t.flags & SYN) || (t.flags & ACK) || !(m.sp > 0 && m.sp < 1024)) return;
+      var k = (m.ipSrc || '?') + ' > ' + ep(m, 'ipDst', 'dp');
+      var r = st[k]; if (!r) { r = st[k] = { k: k, sp: m.sp, n: 0, idx: i, no: p.no }; order.push(k); }
+      r.n++;
+    });
+    var rows = order.map(function (k) { return st[k]; }).sort(function (a, b) { return b.n - a.n; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) { return { c: [r.k, r.sp, r.n], idx: r.idx, no: r.no }; }),
+      sum: [['Connections from low ports', rows.reduce(function (s, r) { return s + r.n; }, 0)]],
+      emptyNote: 'Every new connection here starts from a high source port.'
+    };
   };
 
-  T.summary = function (st) {
-    var all = (st && st.packets) || [], sel = T.selected(st);
-    return { all: all.length, sel: sel.length, filtered: sel.length !== all.length, link: (all[0] && all[0].link) || 1 };
+  /* Local devices seen only as a sender, or only as a receiver. Both are worth a look: a device that
+     never answers, or one nobody ever heard speak. Needs 3 or more packets. */
+  T.oneside = function (P) {
+    var snd = {}, rcv = {}, first = {};
+    P.forEach(function (p, i) {
+      var m = p.m || {};
+      if (m.ipSrc && isLocal(m.ipSrc)) { snd[m.ipSrc] = (snd[m.ipSrc] || 0) + 1; if (!first[m.ipSrc]) first[m.ipSrc] = i; }
+      if (m.ipDst && isLocal(m.ipDst)) { rcv[m.ipDst] = (rcv[m.ipDst] || 0) + 1; if (!first[m.ipDst]) first[m.ipDst] = i; }
+    });
+    var rows = [];
+    Object.keys(rcv).forEach(function (ip) { if (!snd[ip] && rcv[ip] >= 3) rows.push({ c: [ip, 'Only receives', rcv[ip]], idx: first[ip], no: P[first[ip]].no, n: rcv[ip] }); });
+    Object.keys(snd).forEach(function (ip) { if (!rcv[ip] && snd[ip] >= 3) rows.push({ c: [ip, 'Only sends', snd[ip]], idx: first[ip], no: P[first[ip]].no, n: snd[ip] }); });
+    rows.sort(function (a, b) { return b.n - a.n; });
+    return {
+      rows: rows.slice(0, 20),
+      sum: [['One-sided local devices', rows.length]],
+      emptyNote: 'Every local device here both sent and received.'
+    };
   };
 
-  T.panel = function () {
-    var st = App && App.state, s = T.summary(st);
-    if (!s.all) return '<p class="note">' + esc(tr('Open a capture first: this saves packets from the capture you have open.')) + '</p>';
-    var h = '<p class="note">' + esc(tr('This writes a real .pcap of the packets that match the filter. It opens in Wireshark and in this app, and it never leaves the device.')) + '</p>';
-    h += '<p>' + (s.filtered
-      ? esc(tr('The filter is on: {s} of {a} packets will be saved.').split('{s}').join(FSI + s.sel + PDI).split('{a}').join(FSI + s.all + PDI))
-      : esc(tr('No filter is on: all {a} packets will be saved.').split('{a}').join(FSI + s.all + PDI))) + '</p>';
-    h += '<label class="xfield"><span>' + esc(tr('File name')) + '</span><input data-sv-name type="text" value="' + esc(T.baseName(st.name) + '.pcap') + '" dir="ltr" spellcheck="false" autocomplete="off"></label>';
-    h += '<p><button class="btn" type="button" data-sv-save' + (s.sel ? '' : ' disabled') + '>' + esc(tr('Save these packets')) + '</button> <span class="note" data-sv-status></span></p>';
-    if (!s.filtered) h += '<p class="note">' + esc(tr('Tip: set a filter first and only the packets you are looking at get saved.')) + '</p>';
-    return h;
+  /* Devices whose first packet comes in the last half of the capture: they joined late or woke up.
+     Needs a capture of 10 seconds or more. */
+  T.latejoin = function (P) {
+    var first = {}, order = [], end = 0;
+    P.forEach(function (p, i) {
+      var m = p.m || {}, t = rel(p); if (t > end) end = t;
+      if (m.ipSrc && isLocal(m.ipSrc) && first[m.ipSrc] === undefined) { first[m.ipSrc] = { t: t, i: i, no: p.no }; order.push(m.ipSrc); }
+    });
+    var rows = [];
+    if (end >= 10) order.forEach(function (ip) { var f = first[ip]; if (f.t > end / 2) rows.push({ c: [ip, f.t.toFixed(1) + (document.documentElement.lang && String(document.documentElement.lang).slice(0, 2) === 'ar' ? ' \u062b\u0627\u0646\u064a\u0629' : ' s'), '#' + f.no], idx: f.i, no: f.no, t: f.t }); });
+    rows.sort(function (a, b) { return a.t - b.t; });
+    return {
+      rows: rows.slice(0, 20),
+      sum: [['Late arrivals', rows.length], ['Capture length (s)', end.toFixed(1)]],
+      emptyNote: 'Every local device was already talking in the first half of the capture, or the capture is under 10 seconds.'
+    };
   };
 
   window.TabSharkPack58 = T;
-  var TB = window.TabSharkToolbox; if (!TB || !App) return;
-  TB.addAR({
-    'Save the packets you filtered': 'احفظ الحزم التي صفّيتها',
-    'Open a capture first: this saves packets from the capture you have open.': 'افتح التقاطًا أولًا: هذه الأداة تحفظ حزمًا من الالتقاط المفتوح.',
-    'This writes a real .pcap of the packets that match the filter. It opens in Wireshark and in this app, and it never leaves the device.': 'تكتب هذه الأداة ملف .pcap حقيقيًا للحزم المطابقة للفلتر. يفتحه Wireshark وهذا التطبيق، ولا يغادر الجهاز.',
-    'The filter is on: {s} of {a} packets will be saved.': 'الفلتر مفعّل: ستُحفظ {s} حزمة من {a}.',
-    'No filter is on: all {a} packets will be saved.': 'لا فلتر مفعّل: ستُحفظ كل الحزم وعددها {a}.',
-    'File name': 'اسم الملف', 'Save these packets': 'احفظ هذه الحزم',
-    'Tip: set a filter first and only the packets you are looking at get saved.': 'نصيحة: ضع فلترًا أولًا فتُحفظ الحزم التي تنظر إليها فقط.',
-    'Saved': 'تم الحفظ', 'Nothing matched, so there is nothing to save.': 'لا شيء مطابق، فلا شيء يُحفظ.'
-  });
-  TB.register({ id: 'saveview', g: 'h', n: 'Save the packets you filtered', form: [], out: function () { return T.panel(); } });
-
-  document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('[data-sv-save]');
-    if (!b) return;
-    var main = b.closest('.xtbmain') || document;
-    var status = main.querySelector('[data-sv-status]');
-    var st = App.state, sel = T.selected(st);
-    if (!sel.length) { if (status) status.textContent = tr('Nothing matched, so there is nothing to save.'); return; }
-    var nameEl = main.querySelector('[data-sv-name]');
-    var name = T.fileName(nameEl ? nameEl.value : st.name, T.summary(st).filtered ? sel.length : 0);
-    var bytes = T.buildPcap(sel, (sel[0] && sel[0].link) || 1);
-    try {
-      var url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.tcpdump.pcap' }));
-      var a = document.createElement('a');
-      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 2000);
-      if (status) status.textContent = tr('Saved') + ' ' + name;
-    } catch (err) {
-      if (status) status.textContent = String((err && err.message) || err);
-    }
-  });
+  var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
+  var D = [
+    ['httpredir', 'Web redirects', 'تحويلات الويب',
+      ['Server', 'Answers', 'Codes'],
+      'A 3xx answer sends the browser somewhere else. Grouped by server, with the codes it used.',
+      'إجابة 3xx ترسل المتصفح إلى مكان آخر. مجمعة حسب الخادم مع الرموز المستخدمة.',
+      { 'Server': 'الخادم', 'Answers': 'الإجابات', 'Codes': 'الرموز', 'Redirect answers': 'إجابات تحويل', 'Servers': 'الخوادم',
+        'No HTTP redirects in this capture.': 'لا تحويلات HTTP في هذا الالتقاط.' }],
+    ['churn', 'Many connections to one service', 'اتصالات كثيرة بخدمة واحدة',
+      ['Client and service', 'Attempts', 'Source ports'],
+      'Many separate connections from one client to the same service: a script, a scan, or a client that cannot keep a connection open. Listed from 8 different source ports.',
+      'اتصالات منفصلة كثيرة من عميل واحد إلى الخدمة نفسها: سكربت أو فحص أو عميل لا يستطيع إبقاء اتصاله مفتوحاً. تُعرض من 8 منافذ مصدر مختلفة.',
+      { 'Client and service': 'العميل والخدمة', 'Attempts': 'المحاولات', 'Source ports': 'منافذ المصدر', 'Busy client-service pairs': 'أزواج عميل وخدمة نشيطة',
+        'No client opens an unusual number of separate connections to one service.': 'لا عميل يفتح عدداً غير معتاد من الاتصالات المنفصلة بخدمة واحدة.' }],
+    ['lowsrc', 'New connections from low ports', 'اتصالات جديدة من منافذ منخفضة',
+      ['Connection', 'Source port', 'Attempts'],
+      'Clients normally pick a high random source port. A new connection from a port below 1024 is unusual: a tool that sets it by hand, or a firewall trick.',
+      'العملاء يختارون عادةً منفذ مصدر عشوائياً مرتفعاً. اتصال جديد من منفذ أقل من 1024 غير معتاد: أداة تحدده يدوياً أو حيلة جدار ناري.',
+      { 'Connection': 'الاتصال', 'Source port': 'منفذ المصدر', 'Attempts': 'المحاولات', 'Connections from low ports': 'اتصالات من منافذ منخفضة',
+        'Every new connection here starts from a high source port.': 'كل اتصال جديد هنا يبدأ من منفذ مصدر مرتفع.' }],
+    ['oneside', 'Devices that only listen or only talk', 'أجهزة تسمع فقط أو تتكلم فقط',
+      ['Device', 'Role', 'Packets'],
+      'Local devices seen only sending, or only receiving. A device that never answers, or one nobody ever heard speak, is worth a look. Needs 3 or more packets.',
+      'أجهزة محلية ظهرت تُرسل فقط أو تستقبل فقط. جهاز لا يرد أبداً أو جهاز لم يسمع أحد صوته يستحق نظرة. يلزم 3 حزم أو أكثر.',
+      { 'Device': 'الجهاز', 'Role': 'الدور', 'Packets': 'الحزم', 'Only receives': 'يستقبل فقط', 'Only sends': 'يرسل فقط',
+        'One-sided local devices': 'أجهزة محلية أحادية الجانب',
+        'Every local device here both sent and received.': 'كل جهاز محلي هنا أرسل واستقبل.' }],
+    ['latejoin', 'Devices that showed up late', 'أجهزة ظهرت متأخرة',
+      ['Device', 'First heard at', 'First'],
+      'Local devices whose first packet falls in the second half of the capture: they joined late or woke up. Needs a capture of 10 seconds or more.',
+      'أجهزة محلية تقع أول حزمة لها في النصف الثاني من الالتقاط: انضمت متأخرة أو استيقظت. يلزم التقاط من 10 ثوانٍ أو أكثر.',
+      { 'Device': 'الجهاز', 'First heard at': 'أول ظهور عند', 'First': 'الأول', 'Late arrivals': 'القادمون متأخرين', 'Capture length (s)': 'طول الالتقاط (ث)',
+        'Every local device was already talking in the first half of the capture, or the capture is under 10 seconds.': 'كل جهاز محلي كان يتحدث في النصف الأول من الالتقاط، أو أن الالتقاط أقصر من 10 ثوانٍ.' }]
+  ];
+  D.forEach(function (d) { KIT.define({ id: 'p58' + d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] }); });
 })();

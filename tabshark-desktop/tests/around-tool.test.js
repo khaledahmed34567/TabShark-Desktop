@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack61.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack61.js', 'pack-around-packet.js']) w.eval(read(f));
   return w;
 }
 const pk = (no, t, src, dst) => ({ no, rel_t: t, sec: 1700030000 + t, nsec: 0, capLen: 60, origLen: 60, data: new Uint8Array(60),

@@ -1,67 +1,172 @@
-/* TabShark pack 55 (web + desktop): where the time went before the first byte arrived.
-   A slow page is three waits in a row - the TCP handshake, the TLS handshake and the server thinking
-   before it answers - and each one has its own tool, so nobody sees them together. This table
-   measures all three on the same connection and puts them in one row, so the wait that actually
-   costs the time is visible instead of being argued about. */
+/* TabShark pack 55 (web + desktop): wake-on-LAN knocks, connections cut off at hello, names
+   asked for IPv6, devices announcing their own address, and unreachable answers. */
 (function () {
   'use strict';
   var T = {};
+  var SYN = 0x02, ACK = 0x10, RST = 0x04;
+  function rel(p) { return typeof p.rel_t === 'number' ? p.rel_t : (p.sec || 0) + (p.nsec || 0) / 1e9; }
+  function ep(m, a, b) { return (m[a] || '?') + ':' + (m[b] || 0); }
 
-  function ms(a, b) { return Math.round((b - a) * 1000 * 10) / 10; }
-
-  T.phases = function (P) {
-    var by = {}, order = [];
+  /* A magic packet to UDP 7 or 9 wakes a sleeping machine. Seeing one means someone or something
+     is waking devices remotely. */
+  T.wol = function (P) {
+    var st = {}, order = [], nAll = 0;
     P.forEach(function (p, i) {
-      var m = p.m || {}, t = m.tcp;
-      if (!t || !m.sp || !m.dp) return;
-      var a = (m.ipSrc || '?') + ':' + m.sp, b = (m.ipDst || '?') + ':' + m.dp;
-      var key = a < b ? a + '|' + b : b + '|' + a;
-      var r = by[key];
-      if (!r) { r = by[key] = { key: key, srv: '', client: '', syn: null, conn: null, hello: null, tls: null, req: null, resp: null, idx: i, no: p.no }; order.push(key); }
-      var f = t.flags || 0, from = m.ipSrc + ':' + m.sp;
-      /* the side that sent the first SYN is the client, whichever way the two endpoints sort */
-      if ((f & 2) && !(f & 16)) {
-        if (r.syn === null) { r.syn = p.rel_t; r.client = from; r.srv = m.ipDst + ':' + m.dp; r.idx = i; r.no = p.no; }
-        return;
-      }
-      if ((f & 18) === 18 && r.syn !== null && r.conn === null && from === r.srv) {
-        r.conn = ms(r.syn, p.rel_t);
-        return;
-      }
-      var info = m.info || '';
-      if (/Client Hello/i.test(info) && r.hello === null) { r.hello = p.rel_t; return; }
-      if (/Server Hello/i.test(info) && r.hello !== null && r.tls === null) { r.tls = ms(r.hello, p.rel_t); return; }
-      if (!(t.len || 0)) return;
-      if (from === r.client) { r.req = p.rel_t; return; }
-      if (from === r.srv && r.req !== null && r.resp === null) { r.resp = ms(r.req, p.rel_t); r.idx = i; r.no = p.no; }
+      var m = p.m || {};
+      if (m.dp !== 7 && m.dp !== 9) return;
+      var k = (m.ipDst || m.ethDst || '?');
+      var r = st[k];
+      if (!r) { r = st[k] = { t: k, from: m.ipSrc || m.ethSrc || '?', n: 0, idx: i, no: p.no }; order.push(k); }
+      r.n++; nAll++;
     });
-    var rows = order.map(function (k) { return by[k]; }).filter(function (r) { return r.srv && (r.conn !== null || r.tls !== null || r.resp !== null); });
-    rows.sort(function (x, y) { return ((y.conn || 0) + (y.tls || 0) + (y.resp || 0)) - ((x.conn || 0) + (x.tls || 0) + (x.resp || 0)); });
-    function avg(f) { var s = 0, n = 0; rows.forEach(function (r) { if (r[f] !== null) { s += r[f]; n++; } }); return n ? Math.round(s / n * 10) / 10 : '-'; }
+    var rows = order.map(function (k) { return st[k]; });
     return {
-      sum: [['Connections measured', rows.length], ['Average handshake (ms)', avg('conn')],
-        ['Average TLS (ms)', avg('tls')], ['Average wait for the answer (ms)', avg('resp')]],
-      rows: rows.map(function (r) {
-        return { c: [r.srv, r.conn === null ? '-' : r.conn, r.tls === null ? '-' : r.tls, r.resp === null ? '-' : r.resp], idx: r.idx, no: r.no };
+      rows: rows.slice(0, 20).map(function (r) {
+        return { c: [r.t, r.from, r.n], idx: r.idx, no: r.no };
       }),
-      emptyNote: 'No TCP connection in this capture completed a handshake, a TLS handshake or an answer, so there is no wait to measure.'
+      sum: [['Wake packets', nAll], ['Targets', rows.length]],
+      emptyNote: 'No wake-on-LAN packets in this capture. Nothing is being woken remotely.'
+    };
+  };
+
+  /* A handshake that finishes and then dies with a reset before any data is a caller that
+     changed its mind at the last moment, or a service refusing right after saying hello. */
+  T.rstearly = function (P) {
+    var fl = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}, tc = m.tcp; if (!tc) return;
+      var a = ep(m, 'ipSrc', 'sp'), b = ep(m, 'ipDst', 'dp');
+      var k = a < b ? a + '|' + b : b + '|' + a;
+      var r = fl[k];
+      if (!r) { r = fl[k] = { k: k, syn: false, open: false, data: 0, rst: '', rstNo: 0, idx: i, no: p.no }; order.push(k); }
+      var f = tc.flags || 0;
+      if (f & SYN) r.syn = true;
+      else if (r.syn) r.open = true;
+      if (tc.len > 0) r.data += tc.len;
+      if ((f & RST) && !(f & SYN) && r.open && !r.data && !r.rst) { r.rst = m.ipSrc || '?'; r.rstNo = p.no; r.rstIdx = i; }
+    });
+    var rows = order.map(function (k) { return fl[k]; }).filter(function (r) { return r.rst; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) {
+        return { c: [r.k.split('|')[0] + ' <> ' + r.k.split('|')[1], r.rst, '#' + r.rstNo], idx: r.rstIdx, no: r.rstNo };
+      }),
+      sum: [['Connections cut at hello', rows.length]],
+      emptyNote: 'No connection here was reset right after its handshake. Hellos led somewhere.'
+    };
+  };
+
+  /* AAAA questions ask for a name's IPv6 address. Lots of them mean devices are ready for IPv6
+     even where the network is not. */
+  T.v6names = function (P) {
+    var st = {}, order = [], nAll = 0;
+    P.forEach(function (p, i) {
+      var m = p.m || {};
+      if (!m.dns || m.dns.qr || (m.dns.qtype !== 28 && m.dns.qtype !== 'AAAA')) return;
+      var names = (m.dnsNames || []).join(' ') || '-';
+      var r = st[names];
+      if (!r) { r = st[names] = { n: names, q: 0, idx: i, no: p.no }; order.push(names); }
+      r.q++; nAll++;
+    });
+    var rows = order.map(function (k) { return st[k]; });
+    rows.sort(function (a, b) { return b.q - a.q; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) {
+        return { c: [r.n, r.q], idx: r.idx, no: r.no };
+      }),
+      sum: [['IPv6 address questions', nAll], ['Names asked for', rows.length]],
+      emptyNote: 'No IPv6 address questions in this capture. Devices are living on IPv4.'
+    };
+  };
+
+  /* A gratuitous ARP is a device answering a question nobody asked, claiming its own address
+     out loud. One is a device announcing itself; repeats can mean an address fight. */
+  T.garp = function (P) {
+    var st = {}, order = [], nAll = 0;
+    P.forEach(function (p, i) {
+      var m = p.m || {};
+      if ((m.proto || '').indexOf('ARP') !== 0 && (m.protos || []).indexOf('arp') < 0) return;
+      var inf = m.info || '';
+      var q = /Who has ([0-9.]+)\?\s*Tell ([0-9.]+)/i.exec(inf);
+      var g = /Gratuitous ARP for ([0-9.]+)/i.exec(inf);
+      var target = (q && q[1] === q[2]) ? q[1] : (g ? g[1] : '');
+      if (!target) return;
+      var r = st[target];
+      if (!r) { r = st[target] = { t: target, from: m.ethSrc || '?', n: 0, idx: i, no: p.no }; order.push(target); }
+      r.n++; nAll++;
+    });
+    var rows = order.map(function (k) { return st[k]; });
+    rows.sort(function (a, b) { return b.n - a.n; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) {
+        return { c: [r.t, r.from, r.n], idx: r.idx, no: r.no };
+      }),
+      sum: [['Self-announcements', nAll], ['Addresses announced', rows.length]],
+      emptyNote: 'No gratuitous ARP here. Nobody announced their own address.'
+    };
+  };
+
+  /* An ICMP unreachable answer is the network saying "nobody home" for a knock: a closed port,
+     a missing host, a filtered path. */
+  T.unreach = function (P) {
+    var st = {}, order = [], nAll = 0;
+    P.forEach(function (p, i) {
+      var m = p.m || {};
+      if ((m.proto || '').indexOf('ICMP') !== 0) return;
+      if (!/unreachable/i.test(m.info || '')) return;
+      var k = (m.ipSrc || '?');
+      var r = st[k];
+      if (!r) { r = st[k] = { from: k, n: 0, idx: i, no: p.no }; order.push(k); }
+      r.n++; nAll++;
+    });
+    var rows = order.map(function (k) { return st[k]; });
+    rows.sort(function (a, b) { return b.n - a.n; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) {
+        return { c: [r.from, r.n, '#' + r.no], idx: r.idx, no: r.no };
+      }),
+      sum: [['Unreachable answers', nAll], ['Sources', rows.length]],
+      emptyNote: 'No unreachable answers in this capture. Every knock found someone home.'
     };
   };
 
   window.TabSharkPack55 = T;
   var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
-  KIT.define({
-    id: 'phases',
-    n: 'Where the time went before the first byte',
-    ar: 'أين ذهب الوقت قبل وصول أول بايت',
-    cols: ['Server', 'Handshake (ms)', 'TLS (ms)', 'Wait for answer (ms)'],
-    desc: 'A slow page is three waits in a row - the TCP handshake, the TLS handshake and the server thinking before it answers - and each has its own tool, so nobody sees them side by side. This table measures all three on the same connection and puts them in one row, slowest total first, so the wait that actually costs the time is visible instead of being argued about.',
-    descAr: 'الصفحة البطيئة ثلاثة انتظارات متتالية: مصافحة TCP، ومصافحة TLS، وتفكير الخادم قبل أن يجيب، ولكل واحد أداة مستقلة فلا يراها أحد جنبًا إلى جنب. يقيس هذا الجدول الثلاثة على الاتصال نفسه ويضعها في سطر واحد، الأبطأ مجموعًا أولاً، فيظهر الانتظار الذي يستهلك الوقت فعلاً بدل الجدال حوله.',
-    tr: {
-      'Server': 'الخادم', 'Handshake (ms)': 'المصافحة (م.ث)', 'TLS (ms)': 'TLS (م.ث)', 'Wait for answer (ms)': 'انتظار الإجابة (م.ث)',
-      'Connections measured': 'اتصالات مقاسة', 'Average handshake (ms)': 'متوسط المصافحة (م.ث)',
-      'Average TLS (ms)': 'متوسط TLS (م.ث)', 'Average wait for the answer (ms)': 'متوسط انتظار الإجابة (م.ث)'
-    },
-    fn: T.phases
-  });
+  var D = [
+    ['wol', 'Wake-on-LAN knocks', 'طرقات إيقاظ الأجهزة',
+      ['Target', 'Sent by', 'Packets'],
+      'A magic packet to UDP 7 or 9 wakes a sleeping machine. Seeing one means someone or something is waking devices remotely.',
+      'الحزمة السحرية إلى UDP 7 أو 9 توقظ جهازاً نائماً. رؤيتها تعني أن أحدهم يوقظ الأجهزة عن بُعد.',
+      { 'Target': 'الهدف', 'Sent by': 'أرسلها', 'Packets': 'الحزم',
+        'Wake packets': 'حزم الإيقاظ', 'Targets': 'الأهداف',
+        'No wake-on-LAN packets in this capture. Nothing is being woken remotely.': 'لا حزم إيقاظ في هذا الالتقاط. لا شيء يُوقظ عن بُعد.' }],
+    ['rstearly', 'Cut off at hello', 'قُطعت عند التحية',
+      ['Flow', 'Reset by', 'Reset at'],
+      'A handshake that finishes and then dies with a reset before any data is a caller that changed its mind at the last moment, or a service refusing right after saying hello.',
+      'مصافحة تكتمل ثم تموت بإعادة قبل أي بيانات تعني متصلاً غيّر رأيه في اللحظة الأخيرة، أو خدمة ترفض بعد أن قالت مرحباً.',
+      { 'Flow': 'التدفق', 'Reset by': 'أعادها', 'Reset at': 'الإعادة عند',
+        'Connections cut at hello': 'اتصالات قُطعت عند التحية',
+        'No connection here was reset right after its handshake. Hellos led somewhere.': 'لا اتصال هنا أُعيد بعد مصافحته مباشرة. التحيات قادت إلى شيء.' }],
+    ['v6names', 'Names asked for IPv6', 'أسماء يُسأل عنها لـIPv6',
+      ['Name', 'Questions'],
+      'AAAA questions ask for a name\'s IPv6 address. Lots of them mean devices are ready for IPv6 even where the network is not.',
+      'أسئلة AAAA تسأل عن عنوان IPv6 لاسم. كثرتها تعني أن الأجهزة جاهزة لـIPv6 حتى لو لم تكن الشبكة كذلك.',
+      { 'Name': 'الاسم', 'Questions': 'الأسئلة',
+        'IPv6 address questions': 'أسئلة عناوين IPv6', 'Names asked for': 'أسماء يُسأل عنها',
+        'No IPv6 address questions in this capture. Devices are living on IPv4.': 'لا أسئلة عناوين IPv6 في هذا الالتقاط. الأجهزة تعيش على IPv4.' }],
+    ['garp', 'Devices announcing their own address', 'أجهزة تعلن عنوانها بنفسها',
+      ['Address', 'From hardware', 'Announcements'],
+      'A gratuitous ARP is a device answering a question nobody asked, claiming its own address out loud. One is a device announcing itself; repeats can mean an address fight.',
+      'ARP المجاني هو جهاز يجيب عن سؤال لم يطرحه أحد، معلناً عنوانه بصوت عالٍ. واحدة تعني جهازاً يعلن عن نفسه؛ وتكرارها قد يعني نزاعاً على عنوان.',
+      { 'Address': 'العنوان', 'From hardware': 'من عتاد', 'Announcements': 'الإعلانات',
+        'Self-announcements': 'إعلانات ذاتية', 'Addresses announced': 'عناوين أُعلنت',
+        'No gratuitous ARP here. Nobody announced their own address.': 'لا ARP مجاني هنا. لا أحد أعلن عنوانه بنفسه.' }],
+    ['unreach', 'Nobody home (unreachable)', 'لا أحد في المنزل (عدم الوصول)',
+      ['Answered by', 'Answers', 'First'],
+      'An ICMP unreachable answer is the network saying "nobody home" for a knock: a closed port, a missing host, a filtered path.',
+      'إجابة ICMP بعدم الوصول هي قول الشبكة "لا أحد في المنزل" عن طرقة: منفذ مغلق، أو جهاز غائب، أو مسار مُرشَّح.',
+      { 'Answered by': 'أجاب', 'Answers': 'الإجابات', 'First': 'الأول',
+        'Unreachable answers': 'إجابات عدم الوصول', 'Sources': 'المصادر',
+        'No unreachable answers in this capture. Every knock found someone home.': 'لا إجابات عدم الوصول في هذا الالتقاط. كل طرقة وجدت أحداً.' }]
+  ];
+  D.forEach(function (d) { KIT.define({ id: 'p55' + d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] }); });
 })();

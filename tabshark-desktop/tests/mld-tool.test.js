@@ -71,7 +71,7 @@ async function loaded(lang, frames) {
     w.fetch = () => Promise.reject(new Error('blocked')); w.XMLHttpRequest = function () {};
   } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack-mld.js']) w.eval(read(f));
   const buf = pcap(frames);
   await w.TabSharkApp.loadBuffer(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), 'mld.pcap');
   for (let i = 0; i < 60 && !w.TabSharkInternals.state.packets.length; i++) await tick(50);

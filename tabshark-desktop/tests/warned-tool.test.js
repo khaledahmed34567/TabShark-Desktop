@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack53.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack53.js', 'pack-warnings.js']) w.eval(read(f));
   return w;
 }
 const warn = (no, src, kind) => ({ no, len: 90, m: { ipSrc: src, warn: true, warnKind: kind } });

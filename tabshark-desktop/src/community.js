@@ -18,7 +18,7 @@
     'Not found. They may not be findable, or the handle is wrong.': 'غير موجود. قد لا يسمح بالعثور عليه، أو المعرّف خطأ.',
     'That handle is taken.': 'هذا المعرّف مأخوذ.', 'Use 3 to 20 letters, numbers or _ (some names are reserved).': 'استخدم من 3 إلى 20 حرفًا أو رقمًا أو _ (بعض الأسماء محجوزة).',
     'Enter a display name.': 'اكتب الاسم الظاهر.', 'Something went wrong. Try again.': 'حدث خطأ. حاول مرة أخرى.', 'Verify your email first.': 'أكّد بريدك الإلكتروني أولًا.',
-    'Sign in first.': 'سجّل الدخول أولًا.', 'Done.': 'تم.', 'Followed.': 'تمت المتابعة.', 'Open community': 'فتح المجتمع',
+    'Sign in first.': 'سجّل الدخول أولًا.', 'Sign in': 'تسجيل الدخول', 'Done.': 'تم.', 'Followed.': 'تمت المتابعة.', 'Open community': 'فتح المجتمع', 'Open the full community page': 'افتح صفحة المجتمع الكاملة',
     'Follow people by handle and send them capture analyses. Your email is never shown to anyone.': 'تابع الناس بمعرّفهم وأرسل لهم تحليلات الالتقاط. لا يظهر بريدك الإلكتروني لأي شخص.',
     'Leave the community and delete your handle and follow links?': 'مغادرة المجتمع وحذف معرّفك وروابط المتابعة؟', 'From my community': 'من مجتمعي',
     'People you follow or who follow you. They get the report invite by email. Your choice only.': 'من تتابعهم أو يتابعونك. تصلهم دعوة التقرير بالبريد. باختيارك فقط.'
@@ -79,12 +79,10 @@
   }
   function shell(body) {
     var old = $('xcommunity'); if (old) old.remove();
-    var el = document.createElement('div'); el.id = 'xcommunity'; el.className = 'xdlg';
-    /* the community is a full screen of the app window, not a floating card */
-    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog xcm-full" role="dialog" aria-modal="true" aria-label="' + esc(t('Community')) + '">' +
+    var el = document.createElement('div'); el.id = 'xcommunity'; el.className = 'xdlg xdlg-full';
+    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog xaccount xcm-full" role="dialog" aria-modal="true" aria-label="' + esc(t('Community')) + '">' +
       '<button class="x close" type="button" data-xclose aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-      '<div class="xcm-shell"><header class="xcm-head"><img class="xlogo" src="wordmark.png" alt="TabShark" height="26"><h2 class="xtitle">' + esc(t('Community')) + '</h2></header>' +
-      '<div id="xcm-body">' + body + '</div><div class="xmsg" id="xcm-msg" role="status"></div></div></div>';
+      '<img class="xlogo" src="wordmark.png" alt="TabShark" height="28"><h2 class="xtitle">' + esc(t('Community')) + '</h2>' + '<p class="note cm-page-link"><a href="/#/community" target="_blank" rel="noopener">' + esc(t('Open the full community page')) + '</a></p><div id="xcm-body">' + body + '</div><div class="xmsg" id="xcm-msg" role="status"></div></div>';
     document.body.appendChild(el);
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-xclose]')) { el.remove(); return; }
@@ -164,14 +162,20 @@
     } catch (e) { say(errText(e), false); } finally { if (b) b.disabled = false; }
   }
   function open() {
-    if (!A.session || !A.session()) { shell('<p class="note">' + esc(t('Sign in first.')) + '</p>'); return; }
+    if (!A.session || !A.session()) { shell('<p class="note">' + esc(t('Sign in first.')) + '</p><p><button class="btn primary" type="button" data-cm-signin>' + esc(t('Sign in')) + '</button></p>'); return; }
     shell('<p class="note">…</p>'); load();
   }
   /* Entry points: Toolbox > Session and notes, and a button in the Account dialog. */
   TB.register({ id: 'community', g: 's', n: 'Community', form: [], out: function () {
-    return '<p>' + esc(t('Follow people by handle and send them capture analyses. Your email is never shown to anyone.')) + '</p><p><button class="btn primary" type="button" data-community-open>' + esc(t('Open community')) + '</button></p>';
+    return '<p>' + esc(t('Follow people by handle and send them capture analyses. Your email is never shown to anyone.')) + '</p><p><button class="btn primary" type="button" data-community-open>' + esc(t('Open community')) + '</button> <a class="btn ghost" href="/#/community" target="_blank" rel="noopener">' + esc(t('Open the full community page')) + '</a></p>';
   } });
   document.addEventListener('click', function (e) {
+    if (e.target.closest && e.target.closest('[data-cm-signin]')) {
+      document.querySelectorAll('.xdlg').forEach(function (x) { x.remove(); });
+      var ab = document.getElementById('xb-account');
+      if (ab) ab.click(); else window.open('/#/auth', '_blank', 'noopener');
+      return;
+    }
     if (!e.target.closest || !e.target.closest('[data-community-open]')) return;
     document.querySelectorAll('.xdlg').forEach(function (x) { x.remove(); }); open();
   });
@@ -199,7 +203,7 @@
     var anchor = $('xb-profile') || $('btn-help'); if (!anchor || !anchor.parentNode || $('xb-community')) return;
     var b = document.createElement('button'); b.type = 'button'; b.id = 'xb-community'; b.className = 'btn ghost sm';
     b.innerHTML = ICON_PEOPLE + '<span>' + esc(t('Community')) + '</span>'; b.title = t('Community'); b.setAttribute('aria-label', t('Community'));
-    b.addEventListener('click', function () { document.querySelectorAll('.xdlg').forEach(function (x) { x.remove(); }); open(); });
+    b.addEventListener('click', function () { window.open('/#/community', '_blank', 'noopener'); });
     anchor.parentNode.insertBefore(b, anchor);
     setTimeout(refreshBadge, 2500); setInterval(refreshBadge, 300000);
   }

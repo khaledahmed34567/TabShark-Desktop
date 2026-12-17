@@ -1,99 +1,149 @@
-/* TabShark pack 66 (web + desktop): servers that made you wait.
-   "Why is this slow?" is usually a question about one far end, not about the capture. This measures,
-   for every server the capture talks to, how long each of its connections took to get its first
-   packet back, adds those waits up and ranks the servers by the wall-clock time they cost. The
-   worst single connection is shown next to the total so one bad connection is not hidden by many
-   fast ones. Read-only. */
+/* TabShark pack66: the protocol tree becomes one keyboard stop (feature 106).
+   106 the protocol tree is a single tab stop: it takes focus on its first item, the arrow keys
+       move between the visible items, Home and End jump to the first and last, and focus is kept
+       on the same item when a new packet rebuilds the tree.
+   The tree container itself leaves the tab order so the browser does not stop on it twice.
+   No-ops when the tree is absent. */
 (function () {
   'use strict';
-  var App = window.TabSharkInternals;
-  var T = {};
-  var TT = (window.TabSharkToolbox && window.TabSharkToolbox.t) || function (s) { return s; };
-  var FSI = '\u2068', PDI = '\u2069';
-  function tr(s) { return TT(s); }
-  function fill(tpl, vals) { var x = tr(tpl); Object.keys(vals || {}).forEach(function (k) { x = x.split('{' + k + '}').join(FSI + vals[k] + PDI); }); return x; }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function ts(p) { var t = p.rel_t != null ? p.rel_t : (p.ts != null ? p.ts : (p.time != null ? p.time : 0)); return Number(t) || 0; }
-  function r3(x) { return Math.round(x * 1000) / 1000; }
+  if (window.__ts66) { return; }
+  window.__ts66 = true;
 
-  /* per server: how many connections answered, how long the first reply took, summed and worst */
-  T.waits = function (packets, dissect) {
-    var convs = {}, order = [], i, p, m;
-    for (i = 0; i < packets.length; i++) {
-      p = packets[i]; m = dissect(p, false).m;
-      if (!m || !m.ipSrc || !m.ipDst) continue;
-      /* accept the connection by the transport underneath: the app labels a TCP connection that
-         carries an HTTP request as "HTTP" and a TLS one as "TLS", and those are the conversations
-         people actually open a web capture to look at */
-      var l4 = String(m.l4 || '').toLowerCase();
-      var isTcp = l4 ? (l4 === 'tcp') : (!!m.tcp || String(m.proto || '').toUpperCase() === 'TCP');
-      if (!isTcp) continue;
-      var a = m.ipSrc + ':' + m.sp, b = m.ipDst + ':' + m.dp;
-      var fwd = a <= b, key = fwd ? a + '|' + b : b + '|' + a;
-      if (!convs[key]) {
-        /* the server is the side on the lower port; when both are high ports, the side the client
-           sent to first is the server */
-        var srvFirst = Number(m.sp) <= Number(m.dp);
-        convs[key] = { key: key, server: srvFirst ? m.ipSrc : m.ipDst, srvPort: srvFirst ? m.sp : m.dp,
-                       client: srvFirst ? m.ipDst : m.ipSrc, t0: null, t1: 0, got: false };
-        order.push(key);
+  /* the ring carries the focus: no colour override, so the label stays readable in the light theme too */
+  var CSS = [
+    '#tree .trow:focus{outline:2px solid var(--accent-2,#38bdf8);outline-offset:-2px;',
+    'background:rgba(56,189,248,.14)}'
+  ].join('');
+
+  function style() {
+    if (document.getElementById('p66-style')) { return; }
+    var s = document.createElement('style');
+    s.id = 'p66-style';
+    s.textContent = CSS;
+    (document.head || document.documentElement).appendChild(s);
+  }
+
+  function treeEl() { return document.getElementById('tree'); }
+  function allRows(t) { return Array.prototype.slice.call(t.querySelectorAll('.trow')); }
+  function inClosedBranch(r) {
+    var p = r.parentElement;
+    while (p && p.id !== 'tree') {
+      if (p.classList && p.classList.contains('tkids')) {
+        var w = p.parentElement;
+        if (!(w && w.classList && w.classList.contains('open'))) { return true; }
       }
-      var c = convs[key], t = ts(p);
-      if (c.t0 === null || (t && t < c.t0)) c.t0 = t;
-      if (!c.got && m.ipSrc === c.server && String(m.sp) === String(c.srvPort)) { c.got = true; c.t1 = t; }
+      p = p.parentElement;
     }
-    var hosts = {}, list = [];
-    order.forEach(function (k) {
-      var c = convs[k];
-      if (!c.got || !(c.t1 >= c.t0)) return;
-      var w = c.t1 - c.t0;
-      var h = hosts[c.server] || (hosts[c.server] = { server: c.server, conns: 0, total: 0, worst: 0, worstPort: '' });
-      h.conns++; h.total += w;
-      if (w > h.worst) { h.worst = w; h.worstPort = c.srvPort; }
-    });
-    Object.keys(hosts).forEach(function (k) { list.push(hosts[k]); });
-    list.sort(function (x, y) { return (y.total - x.total) || (y.worst - x.worst); });
-    return list;
-  };
+    return false;
+  }
+  /* a branch that is collapsing still reports box rectangles for its children while it animates,
+     so visibility is decided by the open state of the branch as well */
+  function shown(r) { return !inClosedBranch(r) && !!(r.getClientRects().length && r.getBoundingClientRect().height > 0); }
+  function visible(t) { return allRows(t).filter(shown); }
 
-  T.render = function () {
-    var st = App.state || {}, packs = st.packets || [];
-    if (!packs.length) return '<p class="note">' + esc(tr('Open a capture first.')) + '</p>';
-    var rows = T.waits(packs, App.dissect);
-    if (!rows.length) return '<p class="note">' + esc(tr('No answered TCP connection in this capture, so there is no wait to measure.')) + '</p>';
-    var h = '<p class="note">' + esc(tr('Time from the first packet of a connection to the first packet that came back, added up per server. This is wall-clock time the user spent waiting on that far end.')) + '</p>';
-    h += '<table class="xtable"><tr><th>' + esc(tr('Server')) + '</th><th>' + esc(tr('Connections')) + '</th><th>' + esc(tr('Total wait')) + '</th><th>' + esc(tr('Worst one')) + '</th><th></th></tr>';
-    rows.slice(0, 25).forEach(function (r) {
-      h += '<tr><td class="mono">' + FSI + esc(r.server) + PDI + '</td><td>' + FSI + r.conns + PDI + '</td><td>' + FSI + r3(r.total) + ' s' + PDI + '</td><td>' + FSI + r3(r.worst) + ' s' + PDI + '</td>' +
-           '<td><button class="btn ghost sm" type="button" data-hw="' + esc(r.server) + '">' + esc(tr('Show only this')) + '</button></td></tr>';
-    });
-    h += '</table>';
-    var top = rows[0];
-    h += '<p><b>' + esc(fill('The slowest far end is {host}, {n} connections costing {sec} s in total.', { host: top.server, n: top.conns, sec: r3(top.total) })) + '</b></p>';
-    if (rows.length > 25) h += '<p class="note">' + esc(fill('Showing the {n} slowest of {total} servers.', { n: 25, total: rows.length })) + '</p>';
-    h += '<p class="note">' + esc(tr('A server at the top with many connections is usually a busy page loading from one place. A server at the top with one connection and a long wait is the one worth a second look.')) + '</p>';
-    return h;
-  };
+  var lastIndex = 0, inside = false, curVis = 0;
 
-  window.TabSharkPack66 = T;
+  function rove(t) {
+    var rows = allRows(t), vis = rows.filter(shown);
+    if (!vis.length) {
+      if (t.getAttribute('tabindex') !== '0') { t.setAttribute('tabindex', '0'); }
+      return;
+    }
+    if (t.getAttribute('tabindex') !== '-1') { t.setAttribute('tabindex', '-1'); }
+    var target = vis[Math.max(0, Math.min(vis.length - 1, lastIndex))];
+    for (var i = 0; i < rows.length; i++) {
+      var want = rows[i] === target ? '0' : '-1';
+      if (rows[i].getAttribute('tabindex') !== want) { rows[i].setAttribute('tabindex', want); }
+    }
+  }
 
-  var TB = window.TabSharkToolbox; if (!TB) return;
-  TB.addAR({
-    'Servers that made you wait': 'خوادم جعلتك تنتظر',
-    'Time from the first packet of a connection to the first packet that came back, added up per server. This is wall-clock time the user spent waiting on that far end.': 'الوقت من أول حزمة في الاتصال إلى أول حزمة رجعت، مجموعاً لكل خادم. هذا هو الوقت الحقيقي الذي انتظره المستخدم بسبب ذلك الطرف.',
-    'Open a capture first.': 'افتح ملف التقاط أولاً.',
-    'No answered TCP connection in this capture, so there is no wait to measure.': 'لا يوجد اتصال TCP تمت الإجابة عليه في هذا الملف، فلا يوجد انتظار لقياسه.',
-    'Server': 'الخادم', 'Connections': 'الاتصالات', 'Total wait': 'إجمالي الانتظار', 'Worst one': 'أطول انتظار',
-    'Show only this': 'اعرض هذا فقط',
-    'The slowest far end is {host}, {n} connections costing {sec} s in total.': 'أبطأ طرف هو {host}، وعدد الاتصالات {n} بتكلفة {sec} ثانية إجمالاً.',
-    'Showing the {n} slowest of {total} servers.': 'تُعرض أبطأ {n} من {total} خادماً.',
-    'A server at the top with many connections is usually a busy page loading from one place. A server at the top with one connection and a long wait is the one worth a second look.': 'الخادم في الأعلى باتصالات كثيرة هو عادةً صفحة مزدحمة تُحمّل من مكان واحد. الخادم في الأعلى باتصال واحد وانتظار طويل هو الذي يستحق نظرة ثانية.'
-  });
-  TB.register({ id: 'hostwait', g: 'h', n: 'Servers that made you wait', form: [], out: function () { return T.render(); } });
+  function focusRow(r) {
+    if (!r) { return; }
+    if (r.getAttribute('tabindex') !== '0') { r.setAttribute('tabindex', '0'); }
+    try { r.focus(); } catch (e) { /* ignore */ }
+  }
 
-  document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('[data-hw]');
-    if (!b) return;
-    try { App.setFilter('ip.addr == ' + b.getAttribute('data-hw')); } catch (err) {}
-  });
+  function step(t, delta) {
+    var vis = visible(t), cur = vis.indexOf(document.activeElement);
+    if (cur < 0) { cur = 0; }
+    var next = Math.max(0, Math.min(vis.length - 1, cur + delta));
+    focusRow(vis[next]);
+  }
+
+  function onKey(e) {
+    var t = treeEl();
+    if (!t || !e.target || !e.target.closest || !e.target.closest('#tree .trow')) { return; }
+    var vis, i;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      step(t, e.key === 'ArrowDown' ? 1 : -1);
+    } else if (e.key === 'Home' || e.key === 'End') {
+      vis = visible(t);
+      if (!vis.length) { return; }
+      focusRow(e.key === 'Home' ? vis[0] : vis[vis.length - 1]);
+    } else {
+      return;
+    }
+    e.preventDefault();
+    e.stopPropagation();
+  }
+
+  function onFocusIn(e) {
+    var t = treeEl();
+    if (!t) { return; }
+    inside = true;
+    var row = e.target && e.target.closest ? e.target.closest('#tree .trow') : null;
+    if (!row) { return; }
+    var vis = visible(t);
+    curVis = vis.indexOf(row);
+    if (curVis >= 0) { lastIndex = curVis; }
+    var rows = allRows(t);
+    for (var k = 0; k < rows.length; k++) {
+      var want = rows[k] === row ? '0' : '-1';
+      if (rows[k].getAttribute('tabindex') !== want) { rows[k].setAttribute('tabindex', want); }
+    }
+    /* keep the app's own selection model in step with the keyboard */
+    if (row.getAttribute('aria-selected') !== 'true' && row.click) { row.click(); }
+  }
+
+  function onFocusOut(e) {
+    var t = treeEl();
+    if (!t) { return; }
+    if (e.relatedTarget && t.contains(e.relatedTarget)) { return; }
+    inside = false;
+    /* a rebuild removes the focused row: put focus back on the tree instead of dropping it on the page */
+    var row = e.target && e.target.closest ? e.target.closest('#tree .trow') : null;
+    if (!row) { return; }
+    setTimeout(function () {
+      if (row.isConnected || document.activeElement !== document.body) { return; }
+      var vis = visible(t);
+      if (!vis.length) { return; }
+      focusRow(vis[Math.max(0, Math.min(vis.length - 1, lastIndex))]);
+    }, 0);
+  }
+
+  function boot() {
+    style();
+    var t = treeEl();
+    if (!t) { return; }
+    rove(t);
+    t.addEventListener('keydown', onKey, true);
+    t.addEventListener('focusin', onFocusIn, true);
+    t.addEventListener('focusout', onFocusOut, true);
+    if (window.MutationObserver) {
+      new MutationObserver(function () {
+        rove(t);
+        if (inside) {
+          var vis = visible(t);
+          if (vis.length) { focusRow(vis[Math.max(0, Math.min(vis.length - 1, lastIndex))]); }
+        }
+      }).observe(t, { childList: true, subtree: true });
+    }
+    /* the tree is rebuilt on every packet: keep one stop after that rebuild too */
+    document.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#plist')) { setTimeout(function () { rove(t); }, 0); }
+    }, true);
+  }
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', boot); }
+  else { boot(); }
 })();

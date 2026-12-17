@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack49.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack49.js', 'pack-dhcplease.js']) w.eval(read(f));
   return w;
 }
 const msg = (no, o) => ({ no, len: 340, m: { dhcp: Object.assign({ xid: 1, chaddr: '02:00:00:00:00:10', hostname: '',

@@ -1,54 +1,71 @@
-/* TabShark pack 38 (web + desktop): the IPv6 neighbours a capture shows, and whether each one
-   answered. Neighbour Solicitation and Neighbour Advertisement are how IPv6 binds an address to a
-   link-layer address: a host asks "who has X", the owner answers with its MAC. Read one by one the
-   question and the answer sit in different packets; this table puts each neighbour on one line and
-   shows whether the question was ever answered. */
+/* TabShark pack 38 (web): more plain-language terms, why the app looks the way it does, how to take a good capture. */
 (function () {
   'use strict';
-  var T = {};
-
-  T.neighbors = function (P) {
-    var order = [], byAddr = {}, asked = 0, answered = 0, routers = {};
-    P.forEach(function (p) {
-      var m = p.m || {};
-      if (!m.icmp6 || (m.icmp6.type !== 135 && m.icmp6.type !== 136) || !m.icmp6.target) return;
-      var a = m.icmp6.target, row = byAddr[a];
-      if (!row) { row = byAddr[a] = { addr: a, mac: '', asked: 0, answered: 0, router: 0, idx: P.indexOf(p), no: p.no }; order.push(a); }
-      if (m.icmp6.type === 135) { row.asked++; asked++; }
-      else {
-        row.answered++; answered++;
-        if (m.icmp6.mac) row.mac = m.icmp6.mac;
-        /* the flags field keeps Router in its top bit, Solicited and Override below it */
-        if (m.icmp6.flags & 4) { row.router = 1; routers[a] = true; }
-      }
-      /* only an advertisement carries the neighbour's own MAC; the option in a solicitation is
-         the asker's, so it must never be taken as the answer */
-    });
-    var rows = order.map(function (a) {
-      var r = byAddr[a];
-      return { c: [r.addr, r.mac, r.asked, r.answered, r.router], idx: r.idx, no: r.no, tr: [0, 1] };
-    });
-    var resolved = rows.filter(function (r) { return r.c[1]; }).length;
-    return {
-      /* addresses, a MAC and numbers only: the same table reads correctly in Arabic */
-      rows: rows,
-      sum: [['Neighbors seen', rows.length], ['Answered', resolved],
-        ['Never answered', rows.length - resolved], ['Announced as a router', Object.keys(routers).length]],
-      emptyNote: 'No Neighbor Solicitation or Neighbor Advertisement in this capture. They are sent inside the local link only, so a capture taken through a router or on a switched port that does not carry them will show none: look for ICMPv6 types 135 and 136.'
-    };
+  var TB = window.TabSharkToolbox; if (!TB) return;
+  var esc = TB.esc, t = TB.t;
+  var TERMS = [
+    ['ACK', 'A short packet that says "got it".', 'حزمة قصيرة تقول: وصل.'],
+    ['SYN', 'The first packet of a connection, asking to open it.', 'أول حزمة في الاتصال، تطلب فتحه.'],
+    ['Gateway', 'The device that leads out of your network, usually the router.', 'الجهاز الذي يخرج منه الخروج من شبكتك، وعادة هو الراوتر.'],
+    ['Firewall', 'The part that decides which connections are allowed.', 'الجزء الذي يقرر أي الاتصالات مسموح بها.'],
+    ['MTU', 'The largest packet a link will carry in one piece.', 'أكبر حزمة يحملها الرابط في قطعة واحدة.'],
+    ['Fragment', 'A packet split because it was too big for the link.', 'حزمة قُسّمت لأنها كانت أكبر من الرابط.'],
+    ['Certificate', 'The proof a server shows that it owns a name.', 'الدليل الذي يعرضه الخادم على أنه يملك الاسم.'],
+    ['Ephemeral port', 'The temporary door a client opens for one connection.', 'الباب المؤقت الذي يفتحه العميل لاتصال واحد.'],
+    ['Listener', 'A service waiting for connections on a port.', 'خدمة تنتظر الاتصالات على منفذ.'],
+    ['Session', 'One conversation between two devices, from start to finish.', 'محادثة واحدة بين جهازين من البداية إلى النهاية.'],
+    ['Throughput', 'How much data actually gets through per second.', 'كم بيانات تمر فعلاً في الثانية.'],
+    ['Baseline', 'What the network normally looks like, so a change stands out.', 'شكل الشبكة الطبيعي، حتى يظهر التغيير.'],
+    ['False positive', 'Something that looks wrong but is normal.', 'شيء يبدو خطأً وهو طبيعي.'],
+    ['Capture point', 'The place where the recording was taken, which decides what it can see.', 'المكان الذي أُخذ فيه التسجيل، وهو ما يحدد ما يمكن رؤيته.'],
+    ['Reverse DNS', 'Turning an address back into a name.', 'تحويل العنوان مرة أخرى إلى اسم.'],
+    ['Hop', 'One step from one network device to the next.', 'خطوة واحدة من جهاز شبكة إلى الذي يليه.']
+  ];
+  var TROUBLE = [
+    ['Why does one device appear as two?', 'A device can have an IPv4 address, an IPv6 address and a temporary one. That is the same device with three addresses.', 'لماذا يظهر جهاز واحد كجهازين؟', 'قد يكون للجهاز عنوان IPv4 وعنوان IPv6 وعنوان مؤقت. هذا نفس الجهاز بثلاثة عناوين.'],
+    ['Why is a name shown with no DNS lookup?', 'The name came from the encrypted connection itself, or the lookup happened before the capture started.', 'لماذا يظهر اسم بدون استعلام DNS؟', 'الاسم جاء من الاتصال المشفر نفسه، أو أن الاستعلام حدث قبل بدء الالتقاط.'],
+    ['Why does one tool count more packets than another?', 'Each tool counts only the packets it is about. A port tool ignores packets to other ports.', 'لماذا تعد أداة حزماً أكثر من أخرى؟', 'كل أداة تعد فقط الحزم التي تخصها. أداة المنافذ تتجاهل الحزم إلى منافذ أخرى.'],
+    ['Why does a device look idle when it was used?', 'It may have talked only inside an encrypted tunnel, or through a VPN, or its traffic never crossed the capture point.', 'لماذا يبدو جهاز خاملاً وقد استُخدم؟', 'قد يكون تحدث داخل نفق مشفر فقط، أو عبر VPN، أو أن حركته لم تمر بنقطة الالتقاط.'],
+    ['Why do two tools disagree about "outside"?', 'They use different tests: one a private address range, another a subnet mask. Each tool says which test it uses.', 'لماذا تختلف أداتان حول "الخارج"؟', 'تستخدمان اختبارين مختلفين: إحداهما نطاق العناوين الخاصة، والأخرى قناع الشبكة. كل أداة تذكر الاختبار الذي تستخدمه.'],
+    ['Why is the capture empty?', 'Recording may have stopped before traffic started, or the capture point sees only part of the network.', 'لماذا الالتقاط فارغ؟', 'قد يكون التسجيل توقف قبل بدء الحركة، أو أن نقطة الالتقاط ترى جزءاً من الشبكة فقط.'],
+    ['Why do the sizes not add up to the file size?', 'The file carries headers and padding. Sizes here are what each packet actually carried.', 'لماذا لا تجمع الأحجام إلى حجم الملف؟', 'الملف يحمل رؤوساً وحشواً. الأحجام هنا هي ما حملته كل حزمة فعلاً.'],
+    ['What does "out of place" mean?', 'A service answering on a port it does not normally use, which can be a service hidden behind a common port.', 'ماذا يعني "في غير مكانه"؟', 'خدمة ترد على منفذ لا تستخدمه عادة، وقد تكون خدمة مخفية خلف منفذ شائع.']
+  ];
+  var CAPTURE = [
+    ['Pick the right point', 'التقط من المكان الصحيح', 'Capture at the gateway or a mirror port, so you see what enters and leaves the network.', 'التقط عند الراوتر أو منفذ نسخ، لترى ما يدخل الشبكة وما يخرج منها.'],
+    ['Keep it short', 'اجعله قصيراً', 'One to three minutes answers most questions. A long capture hides the interesting minute.', 'من دقيقة إلى ثلاث تكفي لأغلب الأسئلة. الالتقاط الطويل يخفي الدقيقة المهمة.'],
+    ['Reproduce the problem', 'أعد إنتاج المشكلة', 'Start the capture, do the thing that fails, then stop it.', 'ابدأ الالتقاط، وافعل الشيء الذي يفشل، ثم أوقفه.'],
+    ['Note the time', 'سجّل الوقت', 'Write down when it failed, so you can find that minute later.', 'اكتب وقت الفشل، لتجد تلك الدقيقة بعد ذلك.'],
+    ['Capture both directions', 'التقط الاتجاهين', 'A one-way capture shows the requests but never the answers.', 'الالتقاط باتجاه واحد يُظهر الطلبات ولا يُظهر الردود أبداً.'],
+    ['Keep it private', 'احفظه خاصاً', 'A capture holds addresses and names. Read it on your own machine and share only what is needed.', 'الالتقاط يحوي عناوين وأسماء. اقرأه على جهازك وشارك ما يلزم فقط.']
+  ];
+  var AR = {
+    'More terms': 'مصطلحات أخرى', 'Term': 'المصطلح', 'Meaning': 'المعنى',
+    'Sixteen more words this app uses, in plain language.': 'ستة عشر مصطلحاً آخر يستخدمه التطبيق، بلغة بسيطة.',
+    'Terms': 'المصطلحات',
+    'Why does it look like that?': 'لماذا يبدو الأمر هكذا؟', 'Question': 'السؤال', 'Answer': 'الإجابة',
+    'The eight questions that come up most when a capture does not match what you expected.': 'أكثر ثمانية أسئلة تظهر عندما لا يطابق الالتقاط ما تتوقعه.',
+    'Questions': 'الأسئلة',
+    'How to take a good capture': 'كيف تأخذ التقاطاً جيداً', 'Step': 'الخطوة', 'What to do': 'ما تفعله',
+    'Six steps that decide whether a capture is useful before any tool runs.': 'ست خطوات تحدد فائدة الالتقاط قبل تشغيل أي أداة.',
+    'Steps': 'الخطوات'
   };
-
-  T.nd = T.neighbors;
-  window.TabSharkPack38 = T;
-  var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
-  var D = [
-    ['neighbors', 'IPv6 neighbour questions and answers', 'أسئلة وأجوبة جيران IPv6',
-      ['Neighbor', 'Link-layer address', 'Asked', 'Answered', 'Router'],
-      'Neighbor Solicitation and Neighbor Advertisement are how IPv6 ties an address to a link-layer address: a host asks who has an address, and its owner answers with its MAC. The question and the answer are separate packets, so a capture shows them apart. This table puts each neighbour on one line: the address, the MAC it answered with, how many times it was asked, how many times it answered, and whether it announced itself as a router. A neighbour that was asked and never answered is the interesting row: the host cannot send to it until the entry resolves.',
-      'رسالتا طلب الجار وإعلان الجار هما كيف يربط IPv6 العنوان بعنوان طبقة الوصل: يسأل المضيف من يملك عنوانًا، فيجيبه صاحبه بعنوان MAC. السؤال والجواب حزمتان منفصلتان، فيظهران في الالتقاط منفصلين. هذا الجدول يضع كل جار في سطر: العنوان، وعنوان MAC الذي أجاب به، وعدد مرات سؤاله، وعدد مرات إجابته، وهل أعلن نفسه موجّهًا. الجار الذي سُئل ولم يجب هو السطر المهم: لا يستطيع المضيف الإرسال إليه حتى يُحلّ ذلك السطر.',
-      { 'Neighbor': 'الجار', 'Link-layer address': 'عنوان طبقة الوصل', 'Asked': 'مرات السؤال', 'Answered': 'مرات الإجابة', 'Router': 'موجّه',
-        'Neighbors seen': 'الجيران الظاهرون', 'Never answered': 'بلا إجابة', 'Announced as a router': 'أعلن نفسه موجّهًا' }]];
-  D.forEach(function (d) {
-    KIT.define({ id: d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] });
-  });
+  TERMS.forEach(function (x) { AR[x[1]] = x[2]; });
+  TROUBLE.forEach(function (x) { AR[x[0]] = x[2]; AR[x[1]] = x[3]; });
+  CAPTURE.forEach(function (x) { AR[x[0]] = x[1]; AR[x[2]] = x[3]; });
+  TB.addAR(AR);
+  function table(cols, rows) {
+    return '<table class="xtable"><thead><tr>' + cols.map(function (c) { return '<th>' + esc(t(c)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr>' + r.map(function (v, i) { return '<td' + (i === 0 && /^[A-Z][A-Za-z-]*$/.test(v) ? ' dir="ltr"' : '') + '>' + esc(t(v)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
+  }
+  TB.register({ id: 'p38terms', g: 'h', n: 'More terms', form: [], out: function () {
+    return '<p class="note">' + esc(t('Sixteen more words this app uses, in plain language.')) + '</p>' + table(['Term', 'Meaning'], TERMS.map(function (x) { return [x[0], x[1]]; })) + '<p>' + esc(t('Terms')) + ': <b>' + TERMS.length + '</b></p>';
+  } });
+  TB.register({ id: 'p38trouble', g: 'h', n: 'Why does it look like that?', form: [], out: function () {
+    return '<p class="note">' + esc(t('The eight questions that come up most when a capture does not match what you expected.')) + '</p>' + table(['Question', 'Answer'], TROUBLE.map(function (x) { return [x[0], x[1]]; })) + '<p>' + esc(t('Questions')) + ': <b>' + TROUBLE.length + '</b></p>';
+  } });
+  TB.register({ id: 'p38capture', g: 'h', n: 'How to take a good capture', form: [], out: function () {
+    return '<p class="note">' + esc(t('Six steps that decide whether a capture is useful before any tool runs.')) + '</p>' + table(['Step', 'What to do'], CAPTURE.map(function (x) { return [x[0], x[2]]; })) + '<p>' + esc(t('Steps')) + ': <b>' + CAPTURE.length + '</b></p>';
+  } });
+  window.TabSharkPack38 = { TERMS: TERMS, TROUBLE: TROUBLE, CAPTURE: CAPTURE };
 })();

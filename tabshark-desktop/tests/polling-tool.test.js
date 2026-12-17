@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack62.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack62.js', 'pack-polling.js']) w.eval(read(f));
   return w;
 }
 const bytes = (s) => Uint8Array.from(Array.from(s).map((c) => c.charCodeAt(0)));

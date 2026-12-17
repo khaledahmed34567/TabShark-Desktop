@@ -25,7 +25,7 @@ function load(stored) {
   const w = dom.window;
   w.localStorage.clear();
   if (stored) w.localStorage.setItem('tabshark.zoom', stored);
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack64.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack64.js', 'pack-bigger-text.js']) w.eval(read(f));
   return w;
 }
 

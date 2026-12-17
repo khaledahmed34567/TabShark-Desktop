@@ -506,12 +506,12 @@ test('explain and share offers gate on the Worker capability, and verified() fli
    human-check message only after both. Windows are shortened here so the test is fast. */
 test('a slow captcha is waited out in two windows, and three device-code sends in a row all go out', async () => {
   let renders = 0, resets = 0, polls = 0;
+  const boxes = [];
   const { w, fb, A } = boot();
   /* the web path: no desktop client header, so /device/send needs a captcha token, and short windows */
   for (const c of [A.cfg, w.TABSHARK_CLOUD]) { if (!c) continue; c.clientHeader = null; c.tsWaitMs = 60; }
-  const boxes = [];
   w.turnstile = {
-    /* a real widget leaves an iframe behind, which is what stops a second draw into the same box */
+    /* a real widget leaves an iframe behind, and that iframe is what says it is solving */
     render: (el) => { renders += 1; boxes.push(el); try { el.appendChild(w.document.createElement('iframe')); } catch (e) { /* none */ } },
     reset: () => { resets += 1; },
     /* nothing during the first window, a token from the second one on: the send must survive the wait */
@@ -522,10 +522,27 @@ test('a slow captcha is waited out in two windows, and three device-code sends i
   const sends = fb.log.filter(r => String(r.url).includes('/device/send'));
   assert.equal(sends.length, 3, 'three sends in a row, none dropped');
   for (const r of sends) assert.equal(r.body.turnstile, 'TOK', 'every send carried a captcha token');
-  assert.ok(resets >= 1, 'the widget was reset between the two windows');
   assert.ok(renders >= 1, 'the widget was drawn');
-  /* Turnstile cannot render into a container that already holds a widget: a redraw has to use a new one */
-  if (renders > 1) assert.ok(new Set(boxes).size === boxes.length, 'each render got its own container');
+  /* a widget with an iframe is solving: neither the 3-second kick nor the second window may reset it */
+  assert.equal(resets, 0, 'a solving widget is never reset');
+});
+
+test('a widget that never drew is replaced, and only then does the human-check message appear', async () => {
+  let renders = 0, resets = 0;
+  const boxes = [];
+  const { w, A } = boot();
+  for (const c of [A.cfg, w.TABSHARK_CLOUD]) { if (!c) continue; c.clientHeader = null; c.tsWaitMs = 60; }
+  w.turnstile = {
+    /* no iframe: the widget never drew, which is the one case the kick exists for */
+    render: (el) => { renders += 1; boxes.push(el); },
+    reset: () => { resets += 1; },
+    getResponse: () => ''
+  };
+  await A.signUp('me@example.com', 'password123');
+  await assert.rejects(A.sendDeviceCode(), (e) => e.code === 'captcha_required', 'both windows failing is the human-check message');
+  assert.ok(renders >= 2, 'the dead container was replaced and drawn again');
+  assert.equal(new Set(boxes).size, boxes.length, 'each render got its own container');
+  assert.ok(resets >= 1, 'the widget that never drew was reset');
 });
 
 test('change password while signed in: checks the current password, emails a code, uses the Worker route, then signs this device out', async () => {

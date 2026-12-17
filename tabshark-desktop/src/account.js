@@ -439,6 +439,10 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
      widget is reset and redrawn and a second wait begins, so the whole wait is about 40 seconds and the
      human-check message is only what someone sees after both. */
   function tsWaitMs() { return (cfg && cfg.tsWaitMs) || 20000; }
+  /* A widget that drew leaves an iframe behind. While that iframe is there the widget is solving, and resetting it
+     throws the answer away: both real tokens arrived well after three seconds. Only a widget that never drew may be
+     reset and replaced. */
+  function tsDrawn(el) { try { return !!(el && el.querySelector && el.querySelector('iframe')); } catch (e) { return false; } }
   function tsToken() {
     return new Promise(function (resolve) {
       var waitMs = tsWaitMs();
@@ -451,9 +455,12 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
         if (Date.now() - started > waitMs) {
           if (resets < 1) {
             resets += 1;
-            try { if (window.turnstile && el) window.turnstile.reset(el); } catch (e) { /* replaced below */ }
-            var fresh = tsBoxReplace(); if (fresh) el = fresh;
-            draw(true);
+            /* a drawn widget keeps solving: the second window only waits, it never touches the widget */
+            if (!tsDrawn(el)) {
+              try { if (window.turnstile && el) window.turnstile.reset(el); } catch (e) { /* replaced below */ }
+              var fresh = tsBoxReplace(); if (fresh) el = fresh;
+              draw(true);
+            }
             started = Date.now();
             return setTimeout(tick, 300);
           }
@@ -473,8 +480,14 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       /* no Turnstile in this build means no redraw to schedule, and a panel that closed in the meantime has no document left to read */
       setTimeout(function () {
         if (!window.turnstile || typeof document === 'undefined' || !document || !document.getElementById('x-ts')) return;
+        /* This kick exists for one case only: a widget that never drew. If an iframe is there it is solving, and
+           both tokens tonight arrived well after three seconds, so nothing here may reset it. */
+        if (tsDrawn(el)) return;
         var v = ''; try { v = window.turnstile.getResponse(el) || ''; } catch (e) { v = ''; }
-        if (!v) { try { window.turnstile.reset(el); } catch (e2) { /* replaced below */ } var fresh = tsBoxReplace(); if (fresh) el = fresh; draw(true); }
+        if (v) return;
+        try { window.turnstile.reset(el); } catch (e2) { /* replaced below */ }
+        var fresh = tsBoxReplace(); if (fresh) el = fresh;
+        draw(true);
       }, 3000);
       tick();
     });

@@ -58,6 +58,12 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
         if (h2.Authorization) h2.Authorization = 'Bearer ' + idToken;
         if (desktopClient()) h2 = withClientHeader(h2);
         o2.headers = h2; o2.__retried = true;
+        /* the first attempt spent its captcha token; the retry carries a fresh one, or none and lets the service say so */
+        if (typeof o2.body === 'string' && o2.body.indexOf('"turnstile"') >= 0) {
+          var tk2 = '';
+          try { tk2 = await tsToken(); } catch (e) { tk2 = ''; }
+          o2.body = o2.body.replace(/"turnstile"\s*:\s*"[^"]*"/, '"turnstile":' + JSON.stringify(tk2));
+        }
         return nativeFetch(url, o2);
       }
     }
@@ -448,10 +454,17 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       var waitMs = tsWaitMs();
       var el = tsBox(), started = Date.now(), done = false, resets = 0;
       var fin = function (v) { if (!done) { done = true; resolve(v || ''); } };
+      /* A Turnstile token is single-use: the service records a second send of the same one as "already redeemed".
+         So a token is spent the moment it is read, and the container is replaced so the next request has to wait for
+         a fresh solve instead of reading the same string again. Replacing rather than resetting keeps reset for the
+         one case it is for, a widget that never drew. */
+      var consume = function () {
+        try { var fresh = tsBoxReplace(); if (fresh) el = fresh; draw(true); } catch (e) { /* the next call draws its own */ }
+      };
       var tick = function () {
         var v = '';
         try { v = window.turnstile && el ? (window.turnstile.getResponse(el) || '') : ''; } catch (e) { v = ''; }
-        if (v) return fin(v);
+        if (v) { consume(); return fin(v); }
         if (Date.now() - started > waitMs) {
           if (resets < 1) {
             resets += 1;

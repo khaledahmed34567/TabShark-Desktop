@@ -527,6 +527,24 @@ test('a slow captcha is waited out in two windows, and three device-code sends i
   assert.equal(resets, 0, 'a solving widget is never reset');
 });
 
+test('two sends from one widget never post the same captcha token twice', async () => {
+  let drawn = 0;
+  const { w, fb, A } = boot();
+  for (const c of [A.cfg, w.TABSHARK_CLOUD]) { if (!c) continue; c.clientHeader = null; c.tsWaitMs = 60; }
+  w.turnstile = {
+    render: (el) => { drawn += 1; try { el.appendChild(w.document.createElement('iframe')); } catch (e) { /* none */ } },
+    reset: () => {},
+    /* each draw solves to its own token, the way a real widget does */
+    getResponse: () => (drawn ? 'TOK' + drawn : '')
+  };
+  await A.signUp('me@example.com', 'password123');
+  await A.sendDeviceCode(); await A.sendDeviceCode();
+  const sends = fb.log.filter(r => String(r.url).includes('/device/send'));
+  assert.equal(sends.length, 2, 'two sends went out');
+  assert.ok(sends[0].body.turnstile, 'the first carried a token');
+  assert.notEqual(sends[0].body.turnstile, sends[1].body.turnstile, 'the second send carried a fresh token, not the spent one');
+});
+
 test('a widget that never drew is replaced, and only then does the human-check message appear', async () => {
   let renders = 0, resets = 0;
   const boxes = [];

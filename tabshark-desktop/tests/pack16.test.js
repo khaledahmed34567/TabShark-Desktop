@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack16.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack90.js'), 'utf8');
 
 function boot() {
   const defined = [];
@@ -28,8 +28,7 @@ const ja3 = (hash, sni, extra) => Object.assign({ hash, raw: 'x', ver: 771, ciph
 
 test('all three tools are registered with the kit and carry Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 3);
-  assert.equal(JSON.stringify(defined.map((d) => d.id)), JSON.stringify(['p16ja3', 'p16arp', 'p16dnstunnel']));
+  for (const id of ['p16ja3', 'p16arp', 'p16dnstunnel']) assert.ok(defined.some((d) => d.id === id), id + ' is registered');
   for (const d of defined) {
     assert.ok(d.ar && /[\u0600-\u06FF]/.test(d.ar), d.id + ' has an Arabic name');
     assert.ok(d.descAr && /[\u0600-\u06FF]/.test(d.descAr), d.id + ' has Arabic help');

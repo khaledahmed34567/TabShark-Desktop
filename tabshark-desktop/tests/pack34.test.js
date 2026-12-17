@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack34.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack34b.js'), 'utf8');
 
 function boot() {
   const defined = [];
@@ -27,9 +27,8 @@ const al = (lvl, name) => ({ level: lvl, levelName: lvl === 2 ? 'fatal' : 'warni
 
 test('the tool is registered with the kit and carries Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 1);
-  const d = defined[0];
-  assert.equal(d.id, 'p34alerts');
+  const d = defined.find((x) => x.id === 'p34alerts');
+  assert.ok(d, 'p34alerts is registered');
   assert.equal(d.n, 'TLS alerts');
   assert.equal(d.ar, 'تنبيهات TLS');
   assert.equal(JSON.stringify(d.cols), JSON.stringify(['Direction', 'Level', 'Description', 'Packets']));

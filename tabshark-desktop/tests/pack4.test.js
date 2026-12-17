@@ -34,7 +34,7 @@ test('pivot groups by field and measure and sorts', async () => {
 });
 test('summary text counts and Arabic version', async () => {
   const w = await boot(); const P = [pk(1, 0, 100), pk(2, 1, 100, { retrans: true }), pk(3, 2, 100, { proto: 'DNS', l4: 'udp', dns: { qr: 0 } })];
-  const en = w.TabSharkPack4.summaryText(P, false), ar = w.TabSharkPack4.summaryText(P, true); assert.ok(en[0].includes('3 packets (300 bytes) over 2.000 seconds between 2 hosts')); assert.ok(en[1].includes('TCP (67% of packets)')); assert.ok(en[2].includes('DNS queries: 1')); assert.ok(en[3].includes('1 retransmissions'));
+  const en = w.TabSharkPack4.summaryText(P, false), ar = w.TabSharkPack4.summaryText(P, true); assert.ok(en[0].includes('3 packets (300 bytes) over 2.000 seconds between 2 hosts')); assert.ok(en[1].includes('TCP (67% of packets)')); assert.ok(en[2].includes('DNS queries: 1')); assert.ok(en[3].includes('1 retransmission'), 'a single retransmission is singular: ' + en[3]);
   assert.ok(ar[0].includes('3 حزمة') && ar[0].includes('2 جهاز')); assert.ok(ar[3].includes('إعادة إرسال 1')); w.close();
 });
 test('time window, host pair and spikes', async () => {

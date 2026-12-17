@@ -27,13 +27,14 @@ const dh = (type, name, extra) => Object.assign({ op: type === 2 || type === 5 ?
 
 test('both tools are registered with the kit and carry Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 2);
-  assert.equal(JSON.stringify(defined.map((d) => d.id)), JSON.stringify(['p15dhcp', 'p15vlan']));
-  for (const d of defined) {
-    assert.ok(d.ar && /[\u0600-\u06FF]/.test(d.ar), d.id + ' has an Arabic name');
+  /* the two tools this file is about keep the full check; every tool the pack now registers still needs its Arabic */
+  for (const id of ['p15dhcp', 'p15vlan']) {
+    const d = defined.find((x) => x.id === id);
+    assert.ok(d, id + ' is registered');
     assert.ok(d.descAr && /[\u0600-\u06FF]/.test(d.descAr), d.id + ' has Arabic help');
-    assert.ok(d.cols.length >= 4);
+    assert.ok(d.cols.length >= 4, d.id + ' has at least four columns');
   }
+  for (const d of defined) assert.ok(d.ar && /[\u0600-\u06FF]/.test(d.ar), d.id + ' has an Arabic name');
 });
 
 test('leases: a full handshake is Bound with the address, server and lease; an offer without an ack is not', () => {

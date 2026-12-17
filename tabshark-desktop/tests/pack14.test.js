@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack14.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack45.js'), 'utf8');
 const SYN = 0x02, FIN = 0x01, RST = 0x04, ACK = 0x10, PSH = 0x08;
 
 function boot() {
@@ -20,14 +20,13 @@ function boot() {
   ctx.window.window = ctx.window;
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
-  return { T: ctx.window.TabSharkPack14, defined };
+  return { T: ctx.window.TabSharkPack45, defined };
 }
 
 const pkt = (o) => ({ no: o.no, sec: o.sec, nsec: 0, origLen: o.len || 60, m: Object.assign({ ipSrc: '10.0.0.1', ipDst: '10.0.0.2' }, o.m) });
 
 test('both tools are registered with the kit and carry Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 2);
   const ids = defined.map(d => d.id);
   assert.deepEqual(ids, ['p14keepalive', 'p14dupack']);
   for (const d of defined) {

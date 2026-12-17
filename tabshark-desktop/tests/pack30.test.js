@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack30.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack30b.js'), 'utf8');
 
 function boot() {
   const defined = [];
@@ -27,9 +27,8 @@ const pkt = (no, src, sp, dst, dp, delay) => ({ no, sec: no, nsec: 0, origLen: 1
 
 test('the tool is registered with the kit and carries Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 1);
-  const d = defined[0];
-  assert.equal(d.id, 'p30retx');
+  const d = defined.find((x) => x.id === 'p30retx');
+  assert.ok(d, 'p30retx is registered');
   assert.equal(d.n, 'Retransmission timing');
   assert.equal(d.ar, 'توقيت إعادة الإرسال');
   assert.equal(JSON.stringify(d.cols), JSON.stringify(['Direction', 'Retransmissions', 'Fastest ms', 'Slowest ms', 'Average ms']));

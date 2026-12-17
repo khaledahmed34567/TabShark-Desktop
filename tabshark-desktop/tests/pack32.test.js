@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack32.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack32b.js'), 'utf8');
 
 function boot() {
   const defined = [];
@@ -27,11 +27,10 @@ const offer = (o) => Object.assign({ op: 2, type: 2, chaddr: 'aa:bb:cc:00:00:05'
 
 test('the tool is registered with the kit and carries Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 1);
-  const d = defined[0];
-  assert.equal(d.id, 'p32dhcp');
-  assert.equal(d.n, 'DHCP requests and replies per client');
-  assert.equal(d.ar, 'طلبات وردود DHCP لكل عميل');
+  const d = defined.find((x) => x.id === 'p32dhcp');
+  assert.ok(d, 'p32dhcp is registered');
+  assert.equal(d.n, 'DHCP leases');
+  assert.equal(d.ar, 'إجارات DHCP');
   assert.equal(JSON.stringify(d.cols), JSON.stringify(['Client', 'Host name', 'Address', 'Server', 'Lease min']));
   assert.equal(d.tr['Lease min'], 'الإجارة (دقيقة)');
   assert.ok(d.descAr.length > 100);

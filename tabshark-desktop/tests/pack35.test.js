@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack35.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack35b.js'), 'utf8');
 
 function boot() {
   const defined = [];
@@ -27,9 +27,8 @@ const h = (type, name) => ({ type, name, len: 8 });
 
 test('the tool is registered with the kit and carries Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 1);
-  const d = defined[0];
-  assert.equal(d.id, 'p35ext');
+  const d = defined.find((x) => x.id === 'p35ext');
+  assert.ok(d, 'p35ext is registered');
   assert.equal(d.n, 'IPv6 extension chains');
   assert.equal(d.ar, 'سلاسل امتدادات IPv6');
   assert.equal(JSON.stringify(d.cols), JSON.stringify(['Direction', 'Header', 'Packets']));

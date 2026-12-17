@@ -39,7 +39,7 @@
     return { rows: r.map(function (h) { return { c: [h.k, h.n], idx: h.idx, no: h.no }; }), sum: [['Requests straight to an IP address', r.reduce(function (n, h) { return n + h.n; }, 0)]], emptyNote: 'Every HTTP request used a host name.' };
   };
   T.nosni = function (P) {
-    var H = {}; P.forEach(function (p, i) { var m = p.m || {}; if (!/^(TLS|SSL)/i.test(m.proto || '') || !/Client Hello/.test(m.info || '') || m.sni) return; var k = m.ipSrc + ' -> ' + m.ipDst + ':' + m.dp, h = H[k] || (H[k] = { k: k, n: 0, no: p.no, idx: i }); h.n++; });
+    var H = {}; P.forEach(function (p, i) { var m = p.m || {}; if (!/^(TLS|SSL)/i.test(m.proto || '') || !/Client Hello/.test(m.info || '') || m.sni || m.sniBad) return; var k = m.ipSrc + ' -> ' + m.ipDst + ':' + m.dp, h = H[k] || (H[k] = { k: k, n: 0, no: p.no, idx: i }); h.n++; });
     var r = sortBy(keys(H).map(function (k) { return H[k]; }), function (x) { return x.n; });
     return { rows: r.map(function (h) { return { c: [h.k, h.n], idx: h.idx, no: h.no }; }), sum: [['TLS connections without a server name', r.reduce(function (n, h) { return n + h.n; }, 0)]], emptyNote: 'Every TLS connection announced a server name.' };
   };

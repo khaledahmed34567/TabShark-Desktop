@@ -1,12 +1,12 @@
 'use strict';
 /* TabShark in-app pages: Account and Features, rendered inside the app window (desktop app).
    External links go to the system browser through the preload bridge, never inside the window.
-   The Telegram block mirrors the web account page (tabshark.qd.je/app/account) so the two do not drift. */
+   The Telegram block mirrors the web account page (tabshark.cv/app/account) so the two do not drift. */
 (function () {
   var TB = window.TabSharkToolbox, A = window.TabSharkAccount;
   if (!TB) return;
   var esc = TB.esc, t = function (s) { return TB.t ? TB.t(s) : s; };
-  var SITE = 'https://tabshark.qd.je/';
+  var SITE = 'https://tabshark.cv/';
   var BOT = 'tabshark_bot';
   var AR = {
     'Account': 'الحساب', 'Features': 'الميزات', 'Close': 'إغلاق', 'Signed in as': 'مسجّل الدخول باسم',
@@ -84,7 +84,12 @@
   function readVerified() {
     var r = false;
     try { r = A && A.isVerified ? A.isVerified() : false; } catch (e) { r = false; }
-    if (r && typeof r.then === 'function') return null;
+    if (r && typeof r.then === 'function') {
+      /* a promise cannot be caught by the try above: a rejected check (signed out, or offline) has to be
+         absorbed here, or every render of this page leaves an unhandled rejection behind */
+      r.then(null, function () { verified = false; });
+      return null;
+    }
     verified = !!r;
     return verified;
   }
@@ -103,7 +108,8 @@
     var s = null, id = '';
     try { s = A && A.session ? A.session() : null; } catch (e) { s = null; }
     try { id = A && A.deviceId ? String(A.deviceId() || '') : ''; } catch (e) { id = ''; }
-    if (verified === null) readVerified();
+    /* nothing to verify without a session, and asking would reject for no reason */
+    if (verified === null && s) readVerified();
     return { signed: !!s, email: (s && s.email) || '', verified: s ? verified : false, device: id.slice(0, 8) };
   }
 

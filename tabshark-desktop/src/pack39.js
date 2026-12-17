@@ -1,58 +1,43 @@
-/* TabShark pack 39 (web + desktop): IPv6 addresses that answer from more than one MAC.
-   An IPv6 address belongs to one interface, so one address seen behind two link-layer addresses
-   is either a misconfigured duplicate or somebody claiming an address that is not theirs. A
-   capture shows it as an address in two packets whose Ethernet source differs; this table finds
-   those without reading every frame. */
+/* TabShark pack 39 (web): destination ports with no known service, outside addresses contacted. */
 (function () {
   'use strict';
+  function keys(o) { return Object.keys(o); }
+  function isPriv(ip) {
+    var m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip || ''); if (!m) return /^(fe80|fc|fd)/i.test(ip || '');
+    var a = +m[1], b = +m[2];
+    return a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || a === 127;
+  }
+  var KNOWN = {};
+  [20, 21, 22, 23, 25, 53, 67, 68, 69, 80, 110, 123, 135, 137, 138, 139, 143, 161, 162, 179, 389, 443, 445, 465, 500, 514, 587, 631, 636, 853, 993, 995, 1080, 1194, 1433, 1521, 1701, 1883, 2049, 3128, 3306, 3389, 4500, 5060, 5061, 5222, 5432, 5672, 5900, 6379, 8080, 8443, 8883, 8888, 9090, 9200, 9418, 11211, 27017, 32400, 51820].forEach(function (p) { KNOWN[p] = 1; });
   var T = {};
-
-  T.conflicts = function (P) {
-    var byAddr = {}, order = [], seen = 0;
-    function note(addr, mac, p) {
-      if (!addr || !mac) return;
-      var r = byAddr[addr];
-      if (!r) { r = byAddr[addr] = { addr: addr, macs: {}, frames: 0, idx: P.indexOf(p), no: p.no, first: p.no, last: p.no }; order.push(addr); }
-      r.macs[mac] = true;
-      r.frames++;
-      r.last = p.no;
-      seen++;
-    }
-    P.forEach(function (p) {
-      var m = p.m || {};
-      if (!m.ipv || m.ipv !== 6) return;
-      /* the address the packet came from, and the card it came from */
-      note(m.ipSrc, m.ethSrc, p);
-      /* a neighbour advertisement also names the address it speaks for, which can differ from
-         the source address when a host answers on behalf of another */
-      if (m.icmp6 && m.icmp6.type === 136 && m.icmp6.target && m.icmp6.mac) note(m.icmp6.target, m.icmp6.mac, p);
+  T.mysteryports = function (P) {
+    var H = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}, port = m.dp;
+      if (!port || KNOWN[port]) return;
+      var h = H[port];
+      if (!h) { h = H[port] = { p: port, n: 0, by: 0, hosts: {}, idx: i, no: p.no }; order.push(port); }
+      h.n++; h.by += p.origLen || 0; if (m.ipDst) h.hosts[m.ipDst] = 1;
     });
-    var rows = [];
-    order.forEach(function (a) {
-      var r = byAddr[a], macs = Object.keys(r.macs);
-      if (macs.length < 2) return;
-      rows.push({ c: [r.addr, macs.join(' '), macs.length, r.first, r.last], idx: r.idx, no: r.no, tr: [0, 1] });
-    });
-    return {
-      /* addresses, MACs and numbers only: the same table reads correctly in Arabic */
-      rows: rows,
-      sum: [['IPv6 addresses seen', order.length], ['Answers from one MAC', order.length - rows.length],
-        ['Answers from more than one MAC', rows.length]],
-      emptyNote: 'Every IPv6 address in this capture answers from a single link-layer address. That is the normal case: an address belongs to one interface. A row appears here only when the same address was seen behind two different MACs.'
-    };
+    var rows = order.map(function (k) { return H[k]; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 15);
+    return { rows: rows.map(function (h) { return { c: [h.p, keys(h.hosts).length, h.n, h.by], idx: h.idx, no: h.no }; }), sum: [['Ports with no known service', order.length]], emptyNote: 'Every port in this capture belongs to a known service.' };
   };
-
-  T.dupes = T.conflicts;
+  T.externalhosts = function (P) {
+    var H = {}, order = [], devs = {};
+    P.forEach(function (p, i) {
+      var m = p.m || {}; if (!m.ipDst || isPriv(m.ipDst)) return;
+      var k = m.ipDst, h = H[k];
+      if (!h) { h = H[k] = { a: k, n: 0, ports: {}, devs: {}, idx: i, no: p.no }; order.push(k); }
+      h.n++; if (m.dp) h.ports[m.dp] = 1; if (m.ipSrc) { h.devs[m.ipSrc] = 1; devs[m.ipSrc] = 1; }
+    });
+    var rows = order.map(function (k) { return H[k]; }).sort(function (a, b) { return b.n - a.n; }).slice(0, 15);
+    return { rows: rows.map(function (h) { return { c: [h.a, keys(h.devs).length, keys(h.ports).length, h.n], idx: h.idx, no: h.no }; }), sum: [['Outside addresses', order.length], ['Inside devices involved', keys(devs).length]], emptyNote: 'Nothing went to an address outside the network in this capture.' };
+  };
   window.TabSharkPack39 = T;
-  var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
+  var KIT = window.TabSharkKit, TB = window.TabSharkToolbox; if (!KIT || !TB) return;
   var D = [
-    ['conflicts', 'IPv6 address conflicts', 'تعارض عناوين IPv6',
-      ['Address', 'Link-layer addresses', 'MACs', 'First frame', 'Last frame'],
-      'An IPv6 address belongs to one interface, so one address seen behind two link-layer addresses means either a misconfigured duplicate or a host claiming an address that is not its own. The capture shows it as the same address in packets whose Ethernet source differs, or as a neighbour advertisement answering for an address from a MAC that did not previously own it. This table lists only the addresses with more than one MAC, with the frames where each was first and last seen.',
-      'عنوان IPv6 يخص واجهة واحدة، فظهور العنوان نفسه خلف عنوانَي طبقة وصل يعني إما تكرارًا خاطئًا في الإعداد أو مضيفًا يدّعي عنوانًا ليس له. يظهر ذلك في الالتقاط كعنوان واحد في حزم تختلف فيها عناوين المصدر في Ethernet، أو كإعلان جار يجيب عن عنوان من MAC لم يكن يملكه. هذا الجدول يسرد فقط العناوين التي لها أكثر من MAC، مع رقمي أول حزمة وآخر حزمة ظهر فيها كل عنوان.',
-      { 'Address': 'العنوان', 'Link-layer addresses': 'عناوين طبقة الوصل', 'MACs': 'عدد عناوين MAC', 'First frame': 'أول حزمة', 'Last frame': 'آخر حزمة',
-        'IPv6 addresses seen': 'عناوين IPv6 الظاهرة', 'Answers from one MAC': 'من MAC واحد', 'Answers from more than one MAC': 'من أكثر من MAC' }]];
-  D.forEach(function (d) {
-    KIT.define({ id: d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] });
-  });
+    ['mysteryports', 'Ports with no known service', 'منافذ بلا خدمة معروفة', ['Port', 'Hosts', 'Packets', 'Bytes'], 'Destination ports that do not belong to any common service. A port nobody can name is where an unusual program usually shows up.', 'منافذ الوجهة التي لا تنتمي إلى خدمة شائعة. المنفذ الذي لا يعرفه أحد هو عادة مكان ظهور برنامج غير معتاد.', { 'Port': 'المنفذ', 'Hosts': 'الأجهزة', 'Packets': 'الحزم', 'Bytes': 'البايتات', 'Ports with no known service': 'منافذ بلا خدمة معروفة', 'Every port in this capture belongs to a known service.': 'كل منفذ في هذا الالتقاط ينتمي إلى خدمة معروفة.' }],
+    ['externalhosts', 'Outside addresses contacted', 'عناوين خارجية جرى الاتصال بها', ['Address', 'Devices', 'Ports', 'Packets'], 'Public addresses this network talked to, how many devices used each one and over how many ports. A single outside address used by every device is usually a service; one used by a single device is worth a look.', 'العناوين العامة التي تحدثت معها الشبكة، وعدد الأجهزة التي استخدمت كل عنوان وعلى كم منفذ. عنوان خارجي واحد تستخدمه كل الأجهزة هو عادة خدمة؛ وعنوان يستخدمه جهاز واحد يستحق النظر.', { 'Address': 'العنوان', 'Devices': 'الأجهزة', 'Ports': 'المنافذ', 'Packets': 'الحزم', 'Outside addresses': 'عناوين خارجية', 'Inside devices involved': 'أجهزة داخلية مشاركة', 'Nothing went to an address outside the network in this capture.': 'لم يذهب شيء إلى عنوان خارج الشبكة في هذا الالتقاط.' }]
+  ];
+  D.forEach(function (d) { KIT.define({ id: 'p39' + d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] }); });
 })();

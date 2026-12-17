@@ -84,7 +84,7 @@ async function loaded(lang, frames) {
 
 test('a router alert and a routing header each give a row, and a plain packet gives none', async () => {
   const w = await loaded('en', [WITH_ALERT, WITH_ROUTE, PLAIN]);
-  w.eval(read('pack43.js'));
+  w.eval(read('pack-ipv6ext.js'));
   const out = w.TabSharkPack43.ipv6ext(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 2, 'two packets with extension headers, one row each');
   const alert = out.rows[0].c;
@@ -115,7 +115,7 @@ test('the dissector still walks the chain and names the headers in the tree', as
 
 test('a capture with no extension headers says so', async () => {
   const w = await loaded('en', [PLAIN]);
-  w.eval(read('pack43.js'));
+  w.eval(read('pack-ipv6ext.js'));
   const out = w.TabSharkPack43.ipv6ext(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 0);
   assert.ok(/No IPv6 extension headers/.test(out.emptyNote));
@@ -124,7 +124,7 @@ test('a capture with no extension headers says so', async () => {
 
 test('in Arabic the header names are Arabic and the cells stay numbers', async () => {
   const w = await loaded('ar', [WITH_ALERT, WITH_ROUTE]);
-  w.eval(read('pack43.js'));
+  w.eval(read('pack-ipv6ext.js'));
   const out = w.TabSharkPack43.ipv6ext(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 2);
   assert.equal(out.rows[0].c[1], 'Hop-by-Hop', 'the cell keeps the key the toolbox translates');

@@ -8,7 +8,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var lang = function () { var v = ''; try { v = window.TabSharkI18n && window.TabSharkI18n.getLang(); } catch (e) { /* none */ } if (!v) { try { v = localStorage.getItem('tabshark.lang'); } catch (e2) { /* none */ } } return v === 'ar' ? 'ar' : 'en'; };
-  var SITE = 'https://tabshark.qd.je/';
+  var SITE = (window.TS && window.TS.siteBase) || (/^https?:$/.test(location.protocol) ? location.origin + '/' : 'https://tabshark.cv/');
   var S = {
     en: { fileH: 'Capture file (optional)', fileL: 'Also share the capture file and the full analyses', fileWarn: 'Warning: the capture file holds the real packets, addresses and any data that was not encrypted. Recipients will be able to download it and read every analysis. Off by default. Only you can approve this.', apprL: 'I approve sharing the capture file and full analyses with:', e_big: 'The capture file is too large to share (limit 1.2 MB).', e_approve: 'Tick the approval box to share the capture file.', t: 'Share analytics by email', intro: 'Each recipient gets an email, confirms with a one-time code, and sees summary analytics only. The capture file, packets and raw data are shared only if you tick the approval box below.',
       incl: 'Always included: packet and byte totals, duration, protocol mix, TCP handshake times, DNS and HTTP counts, packet sizes.',
@@ -16,20 +16,20 @@
       critWarn: 'Warning: critical findings describe real problems in this capture and can include IP addresses and what was found. Share them only with people you trust. Off by default.',
       yname: 'Your name', rcpt: 'Recipients (up to 3). Each must confirm with a code.', rname: 'Name', remail: 'Email', exp: 'Link expires after', d1: '1 day', d3: '3 days', d7: '7 days', make: 'Create private link', wait: 'Please wait...',
       linkT: 'Your private link. Copy it now: it holds the key and cannot be shown again.', copy: 'Copy link', copied: 'Copied.', invited: 'Invitation emails sent: ', signin: 'Sign in to your TabShark account to share.', close: 'Close',
-      e_email: 'Enter a valid email address and a name for every recipient.', e_yname: 'Enter your name.', e_offline: 'No internet connection.', e_rate: 'Daily sharing limit reached. Try again tomorrow.', e_busy: 'Busy right now. Try again later.', e_verify: 'Verify your account email first.', e_many: 'Too many active links. Revoke one first.', e_auth: 'Sign in again.', e_other: 'Could not create the link. Try again.' },
+      e_email: 'Enter a valid email address and a name for every recipient.', e_yname: 'Enter your name.', e_offline: 'No internet connection.', e_rate: 'Daily sharing limit reached. Try again tomorrow.', e_busy: 'Busy right now. Try again in a minute.', e_verify: 'Verify your account email first.', e_many: 'Too many active links. Revoke one first.', e_auth: 'Sign in again.', e_other: 'Could not create the link. Try again.' },
     ar: { fileH: 'ملف الالتقاط (اختياري)', fileL: 'شارك أيضًا ملف الالتقاط والتحليلات الكاملة', fileWarn: 'تحذير: ملف الالتقاط يحتوي الحزم الحقيقية والعناوين وأي بيانات غير مشفرة. سيتمكن المستلمون من تنزيله وقراءة كل التحليلات. مطفأ افتراضيًا. أنت وحدك من يوافق على ذلك.', apprL: 'أوافق على مشاركة ملف الالتقاط والتحليلات الكاملة مع:', e_big: 'ملف الالتقاط كبير جدًا للمشاركة (الحد 1.2 ميجابايت).', e_approve: 'ضع علامة الموافقة لمشاركة ملف الالتقاط.', t: 'مشاركة التحليلات بالبريد', intro: 'يصل كل مستلم إيميل، ويؤكد بريده برمز لمرة واحدة، ثم يرى ملخص التحليلات فقط. ملف الالتقاط والحزم والبيانات الخام لا تُشارَك إلا إذا وافقت بنفسك بعلامة الموافقة أدناه.',
       incl: 'يُضاف دائمًا: إجمالي الحزم والبايتات، المدة، توزيع البروتوكولات، أزمنة مصافحة TCP، أعداد DNS وHTTP، أحجام الحزم.',
       names: 'أضف أيضًا عناوين IP وأسماء النطاقات (أكثر المحادثات، الأجهزة)', crit: 'أضف أيضًا النتائج الحرجة',
       critWarn: 'تحذير: النتائج الحرجة تصف مشاكل حقيقية في هذا الالتقاط وقد تتضمن عناوين IP وما تم اكتشافه. شاركها مع من تثق بهم فقط. مطفأة افتراضيًا.',
       yname: 'اسمك', rcpt: 'المستلمون (حتى 3). يؤكد كل واحد منهم برمز.', rname: 'الاسم', remail: 'البريد', exp: 'ينتهي الرابط بعد', d1: 'يوم', d3: '3 أيام', d7: '7 أيام', make: 'إنشاء رابط خاص', wait: 'من فضلك انتظر...',
       linkT: 'رابطك الخاص. انسخه الآن: يحمل المفتاح ولا يمكن عرضه مرة أخرى.', copy: 'نسخ الرابط', copied: 'تم النسخ.', invited: 'رسائل الدعوة المرسلة: ', signin: 'سجّل الدخول إلى حسابك في TabShark للمشاركة.', close: 'إغلاق',
-      e_email: 'أدخل بريدًا صحيحًا واسمًا لكل مستلم.', e_yname: 'أدخل اسمك.', e_offline: 'لا يوجد اتصال بالإنترنت.', e_rate: 'تم بلوغ حد المشاركة اليومي. جرّب غدًا.', e_busy: 'مشغول الآن. جرّب لاحقًا.', e_verify: 'أكّد بريد حسابك أولًا.', e_many: 'روابط نشطة كثيرة. ألغِ واحدًا أولًا.', e_auth: 'سجّل الدخول من جديد.', e_other: 'تعذّر إنشاء الرابط. جرّب مرة أخرى.' }
+      e_email: 'أدخل بريدًا صحيحًا واسمًا لكل مستلم.', e_yname: 'أدخل اسمك.', e_offline: 'لا يوجد اتصال بالإنترنت.', e_rate: 'تم بلوغ حد المشاركة اليومي. جرّب غدًا.', e_busy: 'مشغول الآن. جرّب بعد دقيقة.', e_verify: 'أكّد بريد حسابك أولًا.', e_many: 'روابط نشطة كثيرة. ألغِ واحدًا أولًا.', e_auth: 'سجّل الدخول من جديد.', e_other: 'تعذّر إنشاء الرابط. جرّب مرة أخرى.' }
   };
   var tx = function (k) { return S[lang()][k]; };
   var FILE_MAX = 1200000;
   var b64u = function (u8) { var s = ''; for (var i = 0; i < u8.length; i += 8192) s += String.fromCharCode.apply(null, u8.subarray(i, i + 8192)); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
   var fileSize = function () { var r = App.state.raw; return r ? (r.byteLength || r.length || 0) : 0; };
-  var canShare = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall && (!A.verified || A.verified())); };
+  var canShare = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall); };
   var signedIn = function () { var A = window.TabSharkAccount; try { return !!(A && A.session && A.session()); } catch (e) { return false; } };
 
   /* The payload. Only aggregates. No packet, no payload, no file name beyond the capture title, no passwords. */

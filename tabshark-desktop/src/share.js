@@ -9,7 +9,7 @@
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var lang = function () { var v = ''; try { v = window.TabSharkI18n && window.TabSharkI18n.getLang(); } catch (e) { /* none */ } return v === 'ar' ? 'ar' : 'en'; };
-  var SITE = 'https://tabshark.qd.je/';
+  var SITE = (window.TS && window.TS.siteBase) || (/^https?:$/.test(location.protocol) ? location.origin + '/' : 'https://tabshark.cv/');
   var S = {
     en: { btn: 'Security report', title: 'Security report: exposed credentials', none: 'No exposed credentials were found in this capture.',
       svc: 'Service', host: 'Host', pkt: 'Packet', user: 'Username', pw: 'Password (masked)', typed: 'typed in the session (not extracted)',
@@ -42,7 +42,7 @@
     var items = App.credentials ? App.credentials(App.state.packets) : [], now = Date.now();
     return { v: 1, kind: 'credentials', name: String(App.state.name || '').slice(0, 120), created: new Date(now).toISOString(), expires: new Date(now + days * 86400000).toISOString(), ownerName: (extra && extra.ownerName) || '', recipients: (extra && extra.recipients) || [], items: items.map(function (e) { return { service: e.service, host: e.host, addr: e.addr, pkt: e.pkt, user: e.user, pw: e.pw, typed: !!e.typed }; }) };
   }
-  var canShare = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall && (!A.verified || A.verified())); };
+  var canShare = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall); };
   var signedIn = function () { var A = window.TabSharkAccount; try { return !!(A && A.session && A.session()); } catch (e) { return false; } };
   var when = function (ms) { return new Date(ms).toISOString().replace('T', ' ').slice(0, 16) + ' UTC'; };
 

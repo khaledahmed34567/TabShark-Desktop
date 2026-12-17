@@ -1,7 +1,7 @@
 'use strict';
 /* TabShark device OTP Worker (Cloudflare Workers, free plan). Secrets live ONLY in the Worker:
    BREVO_KEY (Brevo API key), HMAC_SECRET (random string). Variables: FIREBASE_API_KEY (public web key),
-   MAIL_FROM (default contact@tabshark.qd.je), LOGO_URL. KV binding: OTP.
+   MAIL_FROM (default contact@tabshark.cv), LOGO_URL. KV binding: OTP.
    Routes (POST, JSON, header Authorization: Bearer <Firebase ID token>):
      /device/status {deviceId, deviceToken}  -> {trusted}
      /device/send   {deviceId, lang}         -> {ok, masked, wait}
@@ -27,7 +27,7 @@
 const TEMPLATES = /*TEMPLATES*/ {};
 const SUBJECTS = /*SUBJECTS*/ {};
 const CODE_TTL = 600, MAX_TRIES = 4, WAIT = 60, WINDOW = 10800, RESET_SENDS = 2, DEVICE_SENDS = 6, EMAIL_SENDS = 3;
-const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type', 'access-control-allow-methods': 'POST,OPTIONS' };
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization,content-type,x-ts-device-id,x-ts-device-token', 'access-control-allow-methods': 'POST,OPTIONS' };
 const json = (o, s) => new Response(JSON.stringify(o), { status: s || 200, headers: Object.assign({ 'content-type': 'application/json' }, CORS) });
 const hex = b => Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join('');
 async function hmac(secret, msg) {
@@ -48,9 +48,9 @@ const mask = e => { const [n, d] = e.split('@'); return n.slice(0, 2) + '***@' +
 function fill(s, v) { return s.replace(/\{\{(\w+)\}\}/g, (_, k) => (v[k] != null ? v[k] : '')); }
 async function sendMail(env, to, code, kind, extra) {
   kind = kind || 'otp';
-  const v = Object.assign({ device: '', time: '' }, extra || {}, { code, minutes: String(CODE_TTL / 60), logo_url: env.LOGO_URL || 'https://tabshark.qd.je/logo.png', email: to, action_url: (extra && extra.action_url) || env.SITE_URL || 'https://tabshark.qd.je/' });
+  const v = Object.assign({ device: '', time: '' }, extra || {}, { code, minutes: String(CODE_TTL / 60), logo_url: env.LOGO_URL || 'https://tabshark.cv/logo.png', email: to, action_url: (extra && extra.action_url) || env.SITE_URL || 'https://tabshark.cv/' });
   const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json' },
-    body: JSON.stringify(Object.assign({ sender: { name: 'TabShark', email: env.MAIL_FROM || 'contact@tabshark.qd.je' }, to: [{ email: to }], subject: fill(SUBJECTS[kind], Object.assign({}, v, extra && extra.subject_raw != null ? { subject: extra.subject_raw } : {})), htmlContent: fill(TEMPLATES[kind], v) }, extra && extra.reply_to ? { replyTo: { email: extra.reply_to, name: 'TabShark Support' } } : {})) });
+    body: JSON.stringify(Object.assign({ sender: { name: 'TabShark', email: env.MAIL_FROM || 'contact@tabshark.cv' }, to: [{ email: to }], subject: fill(SUBJECTS[kind], Object.assign({}, v, extra && extra.subject_raw != null ? { subject: extra.subject_raw } : {})), htmlContent: fill(TEMPLATES[kind], v) }, extra && extra.reply_to ? { replyTo: { email: extra.reply_to, name: 'TabShark Support' } } : {})) });
   return r.ok;
 }
 
@@ -198,7 +198,7 @@ async function contactRoute(req, env) {
   if (ic >= CONTACT_IP || ec >= CONTACT_EMAIL) return json({ ok: false, error: 'rate' }, 429);
   if (gc >= CONTACT_DAY) return json({ ok: false, error: 'busy' }, 429);
   await env.OTP.put(ik, String(ic + 1), { expirationTtl: 3600 }); await env.OTP.put(ek, String(ec + 1), { expirationTtl: 86400 }); await env.OTP.put(gk, String(gc + 1), { expirationTtl: 172800 });
-  const from = env.MAIL_FROM || 'contact@tabshark.qd.je', team = env.TEAM_MAIL || from;
+  const from = env.MAIL_FROM || 'contact@tabshark.cv', team = env.TEAM_MAIL || from;
   const text = 'From: ' + name + ' <' + email + '>\nLanguage: ' + (b.lang === 'ar' ? 'ar' : 'en') + '\nTime: ' + new Date().toISOString() + '\nNetwork: ' + (truncIp(ip) || 'unknown') + '\n\n' + msg + '\n';
   const r = await fetch('https://api.brevo.com/v3/smtp/email', { method: 'POST', headers: { 'api-key': env.BREVO_KEY, 'content-type': 'application/json' },
     body: JSON.stringify({ sender: { name: 'TabShark contact form', email: from }, to: [{ email: team }], replyTo: { email, name }, subject: '[TabShark contact] ' + name, textContent: text }) });
@@ -208,12 +208,12 @@ async function contactRoute(req, env) {
   await audit(env, req, 'contact_sent', { eh: await sha(email) });
   return json({ ok: true, receipt });
 }
-/* ---- Admin API for the separate admin panel. Server-side allowlist: ADMIN_EMAILS (default contact@tabshark.qd.je) AND a verified email.
+/* ---- Admin API for the separate admin panel. Server-side allowlist: ADMIN_EMAILS (default contact@tabshark.cv) AND a verified email.
    Everything goes through the service account, so the browser never gets broad Firestore access. Needs SERVICE_ACCOUNT. ---- */
 const plainField = x => x.stringValue != null ? x.stringValue : x.timestampValue != null ? x.timestampValue : x.integerValue != null ? Number(x.integerValue) : x.booleanValue;
 const plainDoc = d => { const o = { id: String(d.name || '').split('/').pop() }; const f = d.fields || {}; Object.keys(f).forEach(k => { o[k] = plainField(f[k]); }); return o; };
 const pick = (o, keys) => { const r = {}; keys.forEach(k => { if (o[k] !== undefined) r[k] = o[k]; }); return r; };
-const isAdminUser = (env, me) => me.verified && String(env.ADMIN_EMAILS || 'contact@tabshark.qd.je').toLowerCase().split(',').map(x => x.trim()).includes(me.email.toLowerCase());
+const isAdminUser = (env, me) => me.verified && String(env.ADMIN_EMAILS || 'contact@tabshark.cv').toLowerCase().split(',').map(x => x.trim()).includes(me.email.toLowerCase());
 async function fsList(env, path, extra) {
   const r = await fsAdmin(env, 'GET', path, null, '?pageSize=100' + (extra || ''));
   return r.ok ? (r.data.documents || []).map(plainDoc) : [];
@@ -234,7 +234,7 @@ async function adminReply(req, env, me, b) {
   if (un >= REPLY_USER_DAY) return json({ ok: false, error: 'rate_user', wait: 86400 }, 429);
   await env.OTP.put(hk, String(hn + 1), { expirationTtl: 7200 }); await env.OTP.put(uk, String(un + 1), { expirationTtl: 172800 });
   const subj = String(d.subject || (b.kind === 'contact' ? 'Your message' : 'Your support request')).replace(/[\r\n]+/g, ' ').slice(0, 100);
-  const ok = await sendMail(env, to, '', 'support', { reply_text: escHtml(text), subject: escHtml(subj), subject_raw: subj, reply_to: env.MAIL_FROM || 'contact@tabshark.qd.je' });
+  const ok = await sendMail(env, to, '', 'support', { reply_text: escHtml(text), subject: escHtml(subj), subject_raw: subj, reply_to: env.MAIL_FROM || 'contact@tabshark.cv' });
   if (!ok) return json({ ok: false, error: 'mail_failed' }, 502);
   const now = new Date();
   await fsAdmin(env, 'PATCH', coll + b.id, { fields: { reply: FSV(text), repliedAt: FSV(now), repliedBy: FSV(me.email), status: FSV('answered') } }, '?updateMask.fieldPaths=reply&updateMask.fieldPaths=repliedAt&updateMask.fieldPaths=repliedBy&updateMask.fieldPaths=status&currentDocument.exists=true');
@@ -343,7 +343,7 @@ async function verifySend(req, env, me) {
   return json({ ok: true, mailed: ['activation'] });
 }
 const REVIEW_DAILY = 300;
-const isReviewUser = (env, me) => { const r = String(env.REVIEW_EMAIL || '').trim().toLowerCase(), e = me.email.toLowerCase(); return !!r && e === r && !String(env.ADMIN_EMAILS || 'contact@tabshark.qd.je').toLowerCase().split(',').map(x => x.trim()).includes(e); };
+const isReviewUser = (env, me) => { const r = String(env.REVIEW_EMAIL || '').trim().toLowerCase(), e = me.email.toLowerCase(); return !!r && e === r && !String(env.ADMIN_EMAILS || 'contact@tabshark.cv').toLowerCase().split(',').map(x => x.trim()).includes(e); };
 /* ---- AI "Explain" (optional, free plan). Needs the Workers AI binding named AI. Off when AI_OFF is set.
    Receives ONE short anonymised finding (Host A / Host B, never an IP, MAC or domain) and returns a short explanation. Nothing is stored or logged:
    only counters (per user per day, and one global per day) are kept in KV. No AI Gateway, so no response caching. ---- */

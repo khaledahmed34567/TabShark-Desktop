@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack50.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack50.js', 'pack-dns-server-time.js']) w.eval(read(f));
   return w;
 }
 const q = (no, t, src, dst, id) => ({ no, rel_t: t, len: 70, m: { ipv: 4, ipSrc: src, ipDst: dst, dnsNames: ['a.example'],
@@ -36,7 +36,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'dnssrvtime')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'DNS servers ranked by answer time');
-  const src = read('pack50.js');
+  const src = read('pack-dns-server-time.js');
   for (const ar of ['خوادم DNS مرتبة حسب زمن الإجابة', 'المتوسط (م.ث)', 'الخادم الأبطأ']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

@@ -1,136 +1,170 @@
-/* TabShark pack 56 (web + desktop): two captures, side by side.
-   The question after a change is "is it better now", and answering it means comparing what the
-   network looked like before with what it looks like after. This reads two files on the device,
-   summarises each, and lists what appeared, what disappeared and which counts moved. Neither file
-   is loaded into the workspace, so the capture already open stays open. Nothing is sent anywhere. */
+/* TabShark pack 56 (web + desktop): DNS over TCP, ANY queries, oversized pings, names asked at
+   several resolvers, and answers to questions nobody here asked. */
 (function () {
   'use strict';
-  var App = window.TabSharkInternals;
   var T = {};
-  var STATE = { a: null, b: null };
+  var SYN = 0x02, ACK = 0x10;
+  function rel(p) { return typeof p.rel_t === 'number' ? p.rel_t : (p.sec || 0) + (p.nsec || 0) / 1e9; }
+  function ep(m, a, b) { return (m[a] || '?') + ':' + (m[b] || 0); }
+  function plen(p) { return p.origLen || (p.m && p.m.length) || 0; }
 
-  /* the toolbox translator, not any other global t: the pack must read from the same Arabic
-     table its own strings were added to, or a word like Bytes falls back to English. */
-  var TT = (window.TabSharkToolbox && window.TabSharkToolbox.t) || function (s) { return s; };
-  function tr(s) { return TT(s); }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-
-  T.summarize = function (cap, dissect, onProgress) {
-    var s = { packets: 0, bytes: 0, hosts: {}, services: {}, protos: {}, dnsFail: 0, httpErr: 0, warns: 0, syns: 0 };
-    var pk = cap.packets;
-    for (var i = 0; i < pk.length; i++) {
-      var p = pk[i], m = dissect(p, false).m;
-      s.packets++;
-      s.bytes += p.origLen || p.len || 0;
-      if (m.ipSrc) s.hosts[m.ipSrc] = 1;
-      if (m.ipDst) s.hosts[m.ipDst] = 1;
-      if (m.ipDst && m.dp) s.services[m.ipDst + ':' + m.dp] = 1;
-      if (m.proto) s.protos[m.proto] = (s.protos[m.proto] || 0) + 1;
-      if (m.dns && m.dns.qr && m.dns.rc) s.dnsFail++;
-      if (m.status >= 400) s.httpErr++;
-      if (m.warn) s.warns++;
-      if (m.tcp && (m.tcp.flags & 2) && !(m.tcp.flags & 16)) s.syns++;
-      if (onProgress && i % 4000 === 3999) onProgress(i / pk.length);
-    }
-    return s;
-  };
-
-  function added(a, b) { var out = []; for (var k in b) if (!a[k]) out.push(k); return out.sort(); }
-  function gone(a, b) { var out = []; for (var k in a) if (!b[k]) out.push(k); return out.sort(); }
-
-  T.diff = function (a, b) {
-    var rows = [], i;
-    var ah = added(a.hosts, b.hosts), gh = gone(a.hosts, b.hosts);
-    var as = added(a.services, b.services), gs = gone(a.services, b.services);
-    for (i = 0; i < ah.length; i++) rows.push({ kind: 'Host appeared', item: ah[i], before: '-', after: 'present' });
-    for (i = 0; i < gh.length; i++) rows.push({ kind: 'Host disappeared', item: gh[i], before: 'present', after: '-' });
-    for (i = 0; i < as.length; i++) rows.push({ kind: 'Service appeared', item: as[i], before: '-', after: 'contacted' });
-    for (i = 0; i < gs.length; i++) rows.push({ kind: 'Service disappeared', item: gs[i], before: 'contacted', after: '-' });
-    [['Packets', a.packets, b.packets], ['Bytes', a.bytes, b.bytes],
-      ['Hosts', Object.keys(a.hosts).length, Object.keys(b.hosts).length],
-      ['Services', Object.keys(a.services).length, Object.keys(b.services).length],
-      ['New connections', a.syns, b.syns], ['Failed DNS lookups', a.dnsFail, b.dnsFail],
-      ['HTTP error responses', a.httpErr, b.httpErr], ['Packets flagged as risky', a.warns, b.warns]].forEach(function (r) {
-      if (r[1] !== r[2]) rows.push({ kind: 'Count', item: r[0], before: r[1], after: r[2] });
+  /* DNS almost always rides UDP. DNS over TCP means a big answer, a zone transfer, or someone
+     testing the door to one. */
+  T.dnstcp = function (P) {
+    var st = {}, order = [], nAll = 0;
+    P.forEach(function (p, i) {
+      var m = p.m || {};
+      if (!m.tcp || (m.sp !== 53 && m.dp !== 53)) return;
+      var k = (m.dp === 53 ? ep(m, 'ipSrc', 'sp') + '>' + m.ipDst : m.ipSrc + '>' + ep(m, 'ipDst', 'dp'));
+      var srv = m.dp === 53 ? (m.ipDst || '?') : (m.ipSrc || '?');
+      var r = st[srv];
+      if (!r) { r = st[srv] = { srv: srv, n: 0, idx: i, no: p.no }; order.push(srv); }
+      r.n++; nAll++;
     });
-    return rows;
+    var rows = order.map(function (k) { return st[k]; });
+    rows.sort(function (a, b) { return b.n - a.n; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) {
+        return { c: [r.srv, r.n, '#' + r.no], idx: r.idx, no: r.no };
+      }),
+      sum: [['DNS-over-TCP packets', nAll], ['Servers', rows.length]],
+      emptyNote: 'No DNS over TCP in this capture. Every name question rode UDP.'
+    };
   };
 
-  T.renderDiff = function (sa, sb, nameA, nameB) {
-    var rows = T.diff(sa, sb);
-    var h = '<p class="note">' + esc(nameA || 'first file') + ' → ' + esc(nameB || 'second file') + '</p>';
-    if (!rows.length) return h + '<p>' + esc(tr('The two captures look the same: no host, service or count differs.')) + '</p>';
-    h += '<table class="xtable"><thead><tr><th>' + esc(tr('What changed')) + '</th><th>' + esc(tr('Item')) + '</th><th>' + esc(tr('Before')) + '</th><th>' + esc(tr('After')) + '</th></tr></thead><tbody>';
-    h += rows.slice(0, 200).map(function (r) {
-      var num = typeof r.before === 'number' || typeof r.after === 'number';
-      return '<tr><td>' + esc(tr(r.kind)) + '</td><td' + (/[.:]/.test(r.item) ? ' dir="ltr"' : '') + '>' + esc(tr(r.item)) + '</td><td' + (num ? ' class="num"' : '') + '>' + esc(num ? String(r.before) : tr(String(r.before))) + '</td><td' + (num ? ' class="num"' : '') + '>' + esc(num ? String(r.after) : tr(String(r.after))) + '</td></tr>';
-    }).join('') + '</tbody></table>';
-    if (rows.length > 200) h += '<p class="note">' + esc(tr('Showing the first 200 changes.')) + '</p>';
-    return h;
+  /* An ANY question asks for every record a name has. Resolvers rarely ask it; amplifiers love
+     it. A handful is curiosity, a flood is abuse. */
+  T.dnsany = function (P) {
+    var st = {}, order = [], nAll = 0;
+    P.forEach(function (p, i) {
+      var m = p.m || {};
+      if (!m.dns || m.dns.qr || (m.dns.qtype !== 255 && m.dns.qtype !== 'ANY')) return;
+      var names = (m.dnsNames || []).join(' ') || '-';
+      var r = st[names];
+      if (!r) { r = st[names] = { n: names, q: 0, by: {}, idx: i, no: p.no }; order.push(names); }
+      r.q++; if (m.ipSrc) r.by[m.ipSrc] = 1; nAll++;
+    });
+    var rows = order.map(function (k) { return st[k]; });
+    rows.sort(function (a, b) { return b.q - a.q; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) {
+        return { c: [r.n, r.q, Object.keys(r.by).length], idx: r.idx, no: r.no };
+      }),
+      sum: [['ANY questions', nAll], ['Names asked for', rows.length]],
+      emptyNote: 'No ANY questions in this capture.'
+    };
   };
 
-  T.panel = function () {
-    return '<p class="note">' + esc(tr('Pick two capture files. Each one is read on this device, summarised, and left alone: the capture you already have open stays open, and nothing is uploaded.')) + '</p>' +
-      '<p><label>' + esc(tr('Before')) + ': <input type="file" accept=".pcap,.pcapng,application/vnd.tcpdump.pcap" data-xcmp-a></label></p>' +
-      '<p><label>' + esc(tr('After')) + ': <input type="file" accept=".pcap,.pcapng,application/vnd.tcpdump.pcap" data-xcmp-b></label></p>' +
-      '<p><button class="btn" type="button" data-xcmp-run>' + esc(tr('Compare')) + '</button> <span class="note" data-xcmp-status></span></p>' +
-      '<div data-xcmp-out></div>';
+  /* Ping payloads are normally tiny. Large ICMP echoes can carry more than a hello: tunnelled
+     data, or a clumsy flood. */
+  T.icmpbig = function (P) {
+    var st = {}, order = [], nAll = 0;
+    P.forEach(function (p, i) {
+      var m = p.m || {};
+      if ((m.proto || '').indexOf('ICMP') !== 0) return;
+      var sz = plen(p);
+      if (sz <= 100) return;
+      var k = (m.ipSrc || '?') + '>' + (m.ipDst || '?');
+      var r = st[k];
+      if (!r) { r = st[k] = { k: k, n: 0, max: 0, idx: i, no: p.no }; order.push(k); }
+      r.n++; if (sz > r.max) r.max = sz;
+      nAll++;
+    });
+    var rows = order.map(function (k) { return st[k]; });
+    rows.sort(function (a, b) { return b.max - a.max; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) {
+        return { c: [r.k.split('>')[0], r.k.split('>')[1], r.n, r.max + ' B'], idx: r.idx, no: r.no };
+      }),
+      sum: [['Large ICMP packets', nAll], ['Pairs', rows.length]],
+      emptyNote: 'Every ICMP packet here is a normal small ping. Nothing oversized.'
+    };
   };
 
-  async function readFile(f) {
-    if (f.arrayBuffer) return await f.arrayBuffer();
-    return await new Promise(function (res, rej) { var r = new FileReader(); r.onload = function () { res(r.result); }; r.onerror = rej; r.readAsArrayBuffer(f); });
-  }
-  async function summarizeFile(file, status) {
-    status.textContent = tr('Reading') + ' ' + file.name + '…';
-    var buf = await readFile(file);
-    await new Promise(function (r) { setTimeout(r, 0); });
-    var cap = App.readCapture(buf);
-    if (!cap || !cap.packets.length) throw new Error(tr('This file contains no packets.'));
-    var s = T.summarize(cap, App.dissect, function (p) { status.textContent = tr('Reading') + ' ' + file.name + ' ' + Math.round(p * 100) + '%'; });
-    s.name = file.name;
-    return s;
-  }
+  /* Asking the same name at several resolvers means the first answer was not trusted or not
+     liked. Fine by hand, odd for a machine. */
+  T.multires = function (P) {
+    var st = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {};
+      if (!m.dns || m.dns.qr) return;
+      var names = (m.dnsNames || []).join(' ') || '-';
+      var r = st[names];
+      if (!r) { r = st[names] = { n: names, srvs: {}, askers: {}, idx: i, no: p.no }; order.push(names); }
+      if (m.ipDst) r.srvs[m.ipDst] = 1;
+      if (m.ipSrc) r.askers[m.ipSrc] = 1;
+    });
+    var rows = order.map(function (k) { return st[k]; }).filter(function (r) { return Object.keys(r.srvs).length >= 2; });
+    rows.sort(function (a, b) { return Object.keys(b.srvs).length - Object.keys(a.srvs).length; });
+    return {
+      rows: rows.slice(0, 20).map(function (r) {
+        return { c: [r.n, Object.keys(r.srvs).length, Object.keys(r.askers).length], idx: r.idx, no: r.no };
+      }),
+      sum: [['Names asked at several resolvers', rows.length]],
+      emptyNote: 'Every name here was asked at one resolver. Nobody shopped around.'
+    };
+  };
+
+  /* A SYN-ACK with no SYN before it is an answer to a question this capture never heard: a
+     scan somewhere else bouncing back, or a capture that started late. */
+  T.backscat = function (P) {
+    var seenSyn = {}, rows = [], order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}, tc = m.tcp; if (!tc) return;
+      var f = tc.flags || 0;
+      if ((f & SYN) && !(f & ACK)) { seenSyn[ep(m, 'ipDst', 'dp') + '>' + ep(m, 'ipSrc', 'sp')] = 1; return; }
+      if ((f & SYN) && (f & ACK)) {
+        var k = ep(m, 'ipSrc', 'sp') + '>' + ep(m, 'ipDst', 'dp');
+        if (seenSyn[k]) return;
+        seenSyn[k] = 1;
+        rows.push({ c: [ep(m, 'ipSrc', 'sp'), ep(m, 'ipDst', 'dp'), '#' + p.no], idx: i, no: p.no });
+      }
+    });
+    return {
+      rows: rows.slice(0, 20),
+      sum: [['Unsolicited answers', rows.length]],
+      emptyNote: 'Every SYN-ACK here answers a SYN the capture saw. Nothing bounced in from outside.'
+    };
+  };
 
   window.TabSharkPack56 = T;
-  var TB = window.TabSharkToolbox; if (!TB || !App || !App.readCapture) return;
-  TB.addAR({
-    'Compare two captures': 'قارن التقاطين',
-    'Pick two capture files. Each one is read on this device, summarised, and left alone: the capture you already have open stays open, and nothing is uploaded.': 'اختر ملفي التقاط. يُقرأ كل ملف على هذا الجهاز ويُلخَّص ولا يُمسّ: الالتقاط المفتوح يبقى مفتوحًا، ولا يُرسل شيء إلى أي مكان.',
-    'Before': 'قبل', 'After': 'بعد', 'Compare': 'قارن', 'Reading': 'جارٍ قراءة',
-    'What changed': 'ما تغيّر', 'Item': 'العنصر',
-    'Host appeared': 'ظهر جهاز', 'Host disappeared': 'اختفى جهاز', 'Service appeared': 'ظهرت خدمة', 'Service disappeared': 'اختفت خدمة',
-    'Count': 'عدد', 'Packets': 'الحزم', 'Bytes': 'البايتات', 'Hosts': 'الأجهزة', 'Services': 'الخدمات',
-    'New connections': 'اتصالات جديدة', 'Failed DNS lookups': 'عمليات DNS فاشلة', 'HTTP error responses': 'ردود HTTP بأخطاء',
-    'Packets flagged as risky': 'حزم معلَّمة خطرة',
-    'The two captures look the same: no host, service or count differs.': 'الالتقاطان متطابقان: لا يختلف جهاز ولا خدمة ولا عدد.',
-    'Showing the first 200 changes.': 'يُعرض أول 200 تغيير.', 'This file contains no packets.': 'هذا الملف لا يحتوي حزمًا.',
-    'Pick both files first.': 'اختر الملفين أولًا.',
-    'present': 'موجود', 'contacted': 'مُتَّصل به'
-  });
-  TB.register({ id: 'comparecaps', g: 'h', n: 'Compare two captures', form: [], out: function () { return T.panel(); } });
-
-  document.addEventListener('change', function (e) {
-    var el = e.target;
-    if (!el || !el.getAttribute) return;
-    if (el.hasAttribute('data-xcmp-a')) STATE.a = el.files && el.files[0];
-    if (el.hasAttribute('data-xcmp-b')) STATE.b = el.files && el.files[0];
-  });
-  document.addEventListener('click', async function (e) {
-    var b = e.target.closest && e.target.closest('[data-xcmp-run]');
-    if (!b) return;
-    var main = b.closest('.xtbmain') || document;
-    var status = main.querySelector('[data-xcmp-status]'), out = main.querySelector('[data-xcmp-out]');
-    if (!STATE.a || !STATE.b) { status.textContent = tr('Pick both files first.'); return; }
-    b.disabled = true;
-    try {
-      var sa = await summarizeFile(STATE.a, status);
-      var sb = await summarizeFile(STATE.b, status);
-      status.textContent = '';
-      out.innerHTML = T.renderDiff(sa, sb, sa.name, sb.name);
-    } catch (err) {
-      status.textContent = err.message || String(err);
-    }
-    b.disabled = false;
-  });
+  var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
+  var D = [
+    ['dnstcp', 'DNS over TCP', 'DNS عبر TCP',
+      ['Server', 'Packets', 'First'],
+      'DNS almost always rides UDP. DNS over TCP means a big answer, a zone transfer, or someone testing the door to one.',
+      'DNS يركب UDP دائماً تقريباً. DNS عبر TCP يعني إجابة كبيرة أو نقل منطقة أو أحدهم يختبر الباب.',
+      { 'Server': 'المحلل', 'Packets': 'الحزم', 'First': 'الأول',
+        'DNS-over-TCP packets': 'حزم DNS عبر TCP', 'Servers': 'المحللات',
+        'No DNS over TCP in this capture. Every name question rode UDP.': 'لا DNS عبر TCP في هذا الالتقاط. كل سؤال اسم ركب UDP.' }],
+    ['dnsany', 'ANY questions', 'أسئلة ANY',
+      ['Name', 'Questions', 'Asking devices'],
+      'An ANY question asks for every record a name has. Resolvers rarely ask it; amplifiers love it. A handful is curiosity, a flood is abuse.',
+      'سؤال ANY يطلب كل سجلات الاسم. المحللات نادراً ما تسأله؛ والمضخّمات تحبه. قليله فضول، وفيضه إساءة.',
+      { 'Name': 'الاسم', 'Questions': 'الأسئلة', 'Asking devices': 'أجهزة تسأل',
+        'ANY questions': 'أسئلة ANY', 'Names asked for': 'أسماء يُسأل عنها',
+        'No ANY questions in this capture.': 'لا أسئلة ANY في هذا الالتقاط.' }],
+    ['icmpbig', 'Oversized pings', 'طرقات ping كبيرة',
+      ['Sender', 'Target', 'Packets', 'Largest'],
+      'Ping payloads are normally tiny. Large ICMP echoes can carry more than a hello: tunnelled data, or a clumsy flood.',
+      'حمولات ping صغيرة عادة. أصداء ICMP الكبيرة قد تحمل أكثر من تحية: بيانات منقولة عبر نفق، أو فيضاً أخرق.',
+      { 'Sender': 'المرسل', 'Target': 'الهدف', 'Packets': 'الحزم', 'Largest': 'الأكبر',
+        'Large ICMP packets': 'حزم ICMP كبيرة', 'Pairs': 'الأزواج',
+        'Every ICMP packet here is a normal small ping. Nothing oversized.': 'كل حزم ICMP هنا ping صغير طبيعي. لا شيء كبير.' }],
+    ['multires', 'Names asked at several resolvers', 'أسماء سُئلت عند عدة محللات',
+      ['Name', 'Resolvers', 'Asking devices'],
+      'Asking the same name at several resolvers means the first answer was not trusted or not liked. Fine by hand, odd for a machine.',
+      'سؤال الاسم نفسه عند عدة محللات يعني أن الإجابة الأولى لم تُصدَّق أو لم تُعجب. طبيعي من إنسان، غريب من آلة.',
+      { 'Name': 'الاسم', 'Resolvers': 'المحللات', 'Asking devices': 'أجهزة تسأل',
+        'Names asked at several resolvers': 'أسماء سُئلت عند عدة محللات',
+        'Every name here was asked at one resolver. Nobody shopped around.': 'كل اسم هنا سُئل عند محلل واحد. لا أحد تسوّق.' }],
+    ['backscat', 'Answers to unheard questions', 'إجابات عن أسئلة لم تُسمع',
+      ['Answered by', 'To', 'First'],
+      'A SYN-ACK with no SYN before it is an answer to a question this capture never heard: a scan somewhere else bouncing back, or a capture that started late.',
+      'SYN-ACK بلا SYN قبله إجابة عن سؤال لم يسمعه هذا الالتقاط: فحص في مكان آخر يرتد، أو التقاط بدأ متأخراً.',
+      { 'Answered by': 'أجاب', 'To': 'إلى', 'First': 'الأول',
+        'Unsolicited answers': 'إجابات غير مطلوبة',
+        'Every SYN-ACK here answers a SYN the capture saw. Nothing bounced in from outside.': 'كل SYN-ACK هنا يجيب SYN رآها الالتقاط. لا شيء ارتد من الخارج.' }]
+  ];
+  D.forEach(function (d) { KIT.define({ id: 'p56' + d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] }); });
 })();

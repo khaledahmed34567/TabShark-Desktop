@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack62.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack62.js', 'pack-polling.js']) w.eval(read(f));
   return w;
 }
 const bytes = (s) => Uint8Array.from(Array.from(s).map((c) => c.charCodeAt(0)));
@@ -35,7 +35,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'polling')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Requests that keep coming back');
-  const src = read('pack62.js');
+  const src = read('pack-polling.js');
   for (const ar of ['طلبات تتكرر', 'الفاصل المعتاد', 'استطلاع']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

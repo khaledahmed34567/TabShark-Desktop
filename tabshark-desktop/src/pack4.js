@@ -11,23 +11,28 @@
     return { rows: r.slice(0, limit || 20).map(function (x) { return { k: x.k, n: x.n, b: x.b, pct: tot ? x[key] * 100 / tot : 0, idx: x.idx, no: x.no }; }), total: tot, groups: r.length };
   };
   T.stats = function (P) {
-    var hosts = {}, pr = {}, tcp = 0, udp = 0, dnsq = 0, http = 0, tls = 0, bytes = 0, retr = 0, rst = 0, errs = 0;
-    P.forEach(function (p) { var m = p.m || {}; bytes += p.origLen || 0; if (m.ipSrc) { hosts[m.ipSrc] = 1; hosts[m.ipDst] = 1; } pr[m.proto || 'Unknown'] = (pr[m.proto || 'Unknown'] || 0) + 1; if (m.l4 === 'tcp') { tcp++; if (m.tcp && (m.tcp.flags & 4)) rst++; } if (m.l4 === 'udp') udp++; if (m.dns && !m.dns.qr) dnsq++; if (m.method) http++; if (m.sni) tls++; if (m.retrans) retr++; if (m.error) errs++; });
+    var hosts = {}, pr = {}, tcp = 0, udp = 0, dnsq = 0, http = 0, httpRetr = 0, tls = 0, bytes = 0, retr = 0, rst = 0, errs = 0;
+    /* A retransmission is the same request seen twice on the wire, not a second request. Counting it as one
+       told the reader that three requests were made when two were; the frame is still in the list and the
+       retransmission is still counted as a problem, so nothing is hidden by leaving it out of this number. */
+    P.forEach(function (p) { var m = p.m || {}; bytes += p.origLen || 0; if (m.ipSrc) { hosts[m.ipSrc] = 1; hosts[m.ipDst] = 1; } pr[m.proto || 'Unknown'] = (pr[m.proto || 'Unknown'] || 0) + 1; if (m.l4 === 'tcp') { tcp++; if (m.tcp && (m.tcp.flags & 4)) rst++; } if (m.l4 === 'udp') udp++; if (m.dns && !m.dns.qr && !m.retrans) dnsq++; if (m.method) { if (m.retrans) httpRetr++; else http++; } if (m.sni) tls++; if (m.retrans) retr++; if (m.error) errs++; });
     var top = sortBy(keys(pr), function (k) { return pr[k]; })[0] || '', dur = P.length > 1 ? P[P.length - 1].rel_t - P[0].rel_t : 0;
-    return { packets: P.length, bytes: bytes, dur: dur, hosts: keys(hosts).length, tcp: tcp, udp: udp, dnsq: dnsq, http: http, tls: tls, retr: retr, rst: rst, errs: errs, top: top, topPct: P.length ? pr[top] * 100 / P.length : 0 };
+    return { packets: P.length, bytes: bytes, dur: dur, hosts: keys(hosts).length, tcp: tcp, udp: udp, dnsq: dnsq, http: http, httpRetr: httpRetr, tls: tls, retr: retr, rst: rst, errs: errs, top: top, topPct: P.length ? pr[top] * 100 / P.length : 0 };
   };
+  /* One retransmission is not "1 retransmissions". The count was right; the sentence around it was not. */
+  function plural(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
   function summaryText(P, ar) {
     var s = T.stats(P), L = [];
     if (ar) {
       L.push('يحتوي الالتقاط على ' + s.packets + ' حزمة (' + s.bytes + ' بايت) خلال ' + s.dur.toFixed(3) + ' ثانية بين ' + s.hosts + ' جهاز.');
       L.push('أكثر بروتوكول ظهوراً هو ' + s.top + ' (' + s.topPct.toFixed(0) + '% من الحزم). اتصالات TCP: ' + s.tcp + ' حزمة، UDP: ' + s.udp + ' حزمة.');
-      L.push('استعلامات DNS: ' + s.dnsq + '، طلبات HTTP: ' + s.http + '، اتصالات TLS بأسماء: ' + s.tls + '.');
+      L.push('استعلامات DNS: ' + s.dnsq + '، طلبات HTTP: ' + s.http + (s.httpRetr ? ' (إعادة إرسال ' + s.httpRetr + ' لم تُحسب)' : '') + '، اتصالات TLS بأسماء: ' + s.tls + '.');
       L.push(s.retr + s.rst + s.errs === 0 ? 'لا توجد إعادة إرسال ولا إعادة ضبط ولا أخطاء.' : 'مشاكل: إعادة إرسال ' + s.retr + '، إعادة ضبط TCP ' + s.rst + '، حزم بها أخطاء ' + s.errs + '.');
     } else {
       L.push('The capture holds ' + s.packets + ' packets (' + s.bytes + ' bytes) over ' + s.dur.toFixed(3) + ' seconds between ' + s.hosts + ' hosts.');
       L.push('The most common protocol is ' + s.top + ' (' + s.topPct.toFixed(0) + '% of packets). TCP: ' + s.tcp + ' packets, UDP: ' + s.udp + ' packets.');
-      L.push('DNS queries: ' + s.dnsq + ', HTTP requests: ' + s.http + ', TLS connections with a name: ' + s.tls + '.');
-      L.push(s.retr + s.rst + s.errs === 0 ? 'No retransmissions, resets or errors.' : 'Problems: ' + s.retr + ' retransmissions, ' + s.rst + ' TCP resets, ' + s.errs + ' packets with errors.');
+      L.push('DNS queries: ' + s.dnsq + ', HTTP requests: ' + s.http + (s.httpRetr ? ' (' + s.httpRetr + (s.httpRetr === 1 ? ' retransmission' : ' retransmissions') + ' not counted)' : '') + ', TLS connections with a name: ' + s.tls + '.');
+      L.push(s.retr + s.rst + s.errs === 0 ? 'No retransmissions, resets or errors.' : 'Problems: ' + plural(s.retr, 'retransmission') + ', ' + plural(s.rst, 'TCP reset') + ', ' + plural(s.errs, 'packet') + ' with errors.');
     }
     return L;
   }
@@ -57,12 +62,17 @@
     var mal = P.filter(function (p) { return p.m && p.m.errKind === 'Malformed'; }).length; ded('Malformed packets', Math.min(15, mal * 3), mal);
     return { score: Math.max(0, sc), ded: D };
   };
-  T.markdown = function (P, name) {
-    var L = ['# TabShark report: ' + (name || 'capture'), '', '## Summary', ''].concat(summaryText(P, false).map(function (x) { return '- ' + x; })); L.push('', '## Top protocols', '', '| Protocol | Packets | Share |', '|---|---|---|');
+  T.markdown = function (P, name, arOpt) {
+    var ar = arOpt !== undefined ? !!arOpt : (typeof document !== 'undefined' && document.documentElement && document.documentElement.lang === 'ar');
+    var TBx = window.TabSharkToolbox;
+    function L10(en, arText) { return ar ? arText : en; }
+    function tr(x) { return ar && TBx && TBx.t ? TBx.t(x) : x; }
+    var L = ['# ' + L10('TabShark report: ', 'تقرير TabShark: ') + (name || 'capture'), '', '## ' + L10('Summary', 'الملخص'), ''].concat(summaryText(P, ar).map(function (x) { return '- ' + x; }));
+    L.push('', '## ' + L10('Top protocols', 'أهم البروتوكولات'), '', '| ' + L10('Protocol', 'البروتوكول') + ' | ' + L10('Packets', 'الحزم') + ' | ' + L10('Share', 'النسبة') + ' |', '|---|---|---|');
     T.pivot(P, 'Protocol', 'Packets', 8).rows.forEach(function (r) { L.push('| ' + r.k + ' | ' + r.n + ' | ' + r.pct.toFixed(1) + '% |'); });
-    L.push('', '## Top talkers (bytes)', '', '| Host | Bytes |', '|---|---|'); T.pivot(P, 'Source IP', 'Bytes', 8).rows.forEach(function (r) { L.push('| ' + r.k + ' | ' + r.b + ' |'); });
-    if (window.TabSharkPack3 && window.TabSharkPack3.checklist) { L.push('', '## Security checklist', '', '| Check | Result | Count |', '|---|---|---|'); window.TabSharkPack3.checklist(P).rows.forEach(function (r) { L.push('| ' + r.c[0] + ' | ' + r.c[1] + ' | ' + r.c[2] + ' |'); }); }
-    var sc = T.score(P); L.push('', '## Health score', '', sc.score + ' / 100'); sc.ded.forEach(function (d) { L.push('- ' + d.n + ': -' + d.pts); });
+    L.push('', '## ' + L10('Top talkers (bytes)', 'أكثر الأجهزة إرسالاً (بايت)'), '', '| ' + L10('Host', 'الجهاز') + ' | ' + L10('Bytes', 'البايتات') + ' |', '|---|---|'); T.pivot(P, 'Source IP', 'Bytes', 8).rows.forEach(function (r) { L.push('| ' + r.k + ' | ' + r.b + ' |'); });
+    if (window.TabSharkPack3 && window.TabSharkPack3.checklist) { L.push('', '## ' + L10('Security checklist', 'قائمة فحص الأمان'), '', '| ' + L10('Check', 'الفحص') + ' | ' + L10('Result', 'النتيجة') + ' | ' + L10('Count', 'العدد') + ' |', '|---|---|---|'); window.TabSharkPack3.checklist(P).rows.forEach(function (r) { L.push('| ' + tr(String(r.c[0])) + ' | ' + tr(String(r.c[1])) + ' | ' + r.c[2] + ' |'); }); }
+    var sc = T.score(P); L.push('', '## ' + L10('Health score', 'درجة سلامة الالتقاط'), '', sc.score + ' / 100'); sc.ded.forEach(function (d) { L.push('- ' + tr(d.n) + ': -' + d.pts); });
     return L.join('\n') + '\n';
   };
   window.TabSharkPack4 = T;

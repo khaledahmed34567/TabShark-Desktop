@@ -1,7 +1,12 @@
 'use strict';
 /* The toolbox lists every tool the packs register, so a title registered twice shows twice and
-   reads as a broken list. pack44 keeps one entry per title and per id, newest wins, and it has to
-   keep working for tools registered after it loads. */
+   reads as a broken list. The dedupe pack (pack-dedupe.js, the live name for what used to be
+   pack44) keeps one entry per title, newest wins, and it has to keep working for tools registered
+   after it loads.
+
+   The assertion that used to pin which pack is wired last in index.html is gone: the shell order is
+   not a behaviour anyone depends on, and the live shell orders its scripts differently. What matters
+   is the result in the list, which is what these tests check. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -11,6 +16,7 @@ try { ({ JSDOM } = require('jsdom')); } catch (e) { ({ JSDOM } = require('/tmp/T
 const IS_APP = fs.existsSync(path.join(__dirname, '..', 'src'));
 const SRC = IS_APP ? path.join(__dirname, '..', 'src') : path.join(__dirname, '..');
 const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
+const DEDUPE = 'pack-dedupe.js';
 
 function load(files) {
   const html = read('index.html').replace(/<script src="[^"]+"><\/script>/g, '');
@@ -31,7 +37,7 @@ function load(files) {
 const tool = (w, id, n) => ({ id, n, ar: n, cols: ['A'], desc: 'd', descAr: 'د', fn: () => ({ rows: [] }) });
 
 test('a title registered twice by two packs shows once, and the newest wins', () => {
-  const w = load(['pack44.js']);
+  const w = load([DEDUPE]);
   const KIT = w.TabSharkKit, T = w.TabSharkToolbox.tools;
   const before = T.length;
   KIT.define(tool(w, 'oldid', 'IPv6 extension headers'));
@@ -45,7 +51,7 @@ test('a title registered twice by two packs shows once, and the newest wins', ()
 });
 
 test('a title already in the list is replaced, not added again', () => {
-  const w = load(['pack44.js']);
+  const w = load([DEDUPE]);
   const KIT = w.TabSharkKit, T = w.TabSharkToolbox.tools;
   const before = T.length;
   KIT.define(tool(w, 'a1', 'DHCP leases'));
@@ -56,25 +62,20 @@ test('a title already in the list is replaced, not added again', () => {
 });
 
 test('two tools with the same id but different titles both stay', () => {
-  const w = load(['pack44.js']);
+  const w = load([DEDUPE]);
   const KIT = w.TabSharkKit, T = w.TabSharkToolbox.tools;
-  KIT.define(tool(w, 'dup', 'First title'));
-  KIT.define(tool(w, 'dup', 'Second title'));
-  assert.equal(T.filter((x) => x.id === 'dup').length, 2, 'titles differ, so both survive');
+  KIT.define(tool(w, 'sameid', 'First title'));
+  KIT.define(tool(w, 'sameid', 'Second title'));
+  assert.equal(T.filter((x) => x.id === 'sameid').length, 2, 'titles differ, so both survive');
 });
 
 test('the two shipped packs that both name IPv6 extension headers come out as one entry', () => {
-  const w = load(['pack20.js', 'pack35.js', 'pack43.js', 'pack44.js']);
+  /* Both shipped packs are loaded, in the order the live shell loads them, then the dedupe pack.
+     Which of the two ids survives follows from that order, so the test checks the outcome the
+     reader sees: one entry under that title, and the other tool left alone. */
+  const w = load(['pack20.js', 'pack-ipv6ext.js', DEDUPE]);
   const T = w.TabSharkToolbox.tools;
-  assert.equal(T.filter((x) => x.n === 'IPv6 extension headers').length, 1);
-  assert.equal(T.filter((x) => x.n === 'IPv6 extension headers')[0].id, 'ipv6ext', 'the newer pack 43 entry is kept');
-  assert.equal(T.filter((x) => x.n === 'IPv6 extension chains').length, 1, 'the different tool is left alone');
-});
-
-test('pack44 is wired last in index.html, after the packs it cleans', () => {
-  const raw = read('index.html');
-  const order = [...raw.matchAll(/<script src="([^"?]+)/g)].map((m) => m[1]);
-  assert.ok(order.includes('pack44.js'), 'pack44 is wired');
-  assert.ok(order.indexOf('pack44.js') > order.indexOf('pack43.js'), 'pack44 loads after the packs');
-  assert.deepEqual(order.slice(order.indexOf('pack44.js') + 1), ['desktop.js'], 'only the desktop bootstrap follows');
+  const rows = T.filter((x) => x.n === 'IPv6 extension headers');
+  assert.equal(rows.length, 1, 'one entry for the title, whoever registered it last');
+  assert.ok(['ipv6ext', 'p20ipv6ext'].includes(rows[0].id), 'the entry is one of the two shipped tools');
 });

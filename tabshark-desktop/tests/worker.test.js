@@ -38,7 +38,7 @@ test('new device is untrusted, code is emailed from contact@, correct code trust
   assert.equal((await call('/device/status', { deviceId: DEV, deviceToken: 'nope' })).j.trusted, false);
   const s = await call('/device/send', { deviceId: DEV, lang: 'ar' });
   assert.equal(s.j.ok, true); assert.equal(s.j.masked, 'kh***@example.com');
-  assert.equal(mails.length, 1); assert.equal(mails[0].body.sender.email, 'contact@tabshark.qd.je');
+  assert.equal(mails.length, 1); assert.equal(mails[0].body.sender.email, 'contact@tabshark.cv');
   assert.equal(mails[0].body.to[0].email, 'khaled@example.com'); assert.equal(mails[0].headers['api-key'], 'secret-brevo');
   const c = mails[0].body.subject.match(/\d{6}/)[0];
   assert.match(mails[0].body.htmlContent, new RegExp(c)); assert.match(mails[0].body.htmlContent, /dir="rtl"/);
@@ -70,7 +70,7 @@ test('welcome mail is sent once, only from a verified device, from contact@', as
   const tok = (await call('/device/check', { deviceId: DEV, code: c })).j.deviceToken;
   const r = await call('/mail/welcome', { deviceId: DEV, deviceToken: tok });
   assert.equal(r.j.ok, true);
-  assert.equal(mails.length, 3); assert.equal(mails[2].body.sender.email, 'contact@tabshark.qd.je');
+  assert.equal(mails.length, 3); assert.equal(mails[2].body.sender.email, 'contact@tabshark.cv');
   assert.match(mails[2].body.subject, /Welcome/); assert.match(mails[2].body.htmlContent, /dir="rtl"/);
   assert.equal((await call('/mail/welcome', { deviceId: DEV, deviceToken: tok })).j.already, true);
   assert.equal(mails.length, 3);
@@ -154,7 +154,7 @@ test('password reset by email code: 2 sends per 3h, 4 wrong tries lock, success 
   const { call, mails, users } = setupAuth(true);
   const e = 'khaled@example.com';
   assert.equal((await call('/reset/send', { email: e })).j.ok, true);
-  assert.equal(mails.length, 1); assert.match(mails[0].subject, /\d{6}/); assert.equal(mails[0].sender.email, 'contact@tabshark.qd.je');
+  assert.equal(mails.length, 1); assert.match(mails[0].subject, /\d{6}/); assert.equal(mails[0].sender.email, 'contact@tabshark.cv');
   const c = mails[0].subject.match(/\d{6}/)[0];
   for (let i = 0; i < 3; i++) assert.equal((await call('/reset/confirm', { email: e, code: '000000', password: 'newpass123' })).j.error, 'wrong');
   assert.equal((await call('/reset/confirm', { email: e, code: c, password: 'short' })).j.error, 'weak');
@@ -222,9 +222,9 @@ test('contact form: mail to the team with reply-to, designed receipt to the send
   const r = await call('/contact', { name: 'Sara <b>', email: 'Sara@Example.com', message: 'The filter box does not clear.\nThanks', lang: 'ar' }, null);
   assert.equal(r.j.ok, true); assert.equal(r.j.receipt, true); assert.equal(mails.length, 2);
   const [team, receipt] = mails.map(m => m.body);
-  assert.equal(team.to[0].email, 'contact@tabshark.qd.je'); assert.equal(team.replyTo.email, 'sara@example.com'); assert.equal(team.sender.email, 'contact@tabshark.qd.je');
+  assert.equal(team.to[0].email, 'contact@tabshark.cv'); assert.equal(team.replyTo.email, 'sara@example.com'); assert.equal(team.sender.email, 'contact@tabshark.cv');
   assert.ok(team.textContent.includes('The filter box does not clear.') && !team.htmlContent, 'plain text only'); assert.match(team.subject, /^\[TabShark contact\] Sara/);
-  assert.equal(receipt.to[0].email, 'sara@example.com'); assert.equal(receipt.sender.email, 'contact@tabshark.qd.je'); assert.match(receipt.subject, /وصلتنا رسالتك/); assert.match(receipt.htmlContent, /dir="rtl"/); assert.ok(!receipt.htmlContent.includes('filter box'), 'receipt does not echo the message');
+  assert.equal(receipt.to[0].email, 'sara@example.com'); assert.equal(receipt.sender.email, 'contact@tabshark.cv'); assert.match(receipt.subject, /وصلتنا رسالتك/); assert.match(receipt.htmlContent, /dir="rtl"/); assert.ok(!receipt.htmlContent.includes('filter box'), 'receipt does not echo the message');
 });
 test('contact form limits: honeypot sends nothing, bad input refused, 3 per IP per hour, 2 per email per day, daily cap', async () => {
   const { call, mails } = setup();
@@ -250,7 +250,7 @@ test('admin API: only a verified email on the server-side allowlist; others get 
   assert.equal((await unver.call('/admin/users', {}, '', true)).s, 403, 'unverified email is refused even if listed');
   assert.equal((await setupAuth(true, { adminEmails: 'khaled@example.com' }).call('/admin/users', {}, '')).s, 401, 'no token');
   assert.equal((await setupAuth(false, { adminEmails: 'khaled@example.com' }).call('/admin/users', {}, '', true)).s, 501);
-  assert.equal((await setupAuth(true).call('/admin/users', {}, '', true)).s, 403, 'default allowlist is contact@tabshark.qd.je only, not any signed-in user');
+  assert.equal((await setupAuth(true).call('/admin/users', {}, '', true)).s, 403, 'default allowlist is contact@tabshark.cv only, not any signed-in user');
 });
 test('admin API: users, user detail, block/unblock (Auth disabled + status), revoke, audit, support and contact lists, ticket status', async () => {
   const { call, fsDocs, disabled, store, audits } = setupAuth(true, { adminEmails: 'khaled@example.com' });
@@ -289,7 +289,7 @@ test('verification mail: designed bilingual activation mail through Brevo with a
   const a = setupAuth(true, { verified: false });
   const r = await a.call('/verify/send', {}, '', true); assert.equal(r.j.ok, true);
   const m = a.mails[a.mails.length - 1];
-  assert.equal(m.sender.email, 'contact@tabshark.qd.je'); assert.match(m.subject, /Activate your TabShark account \| فعّل حسابك/); assert.match(m.htmlContent, /dir="rtl"/); assert.ok(!/firebaseapp/.test(m.htmlContent));
+  assert.equal(m.sender.email, 'contact@tabshark.cv'); assert.match(m.subject, /Activate your TabShark account \| فعّل حسابك/); assert.match(m.htmlContent, /dir="rtl"/); assert.ok(!/firebaseapp/.test(m.htmlContent));
   const link = m.htmlContent.match(/https:\/\/tabshark\.qd\.je\/#\/verify\?t=([\w.-]+)/); assert.ok(link, 'link to the site verify page');
   assert.equal((await a.call('/verify/confirm', { token: link[1] + 'x' }, null)).s, 400, 'tampered token');
   assert.equal((await a.call('/verify/confirm', { token: link[1].split('.')[0] + '.' + '0'.repeat(64) }, null)).s, 400);
@@ -325,7 +325,7 @@ test('admin reply: designed mail to the ticket owner, escaped, reply-to contact@
   a.fsDocs['/contact/c1abcdefgh'] = doc({ name: 'Sara', email: 's@example.com', message: 'hello', status: 'open' });
   const r = await a.call('/admin/reply', { kind: 'support', id: 's1abcdefgh', message: 'Hi <script>alert(1)</script>\nSecond line & more' }, '', true); assert.equal(r.j.ok, true);
   const m = a.mails[a.mails.length - 1];
-  assert.equal(m.to[0].email, 'user@example.com'); assert.equal(m.sender.email, 'contact@tabshark.qd.je'); assert.equal(m.replyTo.email, 'contact@tabshark.qd.je');
+  assert.equal(m.to[0].email, 'user@example.com'); assert.equal(m.sender.email, 'contact@tabshark.cv'); assert.equal(m.replyTo.email, 'contact@tabshark.cv');
   assert.equal(m.subject.includes('Help <b>me</b>'), true, 'subject header is plain text'); assert.match(m.subject, /TabShark/); assert.match(m.subject, /دعم TabShark/);
   assert.ok(!m.htmlContent.includes('<script>') && m.htmlContent.includes('&lt;script&gt;alert(1)&lt;/script&gt;') && m.htmlContent.includes('Second line &amp; more') && !m.htmlContent.includes('Help <b>me</b>'), 'body and subject are escaped in the HTML');
   assert.match(m.htmlContent, /dir="rtl"/);
@@ -372,7 +372,7 @@ test('change email: current password checked (a wrong one sends nothing), code g
   assert.equal(r.j.ok, true); assert.equal(r.j.masked, 'ne***@example.com');
   const codeMail = a.mails[a.mails.length - 1];
   assert.equal(codeMail.to[0].email, N, 'the code goes to the new address, never the old one');
-  assert.equal(codeMail.sender.email, 'contact@tabshark.qd.je');
+  assert.equal(codeMail.sender.email, 'contact@tabshark.cv');
   assert.match(codeMail.subject, /Confirm your new TabShark email: \d{6}/);
   assert.match(codeMail.htmlContent, /dir="rtl"/);
   const code = codeMail.subject.match(/\d{6}/)[0];

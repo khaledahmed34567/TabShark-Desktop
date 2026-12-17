@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack49.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack49.js', 'pack-dhcplease.js']) w.eval(read(f));
   return w;
 }
 const msg = (no, o) => ({ no, len: 340, m: { dhcp: Object.assign({ xid: 1, chaddr: '02:00:00:00:00:10', hostname: '',
@@ -34,7 +34,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'dhcplease')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Addresses handed out by DHCP');
-  const src = read('pack49.js');
+  const src = read('pack-dhcplease.js');
   for (const ar of ['العناوين التي يمنحها DHCP', 'مدة الإجازة', 'خوادم DNS']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

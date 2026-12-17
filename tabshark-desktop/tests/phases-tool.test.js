@@ -22,7 +22,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack55.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack55.js', 'pack-phases.js']) w.eval(read(f));
   return w;
 }
 const pkt = (no, t, src, sp, dst, dp, flags, len, info) => ({ no, rel_t: t, len: 100, m: { ipSrc: src, sp, ipDst: dst, dp,
@@ -35,7 +35,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'phases')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Where the time went before the first byte');
-  const src = read('pack55.js');
+  const src = read('pack-phases.js');
   for (const ar of ['أين ذهب الوقت قبل وصول أول بايت', 'المصافحة (م.ث)', 'انتظار الإجابة (م.ث)']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

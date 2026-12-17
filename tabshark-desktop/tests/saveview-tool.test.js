@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack58.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack58.js', 'pack-save-filtered.js']) w.eval(read(f));
   return w;
 }
 
@@ -46,7 +46,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'saveview')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Save the packets you filtered');
-  const src = read('pack58.js');
+  const src = read('pack-save-filtered.js');
   for (const ar of ['احفظ الحزم التي صفّيتها', 'اسم الملف', 'احفظ هذه الحزم']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

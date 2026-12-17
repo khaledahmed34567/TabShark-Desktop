@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack52.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack52.js', 'pack-http-unanswered.js']) w.eval(read(f));
   return w;
 }
 const req = (no, src, sp, dst, dp, host, method, target) => ({ no, len: 300, m: { ipSrc: src, sp, ipDst: dst, dp,
@@ -36,7 +36,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'httpnoans')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'HTTP requests with no response');
-  const src = read('pack52.js');
+  const src = read('pack-http-unanswered.js');
   for (const ar of ['طلبات HTTP بلا رد', 'بلا رد', 'المسار']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

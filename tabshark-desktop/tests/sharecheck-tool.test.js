@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack59.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack59.js', 'pack-share-check.js']) w.eval(read(f));
   return w;
 }
 const bytes = (s) => Uint8Array.from(Array.from(s).map((c) => c.charCodeAt(0)));
@@ -41,7 +41,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'sharecheck')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Check a capture before you share it');
-  const src = read('pack59.js');
+  const src = read('pack-share-check.js');
   for (const ar of ['افحص الالتقاط قبل مشاركته', 'عناوين بريد', 'كوكيز', 'لم يُعثر على شيء شخصي أو سرّي في نص الحزم.']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

@@ -18,7 +18,8 @@ function arI18n() {
   const dom = new JSDOM('<html lang="ar" class="ar" dir="rtl"><body></body></html>', { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, beforeParse(w) {
     w.localStorage.setItem('tabshark.lang', 'ar');
   } });
-  dom.window.eval(read('i18n.js'));
+  /* the units come from the Arabic tree dictionary the app loads with the shell */
+  dom.window.eval(read('i18n.js')); dom.window.eval(read('pack36b.js'));
   return dom.window;
 }
 

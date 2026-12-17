@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack51.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack51.js', 'pack-open-connections.js']) w.eval(read(f));
   return w;
 }
 const pk = (no, src, sp, dst, dp, flags, len) => ({ no, len, origLen: len, m: { ipv: 4, ipSrc: src, sp, ipDst: dst, dp, tcp: { flags } } });
@@ -34,7 +34,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'openconns')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Connections still open at the end');
-  const src = read('pack51.js');
+  const src = read('pack-open-connections.js');
   for (const ar of ['اتصالات ما زالت مفتوحة عند النهاية', 'ما زال مفتوحًا', 'الطرف الآخر']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

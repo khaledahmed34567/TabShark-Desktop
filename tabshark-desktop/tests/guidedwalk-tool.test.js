@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack57.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack57.js', 'pack-guided-walkthrough.js']) w.eval(read(f));
   return w;
 }
 const dissect = (p) => ({ m: p.m });
@@ -41,7 +41,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'guidedwalk')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Read a capture step by step');
-  const src = read('pack57.js');
+  const src = read('pack-guided-walkthrough.js');
   for (const ar of ['اقرأ الالتقاط خطوة بخطوة', 'من أين تبدأ', 'ما الذي فشل', 'طبّق الفلتر']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

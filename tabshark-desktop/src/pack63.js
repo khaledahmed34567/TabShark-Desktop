@@ -1,124 +1,148 @@
-/* TabShark pack 63 (web + desktop): why is my filter empty?
-   A filter that matches nothing looks the same whether the address is spelled wrong, the traffic
-   only goes the other way, or the protocol simply is not in the capture. This reads the filter and
-   the open capture and says what the capture actually has for each part of it. Read-only. */
+/* TabShark pack63: keyboard, focus and panel polish (features 91-95).
+   91 opening a tool closes the filter suggestion list
+   92 the selected packet row shows a focus ring while the list has focus
+   93 the number of results is announced when a tool panel opens
+   94 Escape closes an open tool panel and returns focus to its trigger
+   95 the packet grid describes itself with the current packet counts
+   Every part no-ops when its element is absent. */
 (function () {
   'use strict';
-  var App = window.TabSharkInternals;
-  var T = {};
-  var TT = (window.TabSharkToolbox && window.TabSharkToolbox.t) || function (s) { return s; };
-  var FSI = '\u2068', PDI = '\u2069';
-  function tr(s) { return TT(s); }
-  function fill(tpl, vals) { var x = tr(tpl); Object.keys(vals || {}).forEach(function (k) { x = x.split('{' + k + '}').join(FSI + vals[k] + PDI); }); return x; }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  if (window.__ts63) { return; }
+  window.__ts63 = true;
 
-  /* what the capture has for one piece of the filter */
-  T.check = function (packets, dissect, part) {
-    var p = String(part).trim(), m, i, src = 0, dst = 0, any = 0, sp = 0, dp = 0;
-    if (!p) return null;
-    if ((m = p.match(/^ip\.addr\s*==\s*([0-9a-fA-F:.]+)$/))) {
-      var hits = 0;
-      for (i = 0; i < packets.length; i++) {
-        var x = dissect(packets[i], false).m, hit = false;
-        if (x.ipSrc === m[1]) { src++; hit = true; }
-        if (x.ipDst === m[1]) { dst++; hit = true; }
-        if (hit) hits++;
-      }
-      return { part: p, kind: 'addr', src: src, dst: dst, total: hits };
-    }
-    if ((m = p.match(/^ip\.(src|dst)\s*==\s*([0-9a-fA-F:.]+)$/))) {
-      var want = m[1] === 'src' ? 'ipSrc' : 'ipDst';
-      for (i = 0; i < packets.length; i++) if (dissect(packets[i], false).m[want] === m[2]) any++;
-      return { part: p, kind: 'addrone', total: any };
-    }
-    if ((m = p.match(/^(?:tcp|udp)\.port\s*==\s*(\d+)$/))) {
-      for (i = 0; i < packets.length; i++) {
-        var y = dissect(packets[i], false).m;
-        if (String(y.sp) === m[1]) sp++;
-        if (String(y.dp) === m[1]) dp++;
-      }
-      return { part: p, kind: 'port', src: sp, dst: dp, total: sp + dp };
-    }
-    if ((m = p.match(/^(tcp|udp|icmp|arp|dns|http|tls)$/))) {
-      var want2 = m[1].toUpperCase();
-      for (i = 0; i < packets.length; i++) {
-        var z = dissect(packets[i], false).m, pr = String(z.proto || '').toUpperCase();
-        if (pr === want2 || (want2 === 'TLS' && /TLS|SSL/.test(pr))) any++;
-      }
-      return { part: p, kind: 'proto', total: any, proto: m[1] };
-    }
-    return { part: p, kind: 'other', total: -1 };
+  var L = {
+    results: ['{n} results.', '{n} نتيجة.'],
+    result1: ['1 result.', 'نتيجة واحدة.'],
+    count: ['{n} of {m} packets shown.', 'يُعرض {n} من {m} حزمة.']
+  };
+  var lang = function () { return document.documentElement.lang === 'ar' ? 'ar' : 'en'; };
+  var tr = function (k, a) {
+    var p = L[k]; if (!p) { return k; }
+    var s = p[lang() === 'ar' ? 1 : 0];
+    if (a) { Object.keys(a).forEach(function (x) { s = s.replace('{' + x + '}', a[x]); }); }
+    return s;
   };
 
-  T.analyze = function (packets, dissect, filterText, viewCount) {
-    var text = String(filterText || '').trim();
-    var total = packets.length;
-    var parts = text ? text.split(/\s*&&\s*/).map(function (s) { return T.check(packets, dissect, s); }).filter(Boolean) : [];
-    return { text: text, total: total, shown: typeof viewCount === 'number' ? viewCount : total, parts: parts };
-  };
+  var CSS = [
+    '.p63-sr{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;',
+    'clip-path:inset(50%);white-space:nowrap;border:0}',
+    '#filter-suggest[hidden]{display:none!important}',
+    '#plist:focus .row.sel{outline:2px solid var(--accent-2,#38bdf8);outline-offset:-2px;',
+    'box-shadow:inset 0 0 0 1px rgba(56,189,248,.45)}'
+  ].join('');
 
-  function hintFor(c) {
-    if (c.kind === 'addr') {
-      if (c.total === 0) return 'This address is not in the capture at all.';
-      if (c.src === 0) return 'It only ever appears as a destination, so ip.src == will never match it.';
-      if (c.dst === 0) return 'It only ever appears as a source, so ip.dst == will never match it.';
-      return ['It is in {n} packets of the capture, so something else in the filter is excluding it.', { n: c.total }];
-    }
-    if (c.kind === 'addrone') return c.total ? fill('It appears {n} times in that field.', { n: c.total }) : tr('It never appears in that field.');
-    if (c.kind === 'port') {
-      if (c.total === 0) return 'That port number is not in the capture.';
-      if (c.dst === 0) return 'It is only ever a source port, so this usually matches the reply, not the request.';
-      if (c.src === 0) return 'It is only ever a destination port.';
-      return 'It is in the capture as both a source and a destination port.';
-    }
-    if (c.kind === 'proto') return c.total ? c.total + ' packets carry this protocol.' : 'No packet in the capture carries this protocol.';
-    return 'This part was not recognised here, so check its spelling against the filter help.';
+  function style() {
+    if (document.getElementById('p63-style')) { return; }
+    var s = document.createElement('style');
+    s.id = 'p63-style'; s.textContent = CSS;
+    (document.head || document.documentElement).appendChild(s);
   }
 
-  T.render = function (packets, dissect, filterText, viewCount) {
-    var a = T.analyze(packets, dissect, filterText, viewCount);
-    var h = '<p class="note">' + esc(tr('Says what the open capture actually has for each part of the filter, which is usually enough to see why it matched nothing.')) + '</p>';
-    h += '<p><b>' + esc(tr('Filter')) + ':</b> ' + (a.text ? '<code dir="ltr">' + esc(a.text) + '</code>' : '<span class="note">' + esc(tr('none set')) + '</span>') + '</p>';
-    h += '<p>' + (a.text
-      ? FSI + a.shown + PDI + ' ' + esc(tr('of')) + ' ' + FSI + a.total + PDI + ' ' + esc(tr('packets match now.')) + (a.shown === 0 ? ' ' + esc(tr('Nothing matched, so here is what the capture has instead:')) : '')
-      : esc(tr('No filter is on. Set one in the filter bar and come back, or use the table below to see what the capture holds.'))) + '</p>';
-    if (!a.parts.length) return h;
-    h += '<table class="xtable"><thead><tr><th>' + esc(tr('Part of the filter')) + '</th><th>' + esc(tr('In the capture')) + '</th><th>' + esc(tr('What that means')) + '</th></tr></thead><tbody>' +
-      a.parts.map(function (c) {
-        var hh = hintFor(c), txt = Array.isArray(hh) ? fill(hh[0], hh[1]) : tr(hh);
-        return '<tr><td dir="ltr">' + esc(c.part) + '</td><td class="num">' + (c.total < 0 ? '-' : c.total) + '</td><td>' + esc(txt) + '</td></tr>';
-      }).join('') + '</tbody></table>';
-    return h;
-  };
+  function srRegion(id) {
+    var d = document.getElementById(id);
+    if (d) { return d; }
+    d = document.createElement('div');
+    d.id = id;
+    d.className = 'p63-sr';
+    d.setAttribute('role', 'status');
+    d.setAttribute('aria-live', 'polite');
+    d.setAttribute('aria-atomic', 'true');
+    document.body.appendChild(d);
+    return d;
+  }
+  function say(msg) {
+    var live = document.getElementById('p62-live') || srRegion('p63-live');
+    live.textContent = '';
+    setTimeout(function () { live.textContent = msg; }, 60);
+  }
 
-  T.panel = function () {
-    var st = App && App.state, P = st && st.packets;
-    if (!P || !P.length) return '<p class="note">' + esc(tr('Open a capture first: this explains a filter against the capture you have open.')) + '</p>';
-    return T.render(P, App.dissect, st.filterText, st.view && st.view.length ? st.view.length : 0);
-  };
+  /* ---------- 91: opening a tool closes the filter suggestion list ---------- */
+  function hideSuggest() {
+    var s = document.getElementById('filter-suggest');
+    if (!s) { return; }
+    s.hidden = true;
+    if (s.style && s.style.display !== 'none') { s.style.display = 'none'; }
+  }
 
-  window.TabSharkPack63 = T;
-  var TB = window.TabSharkToolbox; if (!TB || !App) return;
-  TB.addAR({
-    'It never appears in that field.': 'لا يظهر إطلاقاً في هذا الحقل.',
-    'It appears {n} times in that field.': 'يظهر {n} مرة في هذا الحقل.',
-    'Why is my filter empty?': 'لماذا فلتري فارغ؟',
-    'Open a capture first: this explains a filter against the capture you have open.': 'افتح التقاطًا أولًا: هذه الأداة تشرح الفلتر مقابل الالتقاط المفتوح.',
-    'Says what the open capture actually has for each part of the filter, which is usually enough to see why it matched nothing.': 'تقول ما يملكه الالتقاط فعلًا لكل جزء من الفلتر، وهو ما يكفي عادةً لمعرفة سبب عدم تطابق شيء.',
-    'Filter': 'الفلتر', 'none set': 'لا فلتر', 'of': 'من', 'packets match now.': 'حزمة مطابقة الآن.',
-    'Nothing matched, so here is what the capture has instead:': 'لا شيء طابق، وهذا ما يملكه الالتقاط بدلًا من ذلك:',
-    'No filter is on. Set one in the filter bar and come back, or use the table below to see what the capture holds.': 'لا فلتر مفعّل. ضع فلترًا في شريط الفلتر ثم عُد، أو استخدم الجدول أدناه لترى ما في الالتقاط.',
-    'Part of the filter': 'جزء من الفلتر', 'In the capture': 'في الالتقاط', 'What that means': 'ماذا يعني ذلك',
-    'This address is not in the capture at all.': 'هذا العنوان ليس في الالتقاط إطلاقًا.',
-    'It only ever appears as a destination, so ip.src == will never match it.': 'يظهر كمقصد فقط، لذا لن يطابقه ip.src == أبدًا.',
-    'It only ever appears as a source, so ip.dst == will never match it.': 'يظهر كمصدر فقط، لذا لن يطابقه ip.dst == أبدًا.',
-    'It is in {n} packets of the capture, so something else in the filter is excluding it.': 'إنه في {n} حزمة من الالتقاط، فشيء آخر في الفلتر يستبعده.',
-    'That port number is not in the capture.': 'رقم المنفذ هذا ليس في الالتقاط.',
-    'It is only ever a source port, so this usually matches the reply, not the request.': 'إنه منفذ مصدر فقط، لذا يطابق الرد عادةً لا الطلب.',
-    'It is only ever a destination port.': 'إنه منفذ مقصد فقط.',
-    'It is in the capture as both a source and a destination port.': 'إنه في الالتقاط كمنفذ مصدر ومقصد معًا.',
-    'No packet in the capture carries this protocol.': 'لا حزمة في الالتقاط تحمل هذا البروتوكول.',
-    'This part was not recognised here, so check its spelling against the filter help.': 'لم يُتعرَّف على هذا الجزء هنا، فتحقق من كتابته مقابل مساعدة الفلتر.'
-  });
-  TB.register({ id: 'emptyfilter', g: 'h', n: 'Why is my filter empty?', form: [], out: function () { return T.panel(); } });
+  /* ---------- 93: announce the result count ---------- */
+  function announceResults(p) {
+    var rows = p.querySelectorAll('table tbody tr');
+    var n = rows.length;
+    if (n === 1) { say(tr('result1')); }
+    else if (n) { say(tr('results', { n: n })); }
+  }
+
+  /* ---------- 95: the grid describes itself with the counts ---------- */
+  function counts() {
+    var list = document.getElementById('plist');
+    if (!list) { return; }
+    var d = document.getElementById('p63-count');
+    if (!d) {
+      d = document.createElement('div');
+      d.id = 'p63-count';
+      d.className = 'p63-sr';
+      document.body.appendChild(d);
+      list.setAttribute('aria-describedby', 'p63-count');
+    }
+    var st = window.TabSharkInternals && window.TabSharkInternals.state;
+    if (!st || !st.packets) { d.textContent = ''; return; }
+    var n = st.view ? st.view.length : 0, m = st.packets.length;
+    d.textContent = tr('count', { n: n, m: m });
+  }
+
+  /* ---------- 94 + 91 + 93: react to a tool panel ---------- */
+  var opener = null, seenPanel = null;
+  function panelWatch() {
+    if (!window.MutationObserver) { return; }
+    new MutationObserver(function () {
+      var p = document.getElementById('xtoolbox');
+      if (p && p !== seenPanel) {
+        seenPanel = p;
+        opener = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+        hideSuggest();
+        setTimeout(function () { announceResults(p); }, 260);
+      } else if (!p && seenPanel) {
+        seenPanel = null;
+      }
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  function escClose() {
+    document.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape') { return; }
+      var p = document.getElementById('xtoolbox');
+      if (!p) { return; }
+      var btn = p.querySelector('.xtb-x,.xtbclose,[data-close],button[aria-label*="Close"],button[aria-label*="إغلاق"],button[title*="Close"]');
+      if (btn) { btn.click(); } else { p.parentNode.removeChild(p); }
+      var t = opener;
+      setTimeout(function () {
+        if (t && document.documentElement.contains(t) && t.focus) { try { t.focus(); } catch (x) {} }
+      }, 40);
+    }, true);
+  }
+
+  function boot() {
+    style();
+    counts();
+    panelWatch();
+    escClose();
+    var filter = document.getElementById('filter');
+    if (filter) {
+      filter.addEventListener('input', function () { setTimeout(counts, 240); });
+      filter.addEventListener('keydown', function () { setTimeout(counts, 240); });
+    }
+    var rows = document.getElementById('vrows');
+    if (rows && window.MutationObserver) {
+      new MutationObserver(counts).observe(rows, { childList: true });
+    }
+    document.addEventListener('change', function (e) {
+      if (e.target && e.target.id === 'file') { setTimeout(counts, 900); }
+    });
+    if (window.MutationObserver) {
+      new MutationObserver(function () { counts(); })
+        .observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+    }
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', boot); }
+  else { boot(); }
 })();

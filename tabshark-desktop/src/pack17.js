@@ -1,118 +1,100 @@
-/* TabShark pack 17 (web + desktop): what the network says when something does not work.
-   ICMP errors read back to the flow that caused them, and SNMP community strings that
-   are sitting in the capture in clear text. */
+/* TabShark pack 17 (web): hosts reaching many destinations, many ports on one target, regular connection patterns, hosts that arrived late, longest conversations. */
 (function () {
   'use strict';
+  function keys(o) { return Object.keys(o); }
   var T = {};
-
-  var PROTO = { 1: 'ICMP', 6: 'TCP', 17: 'UDP', 58: 'ICMPv6' };
-  var CODE3 = { 0: 'network', 1: 'host', 2: 'protocol', 3: 'port', 4: 'fragmentation needed', 5: 'source route failed', 13: 'filtered' };
-
-  function errName(e) {
-    if (e.type === 3) return 'Unreachable: ' + (CODE3[e.code] || ('code ' + e.code));
-    if (e.type === 11) return e.code === 0 ? 'TTL expired in transit' : 'TTL expired in reassembly';
-    if (e.type === 12) return 'Parameter problem';
-    if (e.type === 5) return 'Redirect';
-    return e.name || ('type ' + e.type);
-  }
-
-  /* Errors are sent by the router back to the sender, so the interesting pair is the
-     original flow, not the router that complained. */
-  T.icmp = function (P) {
-    var by = {}, order = [], errors = 0, dests = {}, mtu = 0, byKind = {};
-    P.forEach(function (p) {
-      var m = p.m || {}, e = m.icmp;
-      if (!e || !e.orig) return;
-      if (e.type !== 3 && e.type !== 11 && e.type !== 12 && e.type !== 5) return;
-      errors++;
-      var kind = errName(e);
-      byKind[kind] = (byKind[kind] || 0) + 1;
-      if (e.type === 3 && e.code === 4) mtu++;
-      var o = e.orig;
-      var key = o.dst + '|' + kind;
-      var r = by[key];
-      if (!r) {
-        r = by[key] = { dst: o.dst, kind: kind, n: 0, flows: {}, first: p.no, idx: P.indexOf(p) };
-        order.push(key);
-        dests[o.dst] = 1;
-      }
-      r.n++;
-      var flow = (PROTO[o.proto] || ('proto ' + o.proto)) + ' ' + o.src + (o.sp !== undefined ? ':' + o.sp : '') + ' -> ' + o.dst + (o.dp !== undefined ? ':' + o.dp : '');
-      r.flows[flow] = (r.flows[flow] || 0) + 1;
+  T.dnsmulti = function (P) {
+    var H = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}; if (!m.dns || !m.dns.qr) return;
+      var a = /([\d]{1,3}(?:\.[\d]{1,3}){3})\s*$/.exec(m.info || ''), names = m.dnsNames || [];
+      if (!a || !names.length) return;
+      names.forEach(function (n) {
+        var k = String(n).toLowerCase().replace(/\.$/, ''), h = H[k];
+        if (!h) { h = H[k] = { n: k, addrs: {}, idx: i, no: p.no }; order.push(k); }
+        h.addrs[a[1]] = 1;
+      });
     });
-    var rows = order.map(function (k) { return by[k]; }).sort(function (a, b) { return b.n - a.n; });
-    function flowOf(r) {
-      var best = '', n = 0;
-      Object.keys(r.flows).forEach(function (k) { if (r.flows[k] > n) { n = r.flows[k]; best = k; } });
-      var extra = Object.keys(r.flows).length - 1;
-      return best + (extra > 0 ? ' (+' + extra + ' more)' : '');
-    }
-    var top = '-', topN = 0;
-    Object.keys(byKind).forEach(function (k) { if (byKind[k] > topN) { topN = byKind[k]; top = k; } });
-    return {
-      rows: rows.map(function (r) {
-        return { c: [r.dst, r.kind, r.n, flowOf(r), '#' + r.first], idx: r.idx, no: r.first, tr: [1] };
-      }),
-      sum: [['ICMP errors', errors], ['Destinations that failed', Object.keys(dests).length], ['Most common', top], ['Fragmentation needed', mtu]],
-      emptyNote: 'No ICMP errors in this capture. Only errors that carry the start of the original packet are listed - an echo request or reply is not an error.'
-    };
+    var rows = order.map(function (k) { var h = H[k]; h.c = keys(h.addrs).length; h.list = keys(h.addrs); return h; })
+      .filter(function (h) { return h.c > 1; }).sort(function (a, b) { return b.c - a.c; }).slice(0, 15);
+    return { rows: rows.map(function (h) { return { c: [h.n, h.c, h.list.join(', ')], idx: h.idx, no: h.no }; }), sum: [['Names with many addresses', rows.length]], emptyNote: 'No name resolved to more than one address.' };
   };
-
-  /* SNMP v1 and v2c put the community string in the packet as plain text. Seeing it once
-     in a capture is enough to query the device. */
-  T.snmp = function (P) {
-    var by = {}, order = [], messages = 0, communities = {}, devices = {};
-    P.forEach(function (p) {
-      var m = p.m || {}, s = m.snmp; if (!s) return;
-      messages++;
-      var dev = m.ipDst || m.ipSrc || '?';
-      devices[dev] = 1;
-      if (s.community) communities[s.community] = 1;
-      var key = dev + '|' + s.community;
-      var r = by[key];
-      if (!r) {
-        r = by[key] = { dev: dev, com: s.community, ver: s.verName, n: 0, pdus: {}, first: p.no, idx: P.indexOf(p) };
-        order.push(key);
-      }
-      r.n++;
-      r.pdus[s.pdu] = (r.pdus[s.pdu] || 0) + 1;
-      if (s.verName === 'v3') r.ver = 'v3';
+  T.scan = function (P) {
+    var H = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}; if (!m.ipSrc || !m.ipDst || !m.dp) return;
+      var k = m.ipSrc + '>' + m.ipDst, h = H[k];
+      if (!h) { h = H[k] = { src: m.ipSrc, dst: m.ipDst, ports: {}, n: 0, idx: i, no: p.no }; order.push(k); }
+      h.n++; h.ports[m.dp] = 1;
     });
-    var rows = order.map(function (k) { return by[k]; }).sort(function (a, b) { return b.n - a.n; });
-    var note = function (r) {
-      if (r.ver === 'v3') return 'encrypted, no readable community';
-      if (r.com === 'public' || r.com === 'private') return 'default community name';
-      return '';
-    };
-    return {
-      rows: rows.map(function (r) {
-        var pdus = Object.keys(r.pdus).join(', ');
-        return { c: [r.dev, r.com || '(v3)', r.ver, pdus, r.n, note(r) || '-'], idx: r.idx, no: r.first, tr: [2] };
-      }),
-      sum: [['SNMP messages', messages], ['Devices', Object.keys(devices).length], ['Community strings', Object.keys(communities).length],
-        ['Readable in clear text', rows.filter(function (r) { return r.ver !== 'v3'; }).length]],
-      emptyNote: 'No SNMP in this capture. It usually appears on UDP 161 for queries and 162 for traps, and is common on printers, switches and UPS units.'
-    };
+    var rows = order.map(function (k) { var h = H[k]; h.p = keys(h.ports).length; return h; })
+      .filter(function (h) { return h.p >= 4; }).sort(function (a, b) { return b.p - a.p || b.n - a.n; }).slice(0, 15);
+    return { rows: rows.map(function (h) { return { c: [h.src, h.dst, h.p, h.n], idx: h.idx, no: h.no }; }), sum: [['Targets probed on 4+ ports', rows.length]], emptyNote: 'No host tried four or more ports on the same target.' };
   };
-
+  T.beacon = function (P) {
+    var H = {}, order = [], total = 0;
+    P.forEach(function (p, i) {
+      var m = p.m || {}, t = m.tcp; if (!t || (t.flags & 18) !== 2) return;
+      if (!m.ipDst || !m.dp) return;
+      var k = m.ipSrc + '>' + m.ipDst + ':' + m.dp, h = H[k];
+      if (!h) { h = H[k] = { dst: m.ipDst, port: m.dp, ts: [], idx: i, no: p.no }; order.push(k); }
+      h.ts.push(p.rel_t || 0);
+    });
+    var rows = [];
+    order.forEach(function (k) {
+      var h = H[k], i; if (h.ts.length < 4) return;
+      h.ts.sort(function (a, b) { return a - b; });
+      var g = []; for (i = 1; i < h.ts.length; i++) g.push(h.ts[i] - h.ts[i - 1]);
+      var mean = g.reduce(function (a, b) { return a + b; }, 0) / g.length; if (!(mean > 0)) return;
+      var v = g.reduce(function (a, b) { return a + (b - mean) * (b - mean); }, 0) / g.length, jit = Math.round(Math.sqrt(v) / mean * 100);
+      if (jit > 25) return; total++;
+      rows.push({ dst: h.dst, port: h.port, n: h.ts.length, mean: mean, jit: jit, idx: h.idx, no: h.no });
+    });
+    rows.sort(function (a, b) { return a.jit - b.jit || b.n - a.n; });
+    return { rows: rows.slice(0, 15).map(function (r) { return { c: [r.dst, r.port, r.n, r.mean.toFixed(1), r.jit + '%'], idx: r.idx, no: r.no }; }), sum: [['Regular patterns', total]], emptyNote: 'No connection repeated at a steady interval.' };
+  };
+  T.latehosts = function (P) {
+    var H = {}, order = [], first = P.length ? (P[0].rel_t || 0) : 0, last = first;
+    P.forEach(function (p) { var rt = p.rel_t || 0; if (rt > last) last = rt; });
+    var span = last - first;
+    P.forEach(function (p, i) {
+      var m = p.m || {}, l = p.origLen || 0, rt = p.rel_t || 0;
+      [[m.ipSrc], [m.ipDst]].forEach(function (x) {
+        if (!x[0]) return; var h = H[x[0]];
+        if (!h) { h = H[x[0]] = { ip: x[0], f: rt, n: 0, b: 0, idx: i, no: p.no }; order.push(x[0]); }
+        if (rt < h.f) { h.f = rt; h.idx = i; h.no = p.no; }
+        h.n++; h.b += l;
+      });
+    });
+    var cut = first + span * 0.8;
+    var rows = order.map(function (k) { return H[k]; })
+      .filter(function (h) { return span > 0 && h.f >= cut; })
+      .sort(function (a, b) { return b.f - a.f; }).slice(0, 20);
+    return { rows: rows.map(function (h) { return { c: [h.ip, Math.round(h.f - first), h.n, h.b], idx: h.idx, no: h.no }; }), sum: [['Late arrivals', rows.length], ['Capture span (s)', Math.round(span)]], emptyNote: 'Every host was already present in the first 80% of the capture.' };
+  };
+  T.flows = function (P) {
+    var H = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}; if (!m.ipSrc || !m.ipDst) return;
+      var port = (m.sp || 0) && (m.dp || 0) ? Math.min(m.sp, m.dp) : ((m.sp || 0) || (m.dp || 0));
+      var a = m.ipSrc < m.ipDst ? m.ipSrc : m.ipDst, b = m.ipSrc < m.ipDst ? m.ipDst : m.ipSrc;
+      var k = (m.l4 || '') + ' ' + a + ' <-> ' + b + ' :' + port, h = H[k];
+      if (!h) { h = H[k] = { k: k, n: 0, b: 0, f: p.rel_t || 0, l: p.rel_t || 0, idx: i, no: p.no }; order.push(k); }
+      h.n++; h.b += p.origLen || 0;
+      var rt = p.rel_t || 0; if (rt < h.f) { h.f = rt; h.idx = i; h.no = p.no; } if (rt > h.l) h.l = rt;
+    });
+    var rows = order.map(function (k) { var h = H[k]; h.d = h.l - h.f; return h; })
+      .sort(function (a, b) { return b.d - a.d || b.b - a.b; }).slice(0, 15);
+    return { rows: rows.map(function (h) { return { c: [h.k, h.n, h.b, h.d.toFixed(1)], idx: h.idx, no: h.no }; }), sum: [['Conversations', order.length]], emptyNote: 'No IP traffic in this capture.' };
+  };
   window.TabSharkPack17 = T;
   var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
   var D = [
-    ['icmp', 'Network errors by destination', 'أخطاء الشبكة حسب الوجهة',
-      ['Destination', 'Error', 'Count', 'Original flow', 'First'],
-      'ICMP errors are sent by a router or host back to whoever sent the packet, and they carry the start of that packet. Reading it turns "destination unreachable" into the exact flow that failed: which host, which protocol, which port. A run of fragmentation needed means the path MTU is smaller than what the sender uses; a run of TTL expired usually means a routing loop.',
-      'أخطاء ICMP يرسلها راوتر أو جهاز إلى من أرسل الحزمة، وتحمل بداية تلك الحزمة. قراءتها تحول "الوجهة غير قابلة للوصول" إلى التدفق الذي فشل بالضبط: أي جهاز وأي بروتوكول وأي منفذ. تكرار "الحاجة إلى تجزئة" يعني أن حجم MTU في المسار أصغر مما يستخدمه المرسل، وتكرار انتهاء TTL يعني عادة حلقة توجيه.',
-      { 'Destination': 'الوجهة', 'Error': 'الخطأ', 'Count': 'العدد', 'Original flow': 'التدفق الأصلي', 'First': 'الأول',
-        'ICMP errors': 'أخطاء ICMP', 'Destinations that failed': 'وجهات فشلت', 'Most common': 'الأكثر تكراراً', 'Fragmentation needed': 'يحتاج تجزئة',
-        'No ICMP errors in this capture. Only errors that carry the start of the original packet are listed - an echo request or reply is not an error.': 'لا توجد أخطاء ICMP في هذا الالتقاط. تُعرض فقط الأخطاء التي تحمل بداية الحزمة الأصلية، وطلب الصدى أو رده ليس خطأً.' }],
-    ['snmp', 'SNMP community strings', 'سلاسل مجتمع SNMP',
-      ['Device', 'Community', 'Version', 'PDUs', 'Messages', 'Note'],
-      'SNMP v1 and v2c send the community string in plain text, and that string is the whole password: anyone who can read the capture can query or change the device with it. The table shows each device, the community it was asked with, the versions and the request types. v3 encrypts the message, so nothing is readable there. A community of public or private is the factory default and should be changed.',
-      'SNMP بنسختي v1 وv2c يرسل سلسلة المجتمع كنص صريح، وهي كلمة المرور كلها: أي شخص يقرأ الالتقاط يستطيع سؤال الجهاز أو تغييره بها. الجدول يعرض كل جهاز والسلسلة التي سُئل بها والإصدارات وأنواع الطلبات. النسخة v3 تشفر الرسالة فلا يُقرأ منها شيء. السلسلة public أو private هي الافتراضية من المصنع ويجب تغييرها.',
-      { 'Device': 'الجهاز', 'Community': 'السلسلة', 'Version': 'الإصدار', 'PDUs': 'أنواع الطلبات', 'Messages': 'الرسائل', 'Note': 'ملاحظة',
-        'SNMP messages': 'رسائل SNMP', 'Devices': 'الأجهزة', 'Community strings': 'سلاسل المجتمع', 'Readable in clear text': 'مقروءة كنص صريح',
-        'default community name': 'اسم افتراضي من المصنع', 'encrypted, no readable community': 'مشفرة بلا سلسلة مقروءة',
-        'No SNMP in this capture. It usually appears on UDP 161 for queries and 162 for traps, and is common on printers, switches and UPS units.': 'لا يوجد SNMP في هذا الالتقاط. يظهر عادة على UDP 161 للاستعلامات و162 للتنبيهات، وهو شائع في الطابعات والسويتشات وأجهزة UPS.' }]
+    ['dnsmulti', 'Names with many addresses', 'أسماء لها عناوين كثيرة', ['Name', 'Addresses', 'The addresses'], 'Names that resolved to more than one address, which is how load balancers, CDNs and some tracking services work.', 'أسماء تُرجمت إلى أكثر من عنوان، وهكذا تعمل موازنات الحمل وشبكات توصيل المحتوى وبعض خدمات التتبع.', { 'Name': 'الاسم', 'Addresses': 'عدد العناوين', 'The addresses': 'العناوين', 'Names with many addresses': 'أسماء لها عناوين كثيرة', 'No name resolved to more than one address.': 'لا يوجد اسم تُرجم إلى أكثر من عنوان.' }],
+    ['scan', 'Many ports on one target', 'منافذ كثيرة على وجهة واحدة', ['From', 'To', 'Ports', 'Packets'], 'Hosts that tried four or more ports on the same address: a port scan, a discovery sweep or a service check.', 'أجهزة حاولت أربعة منافذ أو أكثر على نفس العنوان: فحص منافذ أو مسح للشبكة أو فحص خدمة.', { 'From': 'من', 'To': 'إلى', 'Ports': 'المنافذ', 'Packets': 'الحزم', 'Targets probed on 4+ ports': 'وجهات فُحصت على 4 منافذ أو أكثر', 'No host tried four or more ports on the same target.': 'لا يوجد جهاز حاول أربعة منافذ أو أكثر على نفس الوجهة.' }],
+    ['beacon', 'Regular connection patterns', 'أنماط اتصال منتظمة', ['To', 'Port', 'Connections', 'Average gap (s)', 'Jitter'], 'Connections to the same address and port at a steady interval. Update checks and sync apps look like this, and so can harmful software.', 'اتصالات بنفس العنوان والمنفذ على فاصل زمني منتظم. تطبيقات التحديث والمزامنة تبدو هكذا، وكذلك قد يبدو البرنامج الضار.', { 'To': 'إلى', 'Port': 'المنفذ', 'Connections': 'الاتصالات', 'Average gap (s)': 'متوسط الفاصل (ث)', 'Jitter': 'التذبذب', 'Regular patterns': 'أنماط منتظمة', 'No connection repeated at a steady interval.': 'لا يوجد اتصال تكرر بفاصل منتظم.' }],
+    ['latehosts', 'Hosts that arrived late', 'أجهزة ظهرت متأخرة', ['Host', 'First seen (s)', 'Packets', 'Bytes'], 'Hosts whose first packet came in the last fifth of the capture. Useful when a device joined the network or started talking mid-way.', 'أجهزة وصلت أول حزمة منها في الخُمس الأخير من الالتقاط. مفيد عندما ينضم جهاز إلى الشبكة أو يبدأ الكلام في منتصف المدة.', { 'Host': 'الجهاز', 'First seen (s)': 'أول ظهور (ث)', 'Packets': 'الحزم', 'Bytes': 'البايتات', 'Late arrivals': 'وصول متأخر', 'Capture span (s)': 'مدى الالتقاط (ث)', 'Every host was already present in the first 80% of the capture.': 'كل الأجهزة كانت موجودة في أول 80% من الالتقاط.' }],
+    ['flows', 'Longest conversations', 'أطول المحادثات', ['Conversation', 'Packets', 'Bytes', 'Duration (s)'], 'Conversations between two hosts and one service port, from the first packet to the last.', 'محادثات بين جهازين ومنفذ خدمة واحد، من أول حزمة إلى آخرها.', { 'Conversation': 'المحادثة', 'Packets': 'الحزم', 'Bytes': 'البايتات', 'Duration (s)': 'المدة (ث)', 'Conversations': 'المحادثات', 'No IP traffic in this capture.': 'لا توجد حركة IP في هذا الالتقاط.' }]
   ];
   D.forEach(function (d) { KIT.define({ id: 'p17' + d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] }); });
 })();

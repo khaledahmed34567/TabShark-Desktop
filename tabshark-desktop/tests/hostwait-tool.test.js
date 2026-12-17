@@ -24,7 +24,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack66.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack66.js', 'pack-servers-that-waited.js']) w.eval(read(f));
   return w;
 }
 function pk(src, sport, dst, dport, t, proto) {
@@ -37,7 +37,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'hostwait')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Servers that made you wait');
-  const src = read('pack66.js');
+  const src = read('pack-servers-that-waited.js');
   for (const ar of ['خوادم جعلتك تنتظر', 'الخادم', 'إجمالي الانتظار']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

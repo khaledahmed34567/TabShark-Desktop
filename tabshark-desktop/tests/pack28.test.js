@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack28.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack28b.js'), 'utf8');
 
 function boot() {
   const defined = [];
@@ -27,9 +27,8 @@ const pkt = (no, src, i) => ({ no, sec: no, nsec: 0, origLen: 100, m: { ipv: 4, 
 
 test('the tool is registered with the kit and carries Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 1);
-  const d = defined[0];
-  assert.equal(d.id, 'p28redir');
+  const d = defined.find((x) => x.id === 'p28redir');
+  assert.ok(d, 'p28redir is registered');
   assert.equal(d.n, 'ICMP redirects');
   assert.equal(d.ar, 'إعادة توجيه ICMP');
   assert.equal(JSON.stringify(d.cols), JSON.stringify(['From', 'Gateway', 'Type', 'Target', 'Packets']));

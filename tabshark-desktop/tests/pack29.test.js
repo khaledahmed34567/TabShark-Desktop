@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack29.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack29b.js'), 'utf8');
 
 function boot() {
   const defined = [];
@@ -27,9 +27,8 @@ const pkt = (no, x) => ({ no, sec: no, nsec: 0, origLen: 42, m: { ipv: 4, arp: x
 
 test('the tool is registered with the kit and carries Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 1);
-  const d = defined[0];
-  assert.equal(d.id, 'p29arp');
+  const d = defined.find((x) => x.id === 'p29arp');
+  assert.ok(d, 'p29arp is registered');
   assert.equal(d.n, 'ARP address pairs');
   assert.equal(d.ar, 'أزواج عناوين ARP');
   assert.equal(JSON.stringify(d.cols), JSON.stringify(['Address', 'Hardware address', 'Claims', 'Also claimed by']));

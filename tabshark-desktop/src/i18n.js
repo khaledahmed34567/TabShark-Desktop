@@ -14,13 +14,15 @@
   var TEXT = {
     'Loading TabShark. Everything stays on this device.': 'جارٍ تحميل TabShark. كل شيء يبقى على جهازك.',
     'Open capture': 'فتح ملف التقاط',
+    'Direct download for Windows': 'تحميل مباشر للويندوز',
+    'Windows will show a warning because the installer is not code-signed yet. Choose "More info", then "Run anyway".': 'سيُظهر ويندوز تحذيراً لأن ملف التثبيت غير موقّع بعد. اختر «مزيد من المعلومات» ثم «تشغيل على أي حال».',
+    'Contact the team': 'تواصل مع الفريق',
+    'Home': 'الرئيسية', 'Features': 'الميزات', 'See every feature': 'اطّلع على كل الميزات', 'Sign in': 'تسجيل الدخول', 'Create account': 'إنشاء حساب',
     'Load Sample Capture': 'تحميل ملف تجريبي',
     'PDF report': 'تقرير PDF',
     'Close': 'إغلاق',
     'How to use': 'طريقة الاستخدام',
-    'Account': 'الحساب', 'Features': 'الميزات',
     'Drop a capture to start': 'أفلت ملف التقاط للبدء',
-    'No file to hand? The sample is a short real recording you can explore in a minute.': 'لا يوجد ملف عندك؟ الملف التجريبي تسجيل حقيقي قصير يمكنك استكشافه في دقيقة.',
     'What TabShark does': 'ماذا يفعل TabShark',
     'Detailed guide': 'الدليل التفصيلي',
     'Packet list': 'قائمة الحزم',
@@ -34,6 +36,16 @@
     'Local only': 'محلي فقط',
     'No packets match this filter.': 'لا توجد حزم تطابق هذا الفلتر.',
     'How to use TabShark': 'طريقة استخدام TabShark',
+    'Keyboard shortcuts': 'اختصارات لوحة المفاتيح',
+    'Filter box': 'مربع التصفية',
+    'Detail pane': 'لوحة التفاصيل',
+    'Move through the packets': 'التنقل بين الحزم',
+    'Jump through the list': 'القفز داخل القائمة',
+    'This guide': 'هذا الدليل',
+    'Close this guide': 'إغلاق هذا الدليل',
+    'Interfaces': 'الواجهات',
+    'This file is incomplete: it stops in the middle of a record, so anything after that point is missing.': 'هذا الملف غير مكتمل: ينتهي في منتصف سجل، لذلك كل ما يأتي بعد هذه النقطة مفقود.',
+    'Open a capture first. The filter bar, the packet list and the detail pane appear once a capture is loaded.': 'افتح ملف التقاط أولًا. يظهر شريط التصفية وقائمة الحزم ولوحة التفاصيل بعد تحميل الالتقاط.',
     'Four steps from file to bytes.': 'أربع خطوات من الملف إلى البايتات.',
     'Back': 'رجوع', 'Next': 'التالي', 'Done': 'تم',
     'Release to open this capture': 'اترك الملف لفتحه',
@@ -41,9 +53,9 @@
     'filter': 'فلتر', 'packets': 'الحزم', 'close': 'إغلاق',
     'No matches': 'لا نتائج',
     'Errors': 'أخطاء',
-    'Open': 'فتح', 'Filter': 'فلتر', 'Inspect': 'فحص', 'Bytes': 'بايتات',
+    'Community': 'المجتمع', 'Open': 'فتح', 'Filter': 'فلتر', 'Inspect': 'فحص', 'Bytes': 'بايتات',
     'Drag and drop, 100% private': 'اسحب وأفلت، خصوصية كاملة 100%',
-    'Drop a .pcap or .pcapng file anywhere on this page. TabShark reads it with your browser and parses every byte locally. There is no upload, no server and no account.': 'أفلت ملف pcap أو pcapng في أي مكان بالصفحة. يقرأ TabShark الملف ويحلل كل بايت فيه على جهازك. لا رفع ولا خادم ولا حساب.',
+    'Drop a .pcap or .pcapng file anywhere on this page. TabShark reads it with your browser and parses every byte locally. There is no upload and no server: the file stays on this device. You sign in only to sync your saved filters and language.': 'أفلت ملف pcap أو pcapng في أي مكان بالصفحة. يقرأ TabShark الملف ويحلل كل بايت فيه على جهازك. لا يوجد رفع ولا خادم: الملف يبقى على جهازك. تسجيل الدخول فقط لمزامنة الفلاتر المحفوظة واللغة.',
     'The sample holds ARP, DNS, a TCP handshake, HTTP, UDP, ICMP, TLS and a TCP reset.': 'الملف التجريبي فيه ARP وDNS ومصافحة TCP وHTTP وUDP وICMP وTLS وإعادة ضبط TCP.',
     'Filter packets': 'تصفية الحزم',
     'Type in the filter bar, or tap a chip. Combine terms with && and ||, negate with !, compare with ==, !=, > and <. Plain words search the packet list. Try one:': 'اكتب في شريط الفلتر أو اضغط على أحد الأزرار السريعة. اجمع الشروط بـ && و ||، وانفِ بـ !، وقارن بـ == و != و > و <. الكلمات العادية تبحث في قائمة الحزم. جرّب واحدًا:',
@@ -161,6 +173,34 @@
   }
 
   /* ----------------------------- language choice ------------------------- */
+  /* Switching the language reloads the page, so every piece of text comes back clean in the other language.
+     A capture that is open would not survive that reload on its own, so keep.js stashes it first. When the device
+     has no room for the stash, the reload would close the capture for good: say so, and let the person stay put. */
+  var KEEPQ = {
+    en: 'This device has no room to keep the open capture while the page reloads. Switching the language will close it. Continue?',
+    ar: 'لا توجد مساحة على هذا الجهاز لحفظ ملف الالتقاط المفتوح أثناء إعادة تحميل الصفحة. سيؤدي تغيير اللغة إلى إغلاقه. هل تريد المتابعة؟'
+  };
+  /* safeReload runs go() only when it is safe to leave the page: the open capture is stashed, or there is none,
+     or the person says to go ahead knowing the capture will be closed. */
+  function safeReload(go) {
+    var keep = window.TabSharkKeep;
+    if (!keep || !keep.beforeReload) { go(); return; }
+    var lost = function () {
+      var open = false; try { open = !!(keep.openCapture && keep.openCapture()); } catch (e) { open = false; }
+      if (!open) { go(); return; }
+      var ar = document.documentElement.lang === 'ar' || getLang() === 'ar';
+      var q = ar ? KEEPQ.ar : KEEPQ.en, yes = false;
+      try { yes = !!window.confirm(q); } catch (e) { yes = false; }
+      if (yes) go();
+    };
+    Promise.resolve().then(function () { return keep.beforeReload(); }).then(function (saved) { if (saved) go(); else lost(); }, lost);
+  }
+  function switchNow(next, apply) {
+    safeReload(function () {
+      try { if (apply) apply(); else putLang(next); } catch (e) { /* none */ }
+      try { location.reload(); } catch (e) { /* none */ }
+    });
+  }
   function pick(lang) {
     putLang(lang);
     var gate = document.getElementById('langgate'); if (gate) gate.hidden = true;
@@ -175,12 +215,7 @@
     var ar = document.getElementById('lang-ar'), en = document.getElementById('lang-en'), tog = document.getElementById('btn-lang');
     if (ar) ar.addEventListener('click', function () { pick('ar'); });
     if (en) en.addEventListener('click', function () { pick('en'); });
-    if (tog) tog.addEventListener('click', function () {
-      /* switching reloads the page, so every piece of text comes back clean in the other language */
-      putLang(getLang() === 'ar' ? 'en' : 'ar');
-      var go = function () { location.reload(); };
-      if (window.TabSharkKeep) window.TabSharkKeep.beforeReload().then(go, go); else go();
-    });
+    if (tog) tog.addEventListener('click', function () { switchNow(getLang() === 'ar' ? 'en' : 'ar'); });
   }
 
   wire();
@@ -189,282 +224,5 @@
   else if (lang === 'en') putLang('en');
   else showGate();
 
-
-  /* ---------------- protocol tree: Arabic names, frame line, units, field labels ----------------
-     The tree is not walked with the rest of the page: its rows are rebuilt on every packet, and
-     its text is field names. app.js asks for a label here when it builds a row, and anything this
-     does not know comes back null so the row keeps its English. Layer names, the frame line, the
-     units and the field labels are the web build's own wording, so the two builds agree. */
-  var TREE_LAYER = {
-    'Ethernet II': 'إيثرنت II',
-    'Address Resolution Protocol (request)': 'بروتوكول تحليل العناوين (طلب)',
-    'Address Resolution Protocol (reply)': 'بروتوكول تحليل العناوين (رد)',
-    'Internet Protocol Version 4': 'بروتوكول الإنترنت الإصدار 4',
-    'Internet Protocol Version 6': 'بروتوكول الإنترنت الإصدار 6',
-    'Transmission Control Protocol': 'بروتوكول التحكم بالإرسال',
-    'User Datagram Protocol': 'بروتوكول بيانات المستخدم',
-    'Domain Name System (query)': 'نظام أسماء النطاقات (استعلام)',
-    'Domain Name System (response)': 'نظام أسماء النطاقات (استجابة)',
-    'Hypertext Transfer Protocol': 'بروتوكول نقل النصوص',
-    'Internet Control Message Protocol': 'بروتوكول رسائل التحكم',
-    'TLSv1 Record Layer': 'طبقة سجل TLSv1',
-    'TLSv1.2 Record Layer': 'طبقة سجل TLSv1.2',
-    'Handshake Protocol': 'بروتوكول المصافحة',
-    'Application Data': 'بيانات التطبيق',
-    'Change Cipher Spec': 'تغيير مواصفات التشفير',
-    'Simple Network Management Protocol': 'بروتوكول إدارة الشبكة البسيط',
-    'Dynamic Host Configuration Protocol (BOOTP)': 'بروتوكول التهيئة الديناميكية للمضيف (BOOTP)'
-  };
-  var TREE_FRAME = {
-    'Arrival Time': 'وقت الوصول',
-    'Epoch Time': 'وقت الإيبوك',
-    'Time since first packet': 'الوقت منذ أول حزمة',
-    'Frame Number': 'رقم الإطار',
-    'Frame Length': 'طول الإطار',
-    'Capture Length': 'الطول الملتقط',
-    'Protocols in frame': 'البروتوكولات داخل الإطار'
-  };
-  var TREE_OPTION = {
-    'Maximum segment size': 'أقصى حجم للمقطع',
-    'No-Operation (NOP)': 'لا عملية (NOP)',
-    'SACK permitted': 'SACK مسموح',
-    'Timestamps': 'الطوابع الزمنية',
-    'Window scale': 'مقياس النافذة'
-  };
-  var TREE_HEADING = { 'Flags': 'الأعلام', 'File Data': 'بيانات الملف', 'Options': 'الخيارات', 'Extension': 'الامتداد' };
-  var TREE_FIELD = {
-    'Source': 'المصدر',
-    'Traffic Class': 'فئة الحركة',
-    'Flow Label': 'وسم التدفق',
-    'Payload Length': 'طول الحمولة',
-    'Next Header': 'الترويسة التالية',
-    'Hop Limit': 'حد القفزات',
-    'Cur hop limit': 'حد القفزات الحالي',
-    'Router lifetime': 'عمر الموجّه',
-    'Reachable time': 'زمن الوصول',
-    'Retrans timer': 'مؤقت إعادة الإرسال',
-    'Source link-layer address': 'عنوان طبقة الوصل للمصدر',
-    'Managed': 'مُدار',
-    'Other': 'أخرى',
-    'Code': 'الرمز',
-    'Prefix information': 'معلومات البادئة',
-    'Prefix length': 'طول البادئة',
-    'Prefix': 'البادئة',
-    'On-link': 'على الوصلة',
-    'Autonomous': 'مستقل',
-    'Valid lifetime': 'مدة الصلاحية',
-    'Preferred lifetime': 'المدة المفضّلة',
-    'Route lifetime': 'مدة صلاحية المسار',
-    'Recursive DNS servers': 'خوادم DNS التكرارية',
-    'DNS server': 'خادم DNS',
-    'Route information': 'معلومات المسار',
-    'Preference': 'الأفضلية',
-    'Destination': 'الوجهة',
-    'Type': 'النوع',
-    '[Time to retransmission]': '[الوقت حتى إعادة الإرسال]',
-    '[Expert Info (Note/Sequence): This frame is a (suspected) retransmission]': '[معلومات خبيرة (ملاحظة/تسلسل): هذه الحزمة إعادة إرسال (مشتبه بها)]',
-    "Hardware type": "نوع العتاد",
-    "Hardware size": "حجم العتاد",
-    "Protocol type": "نوع البروتوكول",
-    "Protocol size": "حجم البروتوكول",
-    "Opcode": "رمز العملية",
-    "Sender MAC address": "عنوان MAC للمرسل",
-    "Sender IP address": "عنوان IP للمرسل",
-    "Target MAC address": "عنوان MAC للهدف",
-    "Target IP address": "عنوان IP للهدف",
-    "Version": "الإصدار",
-    "Header Length": "طول الترويسة",
-    "Differentiated Services Field": "حقل الخدمات المتمايزة",
-    "Total Length": "الطول الكلي",
-    "Identification": "المُعرِّف",
-    "Flags": "الأعلام",
-    "Reserved bit": "البت المحجوز",
-    "Don't fragment": "لا تُجزَّأ",
-    "More fragments": "أجزاء أخرى",
-    "Fragment Offset": "إزاحة التجزئة",
-    "Time to Live": "زمن البقاء",
-    "Time to live": "زمن البقاء",
-    "Protocol": "البروتوكول",
-    "Header Checksum": "تدقيق الترويسة",
-    "Source Address": "عنوان المصدر",
-    "Destination Address": "عنوان الوجهة",
-    "Source Port": "منفذ المصدر",
-    "Destination Port": "منفذ الوجهة",
-    "Sequence Number": "رقم التسلسل",
-    "Sequence Number (raw)": "رقم التسلسل (خام)",
-    "Acknowledgment Number": "رقم الإقرار",
-    "Acknowledgment number (raw)": "رقم الإقرار (خام)",
-    "TCP Segment Len": "طول مقطع TCP",
-    "Window": "النافذة",
-    "Checksum": "التدقيق",
-    "Urgent Pointer": "مؤشر العاجل",
-    "Syn": "Syn",
-    "Fin": "Fin",
-    "Reset": "Reset",
-    "Push": "Push",
-    "Acknowledgment": "الإقرار",
-    "Urgent": "العاجل",
-    "ECN-Echo": "ECN-Echo",
-    "Congestion Window Reduced": "تقليل نافذة الازدحام",
-    "Accurate ECN": "ECN الدقيق",
-    "Reserved": "محجوز",
-    "Length": "الطول",
-    "Transaction ID": "مُعرِّف المعاملة",
-    "Questions": "الأسئلة",
-    "Answer RRs": "سجلات الإجابة",
-    "Authority RRs": "سجلات الجهة المرجعية",
-    "Additional RRs": "سجلات إضافية",
-    "Name": "الاسم",
-    "Class": "الفئة",
-    "Data length": "طول البيانات",
-    "Address": "العنوان",
-    "Response": "الاستجابة",
-    "Authoritative": "مرجعي",
-    "Truncated": "مبتور",
-    "Recursion desired": "التكرار مطلوب",
-    "Recursion available": "التكرار متاح",
-    "Answer authenticated": "الإجابة موثقة",
-    "Non-authenticated data": "بيانات غير موثقة",
-    "Reply code": "رمز الرد",
-    "Request Method": "طريقة الطلب",
-    "Request URI": "مسار الطلب",
-    "Full request URI": "مسار الطلب الكامل",
-    "Request Version": "إصدار الطلب",
-    "Status Code": "رمز الحالة",
-    "Response Phrase": "عبارة الاستجابة",
-    "Response Version": "إصدار الاستجابة",
-    "File Data": "بيانات الملف",
-    "Content Type": "نوع المحتوى",
-    "Handshake Type": "نوع المصافحة",
-    "Session ID": "مُعرِّف الجلسة",
-    "Session ID Length": "طول مُعرِّف الجلسة",
-    "Cipher Suite": "مجموعة التشفير",
-    "Cipher Suites Length": "طول مجموعات التشفير",
-    "Compression Method": "طريقة الضغط",
-    "Compression Methods": "طرق الضغط",
-    "Compression Methods Length": "طول طرق الضغط",
-    "Extensions Length": "طول الامتدادات",
-    "Supported Version": "الإصدار المدعوم",
-    "Supported Versions": "الإصدارات المدعومة",
-    "ALPN Protocols": "بروتوكولات ALPN",
-    "Server Name": "اسم الخادم",
-    "Random": "القيمة العشوائية",
-    "Encrypted Application Data": "بيانات التطبيق المشفرة",
-    "Change Cipher Spec Message": "رسالة تغيير مواصفات التشفير",
-    "JA3 fingerprint": "بصمة JA3",
-    "JA3 string": "سلسلة JA3",
-    "JA3S fingerprint": "بصمة JA3S",
-    "JA3S string": "سلسلة JA3S",
-    "Identifier (BE)": "المُعرِّف (BE)",
-    "Sequence Number (BE)": "رقم التسلسل (BE)",
-    "Code": "الرمز",
-    "Queries": "الاستعلامات",
-    "Answers": "الإجابات",
-    "Server Name Indication extension": "امتداد الإشارة إلى اسم الخادم",
-    "[SEQ/ACK analysis]": "[تحليل SEQ/ACK]",
-    "[TCP Analysis Flags]": "[أعلام تحليل TCP]",
-    "Message type": "نوع الرسالة",
-    "Hardware address length": "طول عنوان العتاد",
-    "Hops": "عدد القفزات",
-    "Seconds since client started": "الثواني منذ بدء العميل",
-    "Client IP address": "عنوان IP للعميل",
-    "Your (client) IP address": "عنوان IP الخاص بك (العميل)",
-    "Next server IP address": "عنوان IP للخادم التالي",
-    "Relay agent IP address": "عنوان IP لوكيل التمرير",
-    "Client MAC address": "عنوان MAC للعميل",
-    "Magic cookie": "القيمة السحرية",
-    "Options": "الخيارات",
-    "DHCP Message Type": "نوع رسالة DHCP",
-    "Host Name": "اسم المضيف",
-    "Parameter Request List": "قائمة المعاملات المطلوبة",
-    "Client Identifier": "مُعرِّف العميل",
-    "Server Identifier": "مُعرِّف الخادم",
-    "IP Address Lease Time": "مدة إيجار عنوان IP",
-    "Subnet Mask": "قناع الشبكة الفرعية",
-    "Router": "الموجّه",
-    "Domain Name Server": "خادم أسماء النطاقات",
-    "Requested IP Address": "عنوان IP المطلوب",
-    "End": "النهاية",
-    "Community": "سلسلة المجتمع",
-    "Community is in clear text": "سلسلة المجتمع غير مشفّرة",
-    "PDU type": "نوع PDU",
-    "Request ID": "مُعرِّف الطلب",
-    "Error status": "حالة الخطأ",
-    "Error index": "مؤشر الخطأ",
-  };
-
-  var FSI = '\u2068', PDI = '\u2069';
-
-  function arTreeLabel(label) {
-    if (!label) return null;
-    var s = String(label), m;
-    m = /^Frame (\d+): (\d+) bytes on wire \((\d+) bits\), (\d+) bytes captured \((\d+) bits\)$/.exec(s);
-    if (m) return 'الإطار ' + m[1] + ': ' + m[2] + ' بايت على السلك، ' + m[3] + ' بت؛ ' + m[4] + ' بايت ملتقطة، ' + m[5] + ' بت';
-    m = /^Data \((\d+) bytes\)$/.exec(s); if (m) return 'البيانات (' + m[1] + ' بايت)';
-    m = /^TCP payload \((\d+) bytes\)$/.exec(s); if (m) return 'حمولة TCP (' + m[1] + ' بايت)';
-    m = /^UDP payload \((\d+) bytes\)$/.exec(s); if (m) return 'حمولة UDP (' + m[1] + ' بايت)';
-    m = /^Supported Groups \((\d+)\)$/.exec(s); if (m) return 'المجموعات المدعومة (' + m[1] + ')';
-    m = /^Cipher Suites \((\d+) suites?\)$/.exec(s); if (m) return 'مجموعات التشفير (' + m[1] + ' مجموعات)';
-    m = /^Variable bindings \((\d+)\)$/.exec(s); if (m) return 'المتغيرات المرتبطة (' + m[1] + ')';
-    /* a layer line nests names: "TLSv1.2 Record Layer: Handshake Protocol: Server Hello" */
-    if (s.indexOf(': ') > 0) {
-      var segs = s.split(': '), any = false;
-      var out = segs.map(function (x) { if (TREE_LAYER[x]) { any = true; return TREE_LAYER[x]; } return x; });
-      if (any) return out.join(': ');
-    }
-    /* a layer line with data after the name: keep the data, isolate it so it cannot drag the name */
-    var cut = s.indexOf(', ');
-    if (cut > 0 && TREE_LAYER[s.slice(0, cut)]) return TREE_LAYER[s.slice(0, cut)] + ' ' + FSI + s.slice(cut) + PDI;
-    if (TREE_LAYER[s]) return TREE_LAYER[s];
-    if (TREE_FRAME[s]) return TREE_FRAME[s];
-    m = /^TCP Option - ([^:]+): (.*)$/.exec(s);
-    if (m) return 'خيار TCP - ' + (TREE_OPTION[m[1]] || m[1]) + ': ' + FSI + m[2] + PDI;
-    m = /^TCP Option - ([^:]+)$/.exec(s);
-    if (m) return 'خيار TCP - ' + (TREE_OPTION[m[1]] || m[1]);
-    m = /^(Flags|File Data|Options|Extension): (.*)$/.exec(s);
-    if (m) return TREE_HEADING[m[1]] + ': ' + FSI + m[2] + PDI;
-    if (TREE_FIELD[s]) return TREE_FIELD[s];
-    /* a DNS answer reads as data plus the record's type and class; the name and the codes stay Latin */
-    m = /^(.+): type ([A-Z0-9]+), class ([A-Z]+), addr (.+)$/.exec(s);
-    if (m) return FSI + m[1] + PDI + ': النوع ' + m[2] + '، الفئة ' + m[3] + '، العنوان ' + FSI + m[4] + PDI;
-    m = /^(.+): type ([A-Z0-9]+), class ([A-Z]+)$/.exec(s);
-    if (m) return FSI + m[1] + PDI + ': النوع ' + m[2] + '، الفئة ' + m[3];
-    m = /^Z: reserved \((\d+)\)$/.exec(s);
-    if (m) return FSI + 'Z' + PDI + ': محجوز (' + m[1] + ')';
-    m = /^(.*) = Z: reserved \((\d+)\)$/.exec(s);
-    if (m) return FSI + m[1] + PDI + ' = ' + FSI + 'Z' + PDI + ': محجوز (' + m[2] + ')';
-    /* bit-field rows: the bit pattern and the value stay, the label between them moves */
-    m = /^(.*) = ([^:]+): (.*)$/.exec(s);
-    if (m && TREE_FIELD[m[2]]) return FSI + m[1] + PDI + ' = ' + TREE_FIELD[m[2]] + ': ' + FSI + (arTreeValue(m[3]) || m[3]) + PDI;
-    return null;
-  }
-
-  /* Values are never translated, with one exception the web build made on purpose: the SNMP
-     clear-text sentence, which is prose a reader is meant to read rather than a captured value. */
-  var TREE_VALUE = { 'Anyone who can read this capture can query the device with it': 'أي شخص يمكنه قراءة هذا الالتقاط يستطيع الاستعلام من الجهاز به',
-    'Set: the prefix is on this link': 'مضبوط: البادئة على هذه الوصلة',
-    'Set: hosts may form addresses from it': 'مضبوط: يمكن للأجهزة تكوين عناوين منها',
-    'Not set': 'غير مضبوط',
-    'medium': 'متوسطة', 'high': 'عالية', 'low': 'منخفضة', 'reserved': 'محجوزة' };
-  /* A number and its unit are a value, and a reader reads the unit. ms stays: it is an SI
-     symbol like MTU, not a word. */
-  var TREE_UNIT = { seconds: 'ثانية', bytes: 'بايت', bits: 'بت' };
-  function arTreeValue(s) {
-    if (!s) return null;
-    if (TREE_VALUE[s]) return TREE_VALUE[s];
-    var m = /^(\d+) (seconds|bytes|bits)$/.exec(s);
-    if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
-    m = /^(\d+) (bytes|bits) \((\d+) (bytes|bits)\)$/.exec(s);
-    if (m) return m[1] + ' ' + TREE_UNIT[m[2]] + ' (' + m[3] + ' ' + TREE_UNIT[m[4]] + ')';
-    /* "20 bytes (5)": the parenthesised number counts 32-bit words, so it stays a bare number */
-    m = /^(\d+) (bytes|bits) \((\d+)\)$/.exec(s);
-    if (m) return m[1] + ' ' + TREE_UNIT[m[2]] + ' (' + m[3] + ')';
-    m = /^(\d+\.\d+) (seconds|bytes|bits)$/.exec(s);
-    if (m) return m[1] + ' ' + TREE_UNIT[m[2]];
-    m = /^(0x[0-9a-f]+) \(Managed (\d), Other (\d)\)$/i.exec(s);
-    if (m) return m[1] + ' (مُدار ' + m[2] + '، أخرى ' + m[3] + ')';
-    return null;
-  }
-  window.TabSharkI18n = { getLang: getLang, pick: pick, treeLabel: function (s) { return getLang() === 'ar' ? arTreeLabel(s) : null; },
-    treeValue: function (s) { return getLang() === 'ar' ? arTreeValue(s) : null; } };
+  window.TabSharkI18n = { getLang: getLang, pick: pick, switchNow: switchNow, safeReload: safeReload };
 })();

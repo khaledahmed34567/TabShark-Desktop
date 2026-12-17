@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack61.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack61.js', 'pack-around-packet.js']) w.eval(read(f));
   return w;
 }
 const pk = (no, t, src, dst) => ({ no, rel_t: t, sec: 1700030000 + t, nsec: 0, capLen: 60, origLen: 60, data: new Uint8Array(60),
@@ -35,7 +35,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'around')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'What else was happening around a packet');
-  const src = read('pack61.js');
+  const src = read('pack-around-packet.js');
   for (const ar of ['ماذا كان يحدث حول حزمة', 'رقم الحزمة', 'هذه الحزمة']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

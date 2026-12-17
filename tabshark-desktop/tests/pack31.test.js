@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack31.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack31b.js'), 'utf8');
 
 function boot() {
   const defined = [];
@@ -27,9 +27,8 @@ const zw = (no, src, sp, dst, dp) => ({ no, sec: no, nsec: 0, origLen: 55, m: { 
 
 test('the tool is registered with the kit and carries Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 1);
-  const d = defined[0];
-  assert.equal(d.id, 'p31keep');
+  const d = defined.find((x) => x.id === 'p31keep');
+  assert.ok(d, 'p31keep is registered');
   assert.equal(d.n, 'Keepalives and probes');
   assert.equal(d.ar, 'الإبقاء والفحص');
   assert.equal(JSON.stringify(d.cols), JSON.stringify(['Direction', 'Keepalives', 'Zero window probes', 'Last packet']));

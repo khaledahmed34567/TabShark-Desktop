@@ -1,3 +1,63 @@
+/* TabShark pack 15 (web): host first/last seen, protocols per host, longest silences, trouble timeline, one-table report export. */
+(function () {
+  'use strict';
+  function keys(o) { return Object.keys(o); }
+  var T = {};
+  T.hostspan = function (P) {
+    var H = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {};[m.ipSrc, m.ipDst].forEach(function (ip) {
+        if (!ip) return; var h = H[ip]; if (!h) { h = H[ip] = { ip: ip, a: p.rel_t, b: p.rel_t, n: 0, idx: i, no: p.no }; order.push(ip); }
+        h.n++; if (p.rel_t < h.a) h.a = p.rel_t; if (p.rel_t > h.b) h.b = p.rel_t;
+      });
+    });
+    var rows = order.map(function (k) { return H[k]; }).sort(function (x, y) { return x.a - y.a; });
+    return { rows: rows.map(function (h) { return { c: [h.ip, h.a.toFixed(3), h.b.toFixed(3), (h.b - h.a).toFixed(3), h.n], idx: h.idx, no: h.no }; }), sum: [['Hosts', rows.length]], emptyNote: 'No IP traffic in this capture.' };
+  };
+  T.hostprotos = function (P) {
+    var H = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}, ip = m.ipSrc; if (!ip) return; var h = H[ip]; if (!h) { h = H[ip] = { ip: ip, pr: {}, n: 0, idx: i, no: p.no }; order.push(ip); }
+      h.pr[m.proto || 'Unknown'] = (h.pr[m.proto || 'Unknown'] || 0) + 1; h.n++;
+    });
+    var rows = order.map(function (k) { return H[k]; }).sort(function (x, y) { return keys(y.pr).length - keys(x.pr).length || y.n - x.n; });
+    return { rows: rows.map(function (h) { return { c: [h.ip, keys(h.pr).length, keys(h.pr).sort(function (a, b) { return h.pr[b] - h.pr[a]; }).slice(0, 6).join(', '), h.n], idx: h.idx, no: h.no }; }), sum: [['Hosts', rows.length]], emptyNote: 'No IP traffic in this capture.' };
+  };
+  T.silences = function (P) {
+    var g = [];
+    for (var i = 1; i < P.length; i++) { var d = P[i].rel_t - P[i - 1].rel_t; if (d > 0) g.push({ d: d, from: P[i - 1].rel_t, idx: i, no: P[i].no }); }
+    g.sort(function (a, b) { return b.d - a.d; }); g = g.slice(0, 10);
+    return { rows: g.map(function (x) { return { c: [x.d.toFixed(3), x.from.toFixed(3), (x.from + x.d).toFixed(3)], idx: x.idx, no: x.no }; }), sum: [['Longest silence (s)', g.length ? g[0].d.toFixed(3) : '0']], emptyNote: 'Not enough packets to find gaps.' };
+  };
+  T.trouble = function (P) {
+    var S = {}, F = {};
+    P.forEach(function (p, i) {
+      var m = p.m || {}, t = m.tcp, bad = (t && (t.flags & 4) ? 1 : 0) + (m.retrans ? 1 : 0) + (m.errKind ? 1 : 0) + (m.dns && m.dns.qr && m.dns.rc ? 1 : 0); if (!bad) return;
+      var s = Math.floor(p.rel_t || 0), r = S[s] || (S[s] = { s: s, rst: 0, rt: 0, er: 0, dn: 0, idx: i, no: p.no });
+      if (t && (t.flags & 4)) r.rst++; if (m.retrans) r.rt++; if (m.errKind) r.er++; if (m.dns && m.dns.qr && m.dns.rc) r.dn++;
+    });
+    var rows = keys(S).map(function (k) { return S[k]; }).sort(function (a, b) { return (b.rst + b.rt + b.er + b.dn) - (a.rst + a.rt + a.er + a.dn) || a.s - b.s; }).slice(0, 15);
+    return { rows: rows.map(function (r) { return { c: [r.s, r.rst, r.rt, r.er, r.dn], idx: r.idx, no: r.no }; }), sum: [['Seconds with trouble', rows.length]], emptyNote: 'No resets, retransmissions, errors or DNS failures in this capture.' };
+  };
+  T.reportcsv = function (P) {
+    var rows = [], F = window.TabSharkPack14 ? window.TabSharkPack14.facts(P).rows : [];
+    F.forEach(function (r) { rows.push({ c: ['Capture facts', r.c[0], '', '', r.c[1]] }); });
+    if (window.TabSharkPack13) window.TabSharkPack13.triage(P).rows.forEach(function (r) { rows.push({ c: ['Where to look first', r.c[1], r.c[0], r.c[2], r.c[3]], idx: r.idx, no: r.no }); });
+    if (window.TabSharkPack4) { var pv = window.TabSharkPack4.pivot(P, 'Protocol', 'Packets', 5); pv.rows.forEach(function (r) { rows.push({ c: ['Top protocols', r.k, '', '', r.n] }); }); }
+    return { rows: rows, sum: [['Lines', rows.length]], emptyNote: 'Nothing to export.' };
+  };
+  window.TabSharkPack15 = T;
+  var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
+  var D = [
+    ['hostspan', 'Host first and last seen', 'أول وآخر ظهور للأجهزة', ['Host', 'First seen (s)', 'Last seen (s)', 'Active (s)', 'Packets'], 'When each host first and last appeared, so late joiners and short visitors stand out.', 'متى ظهر كل جهاز لأول وآخر مرة، لتتبين الأجهزة المتأخرة والزائرة لفترة قصيرة.', { 'Host': 'الجهاز', 'First seen (s)': 'أول ظهور (ث)', 'Last seen (s)': 'آخر ظهور (ث)', 'Active (s)': 'مدة النشاط (ث)', 'Packets': 'الحزم', 'Hosts': 'الأجهزة', 'No IP traffic in this capture.': 'لا توجد حركة IP في هذا الالتقاط.' }],
+    ['hostprotos', 'Protocols per host', 'البروتوكولات لكل جهاز', ['Host', 'Protocols', 'Which', 'Packets sent'], 'Which protocols each host sent. A host using many different protocols is worth a look.', 'أي بروتوكولات أرسلها كل جهاز. الجهاز الذي يستخدم بروتوكولات كثيرة يستحق النظر.', { 'Host': 'الجهاز', 'Protocols': 'البروتوكولات', 'Which': 'ما هي', 'Packets sent': 'حزم مرسلة', 'Hosts': 'الأجهزة', 'No IP traffic in this capture.': 'لا توجد حركة IP في هذا الالتقاط.' }],
+    ['silences', 'Longest silences', 'أطول فترات الصمت', ['Gap (s)', 'From (s)', 'To (s)'], 'The longest pauses between two packets. A long pause can mean a stall, a timeout or a gap in the capture.', 'أطول فترات التوقف بين حزمتين. التوقف الطويل قد يعني تعطلاً أو انتهاء مهلة أو فجوة في الالتقاط.', { 'Gap (s)': 'الفجوة (ث)', 'From (s)': 'من (ث)', 'To (s)': 'إلى (ث)', 'Longest silence (s)': 'أطول صمت (ث)', 'Not enough packets to find gaps.': 'لا توجد حزم كافية لإيجاد فجوات.' }],
+    ['trouble', 'Trouble timeline', 'خط زمني للمشكلات', ['Second', 'Resets', 'Retransmissions', 'Errors', 'DNS failures'], 'The seconds where resets, retransmissions, errors or DNS failures cluster.', 'الثواني التي تتجمع فيها إعادة الضبط وإعادة الإرسال والأخطاء وفشل DNS.', { 'Second': 'الثانية', 'Resets': 'إعادة ضبط', 'Retransmissions': 'إعادة إرسال', 'Errors': 'أخطاء', 'DNS failures': 'فشل DNS', 'Seconds with trouble': 'ثوانٍ فيها مشكلات', 'No resets, retransmissions, errors or DNS failures in this capture.': 'لا إعادة ضبط ولا إعادة إرسال ولا أخطاء ولا فشل DNS في هذا الالتقاط.' }],
+    ['reportcsv', 'Report data (one table)', 'بيانات التقرير (جدول واحد)', ['Section', 'Item', 'Level', 'Detail', 'Value'], 'Capture facts, where to look first and top protocols in one table. Download CSV to attach to a ticket or report.', 'حقائق الالتقاط ومن أين تبدأ وأهم البروتوكولات في جدول واحد. نزّل CSV لإرفاقه بتذكرة أو تقرير.', { 'Section': 'القسم', 'Item': 'البند', 'Level': 'المستوى', 'Detail': 'التفاصيل', 'Value': 'القيمة', 'Lines': 'أسطر', 'Capture facts': 'حقائق الالتقاط', 'Where to look first': 'من أين تبدأ', 'Top protocols': 'أهم البروتوكولات', 'Nothing to export.': 'لا شيء للتصدير.' }]
+  ];
+  D.forEach(function (d) { KIT.define({ id: 'p15' + d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] }); });
+})();
+
 /* TabShark pack 15 (web + desktop): the two things a switch does before anything else -
    DHCP handing out addresses, and 802.1Q tags saying which VLAN a frame belongs to. */
 (function () {
@@ -110,7 +170,7 @@
   window.TabSharkPack15 = T;
   var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
   var D = [
-    ['dhcp', 'DHCP exchanges per client', 'تبادلات DHCP لكل عميل',
+    ['dhcp', 'DHCP leases', 'عقود DHCP',
       ['Client', 'Address', 'Server', 'Lease', 'Hostname', 'Flow', 'State'],
       'Every DHCP exchange read as one story per client: the address that was offered, the one that was acknowledged, the server that gave it, the lease time and the hostname. The flow column is the four message types in order - D discover, O offer, R request, A ack, N nak. A client stuck at "Offered, not ACKed" never finished the handshake.',
       'كل تبادل DHCP مقروء كقصة واحدة لكل عميل: العنوان المعروض، والمؤكد، والخادم الذي أعطاه، ومدة العقد، واسم الجهاز. عمود التدفق هو أنواع الرسائل بالترتيب - D اكتشاف، O عرض، R طلب، A تأكيد، N رفض. العميل الذي يبقى عند "معروض بدون تأكيد" لم يكمل المصافحة.',

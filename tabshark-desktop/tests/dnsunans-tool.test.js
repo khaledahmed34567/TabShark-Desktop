@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack47.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack47.js', 'pack-dnsunanswered.js']) w.eval(read(f));
   return w;
 }
 const q = (no, src, dst, name, id) => ({ no, len: 70, m: { ipv: 4, ipSrc: src, ipDst: dst, dnsNames: [name],
@@ -36,7 +36,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'dnsunans')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'DNS lookups with no answer');
-  const src = read('pack47.js');
+  const src = read('pack-dnsunanswered.js');
   for (const ar of ['استعلامات DNS بلا إجابة', 'أسماء بلا إجابة', 'الخادم']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

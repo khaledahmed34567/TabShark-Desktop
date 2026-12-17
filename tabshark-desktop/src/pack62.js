@@ -1,106 +1,155 @@
-/* TabShark pack 62 (web + desktop): requests that keep coming back.
-   A machine that asks for the same thing every few seconds is either polling or stuck retrying,
-   and both are invisible in a packet list sorted by time. This reads the HTTP requests in the open
-   capture, groups them by what was asked for, and reports the ones that repeat, with how many times
-   and how regularly. Read-only: nothing is uploaded and the capture is not changed. */
+/* TabShark pack62: screen-reader and pointer refinements (features 86-90).
+   86 the packet grid tells screen readers which row is selected (aria-activedescendant)
+   87 tool panels are announced as dialogs
+   88 table headers in tool panels carry their column scope
+   89 capture load and filter changes are announced politely
+   90 the splitters have a wider grab area
+   Every part no-ops when its element is absent. */
 (function () {
   'use strict';
-  var App = window.TabSharkInternals;
-  var T = {};
-  var TT = (window.TabSharkToolbox && window.TabSharkToolbox.t) || function (s) { return s; };
-  var FSI = '\u2068', PDI = '\u2069';
-  function tr(s) { return TT(s); }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  if (window.__ts62) { return; }
+  window.__ts62 = true;
 
-  /* the readable text of a frame, enough to see a request line and its Host header */
-  T.text = function (bytes) {
-    var s = '', run = '';
-    for (var i = 0; i < bytes.length; i++) {
-      var b = bytes[i];
-      if (b === 10 || b === 13 || b === 9 || (b >= 32 && b < 127)) run += String.fromCharCode(b);
-      else { if (run.length >= 4) s += run + '\n'; run = ''; }
-    }
-    if (run.length >= 4) s += run;
+  var L = {
+    loaded: ['Capture loaded: {n} packets.', 'تم تحميل الالتقاط: {n} حزمة.'],
+    shown: ['{n} of {m} packets shown.', 'يُعرض {n} من {m} حزمة.'],
+    none: ['No packets match the filter.', 'لا توجد حزم تطابق الفلتر.']
+  };
+  var lang = function () { return document.documentElement.lang === 'ar' ? 'ar' : 'en'; };
+  var tr = function (k, a) {
+    var p = L[k]; if (!p) { return k; }
+    var s = p[lang() === 'ar' ? 1 : 0];
+    if (a) { Object.keys(a).forEach(function (x) { s = s.replace('{' + x + '}', a[x]); }); }
     return s;
   };
 
-  /* "GET /api/ping HTTP/1.1" plus the Host header becomes one key: what was asked for */
-  T.request = function (text) {
-    var m = String(text).match(/\b(GET|POST|PUT|DELETE|HEAD|PATCH|OPTIONS)\s+(\S+)\s+HTTP\/1\.[01]/);
-    if (!m) return null;
-    var h = String(text).match(/\bHost:\s*([^\s\r\n]+)/i);
-    return { method: m[1], path: m[2], host: h ? h[1] : '', key: m[1] + ' ' + (h ? h[1] : '') + m[2] };
-  };
+  var CSS = [
+    '.p62-sr{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;',
+    'clip-path:inset(50%);white-space:nowrap;border:0}',
+    '#split-h,#split-v{position:relative}',
+    '#split-h::before,#split-v::before{content:"";position:absolute;inset:-5px 0;cursor:row-resize;z-index:2}',
+    '#split-v::before{inset:0 -5px;cursor:col-resize}'
+  ].join('');
 
-  function median(list) {
-    if (!list.length) return 0;
-    var a = list.slice().sort(function (x, y) { return x - y; }), mid = Math.floor(a.length / 2);
-    return a.length % 2 ? a[mid] : (a[mid - 1] + a[mid]) / 2;
+  function style() {
+    if (document.getElementById('p62-style')) { return; }
+    var s = document.createElement('style');
+    s.id = 'p62-style'; s.textContent = CSS;
+    (document.head || document.documentElement).appendChild(s);
   }
 
-  /* every request seen at least `min` times, busiest first, with its typical gap */
-  T.build = function (packets, min) {
-    min = min || 3;
-    var byKey = {}, i;
-    for (i = 0; i < packets.length; i++) {
-      var p = packets[i];
-      if (!p.data || !p.data.length) continue;
-      var r = T.request(T.text(p.data));
-      if (!r) continue;
-      var e = byKey[r.key] || (byKey[r.key] = { key: r.key, method: r.method, path: r.path, host: r.host, times: [], nos: [] });
-      e.times.push(p.rel_t || 0);
-      e.nos.push(p.no);
+  /* ---------- 89: polite live region ---------- */
+  var live = null;
+  function liveRegion() {
+    if (document.getElementById('p62-live')) { live = document.getElementById('p62-live'); return; }
+    var d = document.createElement('div');
+    d.id = 'p62-live';
+    d.className = 'p62-sr';
+    d.setAttribute('role', 'status');
+    d.setAttribute('aria-live', 'polite');
+    d.setAttribute('aria-atomic', 'true');
+    document.body.appendChild(d);
+    live = d;
+  }
+  function say(msg) {
+    if (!live) { return; }
+    live.textContent = '';
+    setTimeout(function () { live.textContent = msg; }, 60);
+  }
+
+  /* ---------- 86: activedescendant on the packet grid ---------- */
+  function rowsSemantics() {
+    var list = document.getElementById('plist');
+    var rows = document.getElementById('vrows');
+    if (!list || !rows) { return; }
+    var nodes = rows.querySelectorAll('.row');
+    var sel = null;
+    for (var i = 0; i < nodes.length; i++) {
+      var r = nodes[i];
+      var v = r.getAttribute('data-v');
+      if (v === null) { continue; }
+      var id = 'p62r' + v;
+      if (r.id !== id) { r.id = id; }
+      if (r.classList.contains('sel')) { sel = id; }
     }
-    var rows = [];
-    Object.keys(byKey).forEach(function (k) {
-      var e = byKey[k];
-      if (e.times.length < min) return;
-      var gaps = [], j;
-      for (j = 1; j < e.times.length; j++) gaps.push(e.times[j] - e.times[j - 1]);
-      var med = median(gaps);
-      /* regular means every gap is within a quarter of the typical one, ignoring the very first */
-      var regular = gaps.length > 0 && gaps.every(function (g) { return med > 0 && Math.abs(g - med) <= Math.max(0.05, med * 0.25); });
-      rows.push({ key: e.key, method: e.method, path: e.path, host: e.host, count: e.times.length,
-        gap: med, regular: regular, first: e.nos[0], last: e.nos[e.nos.length - 1] });
-    });
-    rows.sort(function (a, b) { return b.count - a.count || (a.key < b.key ? -1 : 1); });
-    return rows;
-  };
+    if (sel) { list.setAttribute('aria-activedescendant', sel); }
+    else { list.removeAttribute('aria-activedescendant'); }
+  }
 
-  T.render = function (packets) {
-    var rows = T.build(packets, 3);
-    var h = '<p class="note">' + esc(tr('Groups the HTTP requests in this capture by what was asked for and lists the ones that repeat. A request that comes back on a steady gap is a poll or a retry loop; an irregular one is usually normal browsing.')) + '</p>';
-    if (!rows.length) return h + '<p>' + esc(tr('No request repeats three times or more in this capture.')) + '</p>';
-    var steady = rows.filter(function (r) { return r.regular; }).length;
-    h += '<p><b>' + FSI + rows.length + PDI + ' ' + esc(tr('requests repeat')) + '</b>' + (steady ? ', ' + FSI + steady + PDI + ' ' + esc(tr('of them on a steady gap')) : '') + '.</p>';
-    h += '<table class="xtable"><thead><tr><th>' + esc(tr('Request')) + '</th><th>' + esc(tr('Times')) + '</th><th>' + esc(tr('Typical gap')) + '</th><th>' + esc(tr('Pattern')) + '</th><th>' + esc(tr('First')) + '</th><th>' + esc(tr('Last')) + '</th></tr></thead><tbody>';
-    h += rows.slice(0, 40).map(function (r) {
-      return '<tr><td dir="ltr">' + esc(r.key) + '</td><td class="num">' + r.count + '</td><td class="num" dir="ltr">' + (r.gap ? r.gap.toFixed(r.gap < 10 ? 2 : 0) + ' s' : '-') + '</td>' +
-        '<td>' + esc(tr(r.regular ? 'steady' : 'irregular')) + '</td>' +
-        '<td><button class="btn ghost sm" type="button" data-no="' + r.first + '">#' + r.first + '</button></td>' +
-        '<td><button class="btn ghost sm" type="button" data-no="' + r.last + '">#' + r.last + '</button></td></tr>';
-    }).join('') + '</tbody></table>';
-    if (rows.length > 40) h += '<p class="note">' + esc(tr('Showing the first 40 by number of repeats.')) + '</p>';
-    return h;
-  };
+  /* ---------- 87 + 88: dialog semantics and header scope for tool panels ---------- */
+  function decoratePanel(p) {
+    if (!p || p.getAttribute('role') === 'dialog') { return; }
+    p.setAttribute('role', 'dialog');
+    p.setAttribute('aria-modal', 'true');
+    var head = p.querySelector('h1,h2,h3,h4,.xtb-title,.xtb-h');
+    if (head) {
+      if (!head.id) { head.id = 'p62-panel-title'; }
+      p.setAttribute('aria-labelledby', head.id);
+    } else {
+      var t = (p.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+      if (t) { p.setAttribute('aria-label', t); }
+    }
+  }
+  function scopeHeaders(root) {
+    var th = root.querySelectorAll('table thead th');
+    for (var i = 0; i < th.length; i++) {
+      if (!th[i].getAttribute('scope')) { th[i].setAttribute('scope', 'col'); }
+    }
+    var rh = root.querySelectorAll('table tbody th');
+    for (var j = 0; j < rh.length; j++) {
+      if (!rh[j].getAttribute('scope')) { rh[j].setAttribute('scope', 'row'); }
+    }
+  }
 
-  T.panel = function () {
-    var P = App && App.state && App.state.packets;
-    if (!P || !P.length) return '<p class="note">' + esc(tr('Open a capture first: this looks for repeated requests in the capture you have open.')) + '</p>';
-    return T.render(P);
-  };
+  /* ---------- wiring ---------- */
+  function watch() {
+    if (!window.MutationObserver) { return; }
+    var rows = document.getElementById('vrows');
+    if (rows) {
+      new MutationObserver(rowsSemantics).observe(rows, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+      rowsSemantics();
+    }
+    new MutationObserver(function () {
+      var p = document.getElementById('xtoolbox');
+      if (p) { decoratePanel(p); scopeHeaders(p); }
+      var other = document.querySelectorAll('[role="dialog"]');
+      for (var i = 0; i < other.length; i++) { scopeHeaders(other[i]); }
+    }).observe(document.body, { childList: true, subtree: true });
+  }
 
-  window.TabSharkPack62 = T;
-  var TB = window.TabSharkToolbox; if (!TB || !App) return;
-  TB.addAR({
-    'Requests that keep coming back': 'طلبات تتكرر',
-    'Open a capture first: this looks for repeated requests in the capture you have open.': 'افتح التقاطًا أولًا: هذه الأداة تبحث عن الطلبات المتكررة في الالتقاط المفتوح.',
-    'Groups the HTTP requests in this capture by what was asked for and lists the ones that repeat. A request that comes back on a steady gap is a poll or a retry loop; an irregular one is usually normal browsing.': 'تجمع طلبات HTTP في هذا الالتقاط حسب المطلوب وتسرد المتكرر منها. الطلب الذي يعود بفاصل ثابت هو استطلاع أو حلقة إعادة محاولة، وغير المنتظم عادةً تصفّح عادي.',
-    'No request repeats three times or more in this capture.': 'لا طلب يتكرر ثلاث مرات أو أكثر في هذا الالتقاط.',
-    'requests repeat': 'طلبًا متكررًا', 'of them on a steady gap': 'منها بفاصل ثابت',
-    'Request': 'الطلب', 'Times': 'المرات', 'Typical gap': 'الفاصل المعتاد', 'Pattern': 'النمط',
-    'First': 'الأول', 'Last': 'الأخير', 'steady': 'ثابت', 'irregular': 'غير منتظم',
-    'Showing the first 40 by number of repeats.': 'يُعرض أول 40 حسب عدد التكرار.'
-  });
-  TB.register({ id: 'polling', g: 'h', n: 'Requests that keep coming back', form: [], out: function () { return T.panel(); } });
+  function announce() {
+    var st = (window.TabSharkInternals && window.TabSharkInternals.state) || null;
+    var filter = document.getElementById('filter');
+    if (filter) {
+      filter.addEventListener('input', function () {
+        setTimeout(function () {
+          var s = window.TabSharkInternals && window.TabSharkInternals.state;
+          if (!s || !s.packets) { return; }
+          var n = s.view ? s.view.length : 0, m = s.packets.length;
+          say(n ? tr('shown', { n: n, m: m }) : tr('none'));
+        }, 260);
+      });
+    }
+    var file = document.getElementById('file');
+    if (file) {
+      file.addEventListener('change', function () {
+        var tries = 0;
+        var t = setInterval(function () {
+          tries++;
+          var s = window.TabSharkInternals && window.TabSharkInternals.state;
+          if (s && s.packets && s.packets.length) {
+            clearInterval(t);
+            say(tr('loaded', { n: s.packets.length }));
+          } else if (tries > 40) { clearInterval(t); }
+        }, 150);
+      });
+    }
+    if (st && st.packets && st.packets.length) { /* already loaded before this pack ran */ }
+  }
+
+  function boot() {
+    style(); liveRegion(); watch(); announce();
+  }
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', boot); }
+  else { boot(); }
 })();

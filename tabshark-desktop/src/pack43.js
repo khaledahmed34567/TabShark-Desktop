@@ -1,49 +1,45 @@
-/* TabShark pack 43 (web + desktop): the IPv6 extension headers a capture contains.
-   An IPv6 packet can carry a chain of extension headers between its header and its payload: a
-   routing header that names addresses the packet must visit, a fragment header that says where
-   the piece belongs, and options headers that carry a router alert. In the tree each one is a
-   row inside the packet; this table lists them across the capture, so a routing header or a
-   router alert is not something a reader has to click through every packet to find. */
+/* TabShark pack 43 (web): which devices act as clients or servers, busiest second per device. */
 (function () {
   'use strict';
+  function keys(o) { return Object.keys(o); }
   var T = {};
-
-  T.ipv6ext = function (P) {
-    var rows = [], packets = {}, routing = 0, alerts = 0, types = {};
-    P.forEach(function (p) {
-      var m = p.m || {};
-      if (!m.ext || !m.ext.length) return;
-      packets[p.no] = true;
-      m.ext.forEach(function (x) {
-        types[x.name] = (types[x.name] || 0) + 1;
-        if (x.type === 43) routing++;
-        if (x.alert !== null && x.alert !== undefined) alerts++;
-        rows.push({
-          c: [p.no, x.name, x.len, x.type === 43 ? x.segments : '', x.alert === null || x.alert === undefined ? '' : x.alert],
-          idx: P.indexOf(p), no: p.no, tr: [1]
-        });
+  T.hostroles = function (P) {
+    var H = {}, order = [];
+    P.forEach(function (p, i) {
+      var m = p.m || {}, tc = m.tcp; if (!tc || !m.ipSrc || !m.ipDst) return;
+      var f = tc.flags || 0;
+      if (!(f & 2) || (f & 16)) return;
+      [[m.ipSrc, 'c'], [m.ipDst, 's']].forEach(function (x) {
+        var h = H[x[0]];
+        if (!h) { h = H[x[0]] = { a: x[0], c: 0, s: 0, idx: i, no: p.no }; order.push(x[0]); }
+        if (x[1] === 'c') h.c++; else h.s++;
       });
     });
-    return {
-      /* a frame number, a header name and numbers: no prose built by concatenation */
-      rows: rows,
-      sum: [['Packets with extension headers', Object.keys(packets).length], ['Routing headers', routing], ['Router alerts', alerts]],
-      emptyNote: 'No IPv6 extension headers in this capture. Most IPv6 traffic has none: they appear when a packet is fragmented, when it must visit named addresses, or when a router alert has to reach every hop, so an ordinary web capture usually shows nothing here.'
-    };
+    var rows = order.map(function (k) { return H[k]; }).map(function (h) { h.role = h.c && h.s ? 'Both' : (h.c ? 'Client' : 'Server'); return h; })
+      .sort(function (a, b) { return (b.c + b.s) - (a.c + a.s); }).slice(0, 15);
+    var srv = order.filter(function (k) { return H[k].s > 0; }).length;
+    return { rows: rows.map(function (h) { return { c: [h.a, h.c, h.s, h.role], idx: h.idx, no: h.no }; }), sum: [['Hosts that accepted a connection', srv], ['Hosts seen', order.length]], emptyNote: 'No connection attempts in this capture.' };
   };
-
-  T.ext6 = T.ipv6ext;
+  T.busiestsecond = function (P) {
+    var H = {}, order = [], last = 0;
+    P.forEach(function (p, i) {
+      var m = p.m || {}, t = p.rel_t || 0, sec = Math.floor(t); last = Math.max(last, t);
+      [m.ipSrc, m.ipDst].forEach(function (a) {
+        if (!a) return;
+        var h = H[a];
+        if (!h) { h = H[a] = { a: a, per: {}, n: 0, best: -1, bestN: 0, idx: i, no: p.no }; order.push(a); }
+        h.n++; var c = (h.per[sec] || 0) + 1; h.per[sec] = c;
+        if (c > h.bestN) { h.bestN = c; h.best = sec; h.idx = i; h.no = p.no; }
+      });
+    });
+    var rows = order.map(function (k) { return H[k]; }).sort(function (a, b) { return b.bestN - a.bestN || b.n - a.n; }).slice(0, 15);
+    return { rows: rows.map(function (h) { return { c: [h.a, h.best, h.bestN, h.n], idx: h.idx, no: h.no }; }), sum: [['Capture length (s)', Math.round(last)], ['Hosts seen', order.length]], emptyNote: 'No packets in this capture.' };
+  };
   window.TabSharkPack43 = T;
-  var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
+  var KIT = window.TabSharkKit, TB = window.TabSharkToolbox; if (!KIT || !TB) return;
   var D = [
-    ['ipv6ext', 'IPv6 extension headers', 'ترويسات امتداد IPv6',
-      ['Frame', 'Extension header', 'Length', 'Segments left', 'Router alert'],
-      'An IPv6 packet can carry a chain of extension headers between its header and its payload: a routing header naming addresses the packet must visit, a fragment header saying where the piece belongs, and options headers carrying a router alert. In the tree each one is a row inside its packet, so finding a routing header or a router alert across a capture means opening packets one by one. This table lists every extension header the capture contains, with the frame it is in, its length in bytes, how many routing segments are left, and the router alert value when there is one.',
-      'يمكن لحزمة IPv6 أن تحمل سلسلة من ترويسات الامتداد بين ترويستها وحمولتها: ترويسة توجيه تسمّي عناوين يجب أن تمر بها الحزمة، وترويسة تجزئة تحدد موضع القطعة، وترويسات خيارات تحمل تنبيه الموجّه. في الشجرة كل واحدة منها سطر داخل حزمتها، فالعثور على ترويسة توجيه أو تنبيه موجّه في التقاط كامل يعني فتح الحزم حزمةً حزمة. هذا الجدول يسرد كل ترويسة امتداد في الالتقاط: رقم الحزمة، وطولها بالبايت، وعدد مقاطع التوجيه المتبقية، وقيمة تنبيه الموجّه إن وُجد.',
-      { 'Frame': 'الحزمة', 'Extension header': 'ترويسة الامتداد', 'Length': 'الطول', 'Segments left': 'المقاطع المتبقية', 'Router alert': 'تنبيه الموجّه',
-        'Packets with extension headers': 'حزم بها ترويسات امتداد', 'Routing headers': 'ترويسات التوجيه', 'Router alerts': 'تنبيهات الموجّه',
-        'Hop-by-Hop': 'خيارات القفزة تلو القفزة', 'Routing': 'التوجيه', 'Destination': 'خيارات الوجهة', 'Fragment': 'التجزئة', 'Authentication': 'المصادقة' }]];
-  D.forEach(function (d) {
-    KIT.define({ id: d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] });
-  });
+    ['hostroles', 'Client or server', 'عميل أم خادم', ['Host', 'Started', 'Accepted', 'Role'], 'Which devices only started connections, which only accepted them, and which did both. A device that suddenly accepts connections is offering something it was not offering before.', 'أي الأجهزة بدأت اتصالات فقط، وأيها قبلتها فقط، وأيها فعل الاثنين. جهاز يبدأ في قبول الاتصالات يعرض شيئاً لم يكن يعرضه من قبل.', { 'Host': 'الجهاز', 'Started': 'بدأ', 'Accepted': 'قبل', 'Role': 'الدور', 'Client': 'عميل', 'Server': 'خادم', 'Both': 'الاثنان', 'Hosts that accepted a connection': 'أجهزة قبلت اتصالاً', 'Hosts seen': 'أجهزة ظهرت', 'No connection attempts in this capture.': 'لا توجد محاولات اتصال في هذا الالتقاط.' }],
+    ['busiestsecond', 'Busiest second per device', 'أزدحم ثانية لكل جهاز', ['Host', 'Busiest second (s)', 'Packets then', 'Packets total'], 'The one second each device sent or received the most, with how many packets landed in it. A single crowded second is usually a transfer starting or a burst of retries.', 'الثانية الواحدة التي أرسل فيها كل جهاز أو استقبل أكثر عدد من الحزم. الثانية المزدحمة وحدها تعني عادة بدء نقل أو دفعة إعادة إرسال.', { 'Host': 'الجهاز', 'Busiest second (s)': 'أزدحم ثانية (ث)', 'Packets then': 'حزم فيها', 'Packets total': 'إجمالي الحزم', 'Capture length (s)': 'طول الالتقاط (ث)', 'Hosts seen': 'أجهزة ظهرت', 'No packets in this capture.': 'لا توجد حزم في هذا الالتقاط.' }]
+  ];
+  D.forEach(function (d) { KIT.define({ id: 'p43' + d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] }); });
 })();

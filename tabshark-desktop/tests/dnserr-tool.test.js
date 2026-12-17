@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack46.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack46.js', 'pack-dnserrors.js']) w.eval(read(f));
   return w;
 }
 const reply = (no, ipSrc, rc, rcn) => ({ no, len: 80, m: { ipv: 4, ipSrc, ipDst: '10.0.0.5', dns: { id: 1, qr: 1, rc, rcn, qtype: 'A' } } });
@@ -34,7 +34,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'dnserr')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'DNS servers answering with errors');
-  const src = read('pack46.js');
+  const src = read('pack-dnserrors.js');
   for (const ar of ['خوادم DNS التي ترد بأخطاء', 'رمز الرد', 'ردود DNS']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

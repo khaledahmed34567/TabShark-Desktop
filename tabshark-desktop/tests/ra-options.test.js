@@ -71,7 +71,8 @@ async function loaded(lang, frames) {
     w.fetch = () => Promise.reject(new Error('blocked')); w.XMLHttpRequest = function () {};
   } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js']) w.eval(read(f));
+  /* the app loads the Arabic tree dictionary with the shell; without it every row keeps its English */
+  for (const f of ['app.js', 'i18n.js', 'pack36b.js']) w.eval(read(f));
   const buf = pcap(frames);
   await w.TabSharkApp.loadBuffer(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), 'ra.pcap');
   for (let i = 0; i < 60 && !w.TabSharkInternals.state.packets.length; i++) await tick(50);

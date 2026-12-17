@@ -1,94 +1,188 @@
-/* TabShark pack 61 (web + desktop): what else was happening around a packet.
-   A packet is never the whole story: the question after "what is this" is "what else was going on
-   at that moment", and the packet list only ever shows one view at a time. This takes a packet and
-   a window in seconds and lists every packet inside that window across every conversation, with
-   how far each one is from the chosen packet, so the reader can see the neighbourhood. Nothing is
-   changed, nothing is uploaded, and the chosen packet is marked rather than hidden. */
+/* TabShark pack61: accessibility and usability pass (features 81-85).
+   81 skip link to the packet list
+   82 touch target sizing on coarse pointers
+   83 empty filter result gets a working "clear filters" action
+   84 screen-reader row semantics for the virtualised packet list
+   85 focus moves into tool panels and returns to the trigger on close
+   Everything degrades to a no-op if the element it targets is absent. */
 (function () {
   'use strict';
-  var App = window.TabSharkInternals;
-  var T = {};
-  var STATE = { no: 0, win: 2 };
-  var TT = (window.TabSharkToolbox && window.TabSharkToolbox.t) || function (s) { return s; };
-  var FSI = '\u2068', PDI = '\u2069';
-  function tr(s) { return TT(s); }
-  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
-  function ms(v) { return Math.round(v * 1000); }
+  if (window.__ts61) { return; }
+  window.__ts61 = true;
 
-  /* the packets inside the window, in time order, each with its distance from the chosen one */
-  T.around = function (packets, no, win) {
-    var i, at = -1;
-    for (i = 0; i < packets.length; i++) if (packets[i].no === no) { at = i; break; }
-    if (at < 0) return null;
-    var centre = packets[at], t0 = centre.rel_t || 0, rows = [], before = 0, after = 0;
-    for (i = 0; i < packets.length; i++) {
-      var p = packets[i], d = (p.rel_t || 0) - t0;
-      if (d < -win || d > win) continue;
-      if (d < 0) before++; else if (d > 0) after++;
-      rows.push({ no: p.no, d: d, centre: p.no === no, p: p });
-    }
-    return { centre: centre, rows: rows, before: before, after: after, win: win, at: at };
+  var T = {
+    skip: ['Skip to packet list', 'تخطَّ إلى قائمة الحزم'],
+    clear: ['Clear filters', 'مسح عوامل التصفية']
   };
+  var lang = function () { return document.documentElement.lang === 'ar' ? 'ar' : 'en'; };
+  var tr = function (k) { var p = T[k]; return p ? p[lang() === 'ar' ? 1 : 0] : k; };
 
-  T.render = function (packets, no, win) {
-    var r = T.around(packets, no, win);
-    var h = '<p class="note">' + esc(tr('Lists every packet within the chosen number of seconds of one packet, across every conversation, so you can see what else was going on at that moment.')) + '</p>';
-    h += '<p><label class="xfield"><span>' + esc(tr('Packet number')) + '</span><input data-ar-no type="number" min="1" value="' + (no || '') + '" dir="ltr"></label> ' +
-      '<label class="xfield"><span>' + esc(tr('Seconds either side')) + '</span><input data-ar-win type="number" min="1" max="60" value="' + win + '" dir="ltr"></label></p>';
-    h += '<p><button class="btn" type="button" data-ar-show>' + esc(tr('Show what was happening')) + '</button> <span class="note" data-ar-status></span></p>';
-    if (!r) {
-      if (no) h += '<p class="note">' + esc(tr('There is no packet with that number in this capture.')) + '</p>';
-      return h;
+  var CSS = [
+    '.p61-skip{position:fixed;top:8px;inset-inline-start:8px;z-index:9999;',
+    'transform:translateY(-220%);background:var(--accent,#14b8a6);color:#06221f;',
+    'font:600 14px/1 system-ui,-apple-system,sans-serif;padding:11px 15px;border-radius:8px;',
+    'text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.35);transition:transform .12s ease}',
+    '.p61-skip:focus{transform:translateY(0);outline:2px solid #fff;outline-offset:2px}',
+    '#list-empty.p61-act:not([hidden]){display:flex;flex-direction:column;align-items:center;gap:12px}',
+    '#list-empty .p61-clear{min-height:36px;cursor:pointer}',
+    '@media (pointer:coarse){',
+    '.btn,.chip,#find-prev,#find-next,#filter-clear,.p61-clear{min-height:44px}',
+    '.chip{min-width:44px;padding-top:9px;padding-bottom:9px}',
+    '.p61-skip{padding:14px 18px}',
+    '}'
+  ].join('');
+
+  function style() {
+    if (document.getElementById('p61-style')) { return; }
+    var s = document.createElement('style');
+    s.id = 'p61-style';
+    s.textContent = CSS;
+    (document.head || document.documentElement).appendChild(s);
+  }
+
+  /* ---------- 81: skip link ---------- */
+  var skipEl = null;
+  function skipLink() {
+    var list = document.getElementById('plist');
+    if (!list || document.getElementById('p61-skip')) { return; }
+    var a = document.createElement('a');
+    a.id = 'p61-skip';
+    a.className = 'p61-skip';
+    a.href = '#plist';
+    a.textContent = tr('skip');
+    a.addEventListener('click', function (e) {
+      e.preventDefault();
+      var p = document.getElementById('plist');
+      if (!p) { return; }
+      p.focus();
+      p.scrollIntoView({ block: 'nearest' });
+    });
+    document.body.insertBefore(a, document.body.firstChild);
+    skipEl = a;
+  }
+
+  /* ---------- 83: empty filter result gets a recovery action ---------- */
+  function emptyAction() {
+    var box = document.getElementById('list-empty');
+    if (!box || box.querySelector('.p61-clear')) { return; }
+    box.classList.add('p61-act');
+    var b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn p61-clear';
+    b.textContent = tr('clear');
+    b.addEventListener('click', function () {
+      var c = document.getElementById('filter-clear');
+      if (c) { c.click(); return; }
+      var f = document.getElementById('filter');
+      if (f) { f.value = ''; f.dispatchEvent(new Event('input', { bubbles: true })); f.focus(); }
+    });
+    box.appendChild(b);
+  }
+
+  /* ---------- 84: screen-reader semantics for the virtualised rows ---------- */
+  function rowSemantics() {
+    var list = document.getElementById('plist');
+    var rows = document.getElementById('vrows');
+    if (!list || !rows) { return; }
+    var st = (window.TabSharkInternals && window.TabSharkInternals.state) || null;
+    var n = st && st.view ? st.view.length : rows.querySelectorAll('.row').length;
+    list.setAttribute('aria-rowcount', String(n));
+    list.setAttribute('aria-multiselectable', 'false');
+    var all = rows.querySelectorAll('.row');
+    for (var i = 0; i < all.length; i++) {
+      var r = all[i];
+      var v = parseInt(r.getAttribute('data-v'), 10);
+      if (!isNaN(v)) { r.setAttribute('aria-rowindex', String(v + 2)); }
+      r.setAttribute('aria-selected', r.classList.contains('sel') ? 'true' : 'false');
     }
-    h += '<p><b>' + FSI + r.rows.length + PDI + ' ' + esc(tr('packets within')) + ' ' + FSI + win + PDI + ' ' + esc(tr('s')) + '</b> &middot; ' +
-      FSI + r.before + PDI + ' ' + esc(tr('before')) + ', ' + FSI + r.after + PDI + ' ' + esc(tr('after')) + '.</p>';
-    h += '<table class="xtable"><thead><tr><th>' + esc(tr('Packet')) + '</th><th>' + esc(tr('From')) + '</th><th>' + esc(tr('To')) + '</th><th>' + esc(tr('Distance')) + '</th><th>' + esc(tr('Info')) + '</th></tr></thead><tbody>';
-    h += r.rows.slice(0, 60).map(function (x) {
-      var m = App.dissect(x.p, false).m;
-      var dist = x.centre ? esc(tr('this one')) : (x.d < 0 ? '-' : '+') + ms(Math.abs(x.d)) + ' ms';
-      return '<tr' + (x.centre ? ' class="on"' : '') + '><td><button class="btn ghost sm" type="button" data-no="' + x.no + '">#' + x.no + '</button></td>' +
-        '<td dir="ltr">' + esc(m.ipSrc || m.ethSrc || '') + '</td><td dir="ltr">' + esc(m.ipDst || m.ethDst || '') + '</td>' +
-        '<td class="num"' + (x.centre ? '' : ' dir="ltr"') + '>' + dist + '</td><td dir="ltr">' + esc(m.info || '') + '</td></tr>';
-    }).join('') + '</tbody></table>';
-    if (r.rows.length > 60) h += '<p class="note">' + esc(tr('Showing the first 60 packets in the window.')) + '</p>';
-    var lo = Math.max(0, (r.centre.rel_t || 0) - win), hi = (r.centre.rel_t || 0) + win;
-    h += '<p><button class="btn ghost sm" type="button" data-f="' + esc('frame.time_relative >= ' + lo.toFixed(3) + ' && frame.time_relative <= ' + hi.toFixed(3)) + '">' + esc(tr('Narrow the list to this window')) + '</button></p>';
-    return h;
-  };
+  }
 
-  T.panel = function () {
-    var st = App && App.state, P = st && st.packets;
-    if (!P || !P.length) return '<p class="note">' + esc(tr('Open a capture first: this looks around a packet in the capture you have open.')) + '</p>';
-    if (!STATE.no) {
-      var sel = st.sel >= 0 && P[st.sel] ? P[st.sel].no : (P[0] && P[0].no) || 0;
-      STATE.no = sel;
+  function watchRows() {
+    var rows = document.getElementById('vrows');
+    if (!rows) { return; }
+    if (!window.MutationObserver) { return; }
+    var obs = new MutationObserver(function () { rowSemantics(); });
+    obs.observe(rows, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    rowSemantics();
+  }
+
+  /* ---------- 85: focus handling for tool panels and dialogs ---------- */
+  var returnTo = null, openPanel = null;
+  var FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
+  function focusables(root) {
+    var out = [];
+    var nodes = root.querySelectorAll(FOCUSABLE);
+    for (var i = 0; i < nodes.length; i++) {
+      var e = nodes[i];
+      var r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && e.getAttribute('aria-hidden') !== 'true') { out.push(e); }
     }
-    return T.render(P, STATE.no, STATE.win);
-  };
+    return out;
+  }
+  function panelOpen(el) {
+    if (openPanel === el) { return; }
+    if (!openPanel) {
+      returnTo = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+    }
+    openPanel = el;
+    var f = focusables(el);
+    if (f.length) { try { f[0].focus(); } catch (e) {} }
+    else { el.setAttribute('tabindex', '-1'); try { el.focus(); } catch (e) {} }
+  }
+  function panelClosed() {
+    openPanel = null;
+    var t = returnTo;
+    returnTo = null;
+    if (t && document.documentElement.contains(t) && t.focus) { try { t.focus(); } catch (e) {} }
+  }
+  function panels() {
+    var found = document.querySelectorAll('#xtoolbox,[role="dialog"],.xmodal');
+    var top = found.length ? found[found.length - 1] : null;
+    if (top && top.offsetParent !== null) { panelOpen(top); }
+    else if (openPanel) { panelClosed(); }
+  }
+  function trapTab(e) {
+    if (e.key !== 'Tab' || !openPanel) { return; }
+    var f = focusables(openPanel);
+    if (!f.length) { return; }
+    var first = f[0], last = f[f.length - 1], a = document.activeElement;
+    if (e.shiftKey && (a === first || !openPanel.contains(a))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (a === last || !openPanel.contains(a))) { e.preventDefault(); first.focus(); }
+  }
 
-  window.TabSharkPack61 = T;
-  var TB = window.TabSharkToolbox; if (!TB || !App) return;
-  TB.addAR({
-    'What else was happening around a packet': 'ماذا كان يحدث حول حزمة',
-    'Open a capture first: this looks around a packet in the capture you have open.': 'افتح التقاطًا أولًا: هذه الأداة تنظر حول حزمة في الالتقاط المفتوح.',
-    'Lists every packet within the chosen number of seconds of one packet, across every conversation, so you can see what else was going on at that moment.': 'تسرد كل حزمة داخل عدد الثواني المختار حول حزمة واحدة، في كل المحادثات، لترى ما كان يجري في تلك اللحظة.',
-    'Packet number': 'رقم الحزمة', 'Seconds either side': 'ثوانٍ قبل وبعد', 'Show what was happening': 'أظهر ما كان يحدث',
-    'There is no packet with that number in this capture.': 'لا حزمة بهذا الرقم في هذا الالتقاط.',
-    'packets within': 'حزمة داخل', 's': 'ث', 'before': 'قبل', 'after': 'بعد',
-    'Packet': 'الحزمة', 'From': 'من', 'To': 'إلى', 'Distance': 'المسافة', 'Info': 'المعلومة',
-    'this one': 'هذه الحزمة', 'Showing the first 60 packets in the window.': 'يُعرض أول 60 حزمة في النافذة.',
-    'Narrow the list to this window': 'ضيِّق القائمة على هذه النافذة'
-  });
-  TB.register({ id: 'around', g: 'h', n: 'What else was happening around a packet', form: [], out: function () { return T.panel(); } });
+  function watchPanels() {
+    if (!window.MutationObserver) { return; }
+    var obs = new MutationObserver(function () { panels(); });
+    obs.observe(document.body, { childList: true, subtree: false });
+    document.addEventListener('keydown', trapTab, true);
+  }
 
-  document.addEventListener('click', function (e) {
-    var b = e.target.closest && e.target.closest('[data-ar-show]');
-    if (!b) return;
-    var main = b.closest('.xtbmain') || document;
-    var noEl = main.querySelector('[data-ar-no]'), winEl = main.querySelector('[data-ar-win]');
-    STATE.no = Math.max(1, parseInt(noEl && noEl.value, 10) || 0);
-    STATE.win = Math.min(60, Math.max(1, parseInt(winEl && winEl.value, 10) || 2));
-    var out = main.querySelector('.xtbout');
-    if (out) out.innerHTML = T.panel();
-  });
+  /* ---------- language switch keeps the added labels in sync ---------- */
+  function watchLang() {
+    if (!window.MutationObserver) { return; }
+    var obs = new MutationObserver(function () {
+      if (skipEl) { skipEl.textContent = tr('skip'); }
+      var b = document.querySelector('#list-empty .p61-clear');
+      if (b) { b.textContent = tr('clear'); }
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'dir'] });
+  }
+
+  function boot() {
+    style();
+    skipLink();
+    emptyAction();
+    watchRows();
+    watchPanels();
+    watchLang();
+    /* the packet list is re-created content: re-check the empty state after filters run */
+    var filter = document.getElementById('filter');
+    if (filter) {
+      filter.addEventListener('input', function () { setTimeout(emptyAction, 220); });
+      filter.addEventListener('keydown', function () { setTimeout(emptyAction, 220); });
+    }
+  }
+
+  if (document.readyState === 'loading') { document.addEventListener('DOMContentLoaded', boot); }
+  else { boot(); }
 })();

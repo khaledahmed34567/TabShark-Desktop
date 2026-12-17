@@ -94,11 +94,14 @@
 
   /* pair each HTTP request with the next response on the same connection */
   function httpInsights(packets) {
-    var open = {}, rows = [], methods = {}, codes = {}, req = 0, res = 0;
+    var open = {}, rows = [], methods = {}, codes = {}, req = 0, res = 0, repeats = 0;
     var bump = function (o, k) { o[k] = (o[k] || 0) + 1; };
     packets.forEach(function (p) {
       var m = p.m; if (!m || !m.ipSrc || !m.tcp) return;
       if (m.method) {
+        /* A retransmitted request is the same request again; counting it here would also leave it waiting
+           for a response that the one reply already answered. */
+        if (m.retrans) { repeats++; return; }
         req++; bump(methods, m.method);
         var parts = String(m.info || '').split(' ');
         var k = m.ipSrc + ':' + m.sp + '|' + m.ipDst + ':' + m.dp;
@@ -111,7 +114,7 @@
     });
     var list = function (o) { return Object.keys(o).map(function (k) { return { name: k, count: o[k] }; }).sort(function (a, b) { return b.count - a.count || (a.name < b.name ? -1 : 1); }); };
     var cls = function (lo, hi) { return rows.filter(function (r) { return r.status >= lo && r.status < hi; }).length; };
-    return { requests: req, responses: res, paired: rows, methods: list(methods), codes: list(codes), client: cls(400, 500), server: cls(500, 600),
+    return { requests: req, responses: res, repeats: repeats, paired: rows, methods: list(methods), codes: list(codes), client: cls(400, 500), server: cls(500, 600),
       slowest: rows.slice().sort(function (a, b) { return b.ms - a.ms; })[0] || null };
   }
 
@@ -169,6 +172,7 @@
     if (!r.requests && !r.responses) return '<p>' + t('No HTTP traffic in this capture.') + '</p>';
     var tbl = function (rows) { return '<table class="xtable"><tbody>' + rows.map(function (x) { return '<tr><td class="mono" dir="ltr">' + esc(x.name) + '</td><td class="num" dir="ltr">' + esc(x.v) + '</td></tr>'; }).join('') + '</tbody></table>'; };
     var cards = [['Requests', r.requests], ['Responses', r.responses], ['Client errors (4xx)', r.client], ['Server errors (5xx)', r.server]];
+    if (r.repeats) cards.push(['Repeated (not counted)', r.repeats]);
     var body = '<p class="note">' + t('Unencrypted HTTP') + '</p><div class="xsummary">' + cards.map(function (c) { return '<div><span>' + t(c[0]) + '</span><b dir="ltr">' + c[1] + '</b></div>'; }).join('') + '</div>' +
       '<h3>' + t('Methods') + '</h3>' + tbl(r.methods.map(function (x) { return { name: x.name, v: x.count }; })) +
       '<h3>' + t('Status codes') + '</h3>' + tbl(r.codes.map(function (x) { return { name: x.name, v: x.count }; })) +

@@ -25,7 +25,8 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack65.js', 'pack66.js']) w.eval(read(f));
+  /* the two tools moved out of the numbered packs in the bundle sync: they live in their own files now */
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack-one-way-conversations.js', 'pack-servers-that-waited.js']) w.eval(read(f));
   return w;
 }
 /* a packet exactly as the app's loader builds it: rel_t, no ts, no time */

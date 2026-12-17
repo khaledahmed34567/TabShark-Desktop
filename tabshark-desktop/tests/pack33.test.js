@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack33.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack33b.js'), 'utf8');
 
 function boot() {
   const defined = [];
@@ -27,9 +27,8 @@ const s = (o) => Object.assign({ ver: 1, verName: 'v2c', community: 'public', pd
 
 test('the tool is registered with the kit and carries Arabic text', () => {
   const { defined } = boot();
-  assert.equal(defined.length, 1);
-  const d = defined[0];
-  assert.equal(d.id, 'p33snmp');
+  const d = defined.find((x) => x.id === 'p33snmp');
+  assert.ok(d, 'p33snmp is registered');
   assert.equal(d.n, 'SNMP agents');
   assert.equal(d.ar, 'وكلاء SNMP');
   assert.equal(JSON.stringify(d.cols), JSON.stringify(['Device', 'Version', 'Community', 'Requests', 'Responses']));

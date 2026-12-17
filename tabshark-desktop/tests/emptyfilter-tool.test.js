@@ -23,7 +23,7 @@ function load() {
       w.XMLHttpRequest = function () {};
     } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack63.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack63.js', 'pack-empty-filter.js']) w.eval(read(f));
   return w;
 }
 const dissect = (p) => ({ m: p.m });
@@ -39,7 +39,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'emptyfilter')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Why is my filter empty?');
-  const src = read('pack63.js');
+  const src = read('pack-empty-filter.js');
   for (const ar of ['لماذا فلتري فارغ؟', 'جزء من الفلتر', 'لا حزمة في الالتقاط تحمل هذا البروتوكول.']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

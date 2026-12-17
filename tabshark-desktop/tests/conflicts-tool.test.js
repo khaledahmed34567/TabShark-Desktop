@@ -83,7 +83,7 @@ async function loaded(lang, frames) {
 
 test('one address behind two MACs is the row, and a single-MAC address is not', async () => {
   const w = await loaded('en', [OK1, OK2, CLASH, OTHER]);
-  w.eval(read('pack39.js'));
+  w.eval(read('pack-conflicts.js'));
   const out = w.TabSharkPack39.conflicts(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 1, 'only the address with two MACs is listed');
   const row = out.rows[0].c;
@@ -101,7 +101,7 @@ test('one address behind two MACs is the row, and a single-MAC address is not', 
 
 test('a neighbour advertisement claiming an address from another MAC is caught too', async () => {
   const w = await loaded('en', [OK1, CLAIM]);
-  w.eval(read('pack39.js'));
+  w.eval(read('pack-conflicts.js'));
   const out = w.TabSharkPack39.conflicts(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 1);
   assert.equal(out.rows[0].c[0], H2, 'the advertised target, not the sender');
@@ -111,7 +111,7 @@ test('a neighbour advertisement claiming an address from another MAC is caught t
 
 test('a clean capture reports no conflicts and says what a row would mean', async () => {
   const w = await loaded('en', [OK1, OK2, OTHER]);
-  w.eval(read('pack39.js'));
+  w.eval(read('pack-conflicts.js'));
   const out = w.TabSharkPack39.conflicts(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 0);
   assert.ok(/belongs to one interface/.test(out.emptyNote));
@@ -120,7 +120,7 @@ test('a clean capture reports no conflicts and says what a row would mean', asyn
 
 test('in Arabic the tool has its own words and its cells stay addresses and numbers', async () => {
   const w = await loaded('ar', [OK1, CLASH, OTHER]);
-  w.eval(read('pack39.js'));
+  w.eval(read('pack-conflicts.js'));
   const out = w.TabSharkPack39.conflicts(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 1);
   assert.equal(out.rows[0].c[0], H2, 'the cell is the address, not prose');

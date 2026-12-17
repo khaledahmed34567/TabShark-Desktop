@@ -55,12 +55,12 @@
   };
   T.hostnames = function (P) {
     var N = {}; function add(n, src, p, i) { if (!n) return; n = n.toLowerCase().replace(/\.$/, ''); var x = N[n] || (N[n] = { n: n, src: {}, c: 0, no: p.no, idx: i }); x.src[src] = 1; x.c++; }
-    P.forEach(function (p, i) { var m = p.m || {}; if (isQuery(m)) m.dnsNames.forEach(function (n) { add(n, 'DNS', p, i); }); if (m.sni) add(m.sni, 'TLS', p, i); if (m.host && m.method) add(m.host.replace(/:\d+$/, ''), 'HTTP', p, i); });
+    P.forEach(function (p, i) { var m = p.m || {}; if (isQuery(m)) m.dnsNames.forEach(function (n) { add(n, 'DNS', p, i); }); if (m.sni) add(m.sni, 'TLS', p, i); if (m.host && m.method && !m.retrans) add(m.host.replace(/:\d+$/, ''), 'HTTP', p, i); });
     var r = sortBy(keys(N).map(function (k) { return N[k]; }), function (x) { return x.c; }).slice(0, 200);
     return { rows: r.map(function (x) { return { c: [x.n, keys(x.src).sort().join(' + '), x.c], idx: x.idx, no: x.no }; }), sum: [['Names', r.length]], emptyNote: 'No host names found in DNS, TLS or HTTP.' };
   };
   T.httperr = function (P) {
-    var H = {}; var open = {}; P.forEach(function (p, i) { var m = p.m || {}; if (m.l4 !== 'tcp' || !m.ipSrc) return; var k = ck(m); if (m.method) { open[k] = (m.host || m.ipDst).replace(/:\d+$/, ''); var h = H[open[k]] || (H[open[k]] = { h: open[k], req: 0, e4: 0, e5: 0, no: p.no, idx: i }); h.req++; } else if (m.status && open[k]) { var x = H[open[k]]; if (x) { if (m.status >= 500) x.e5++; else if (m.status >= 400) x.e4++; } } });
+    var H = {}; var open = {}; P.forEach(function (p, i) { var m = p.m || {}; if (m.l4 !== 'tcp' || !m.ipSrc) return; var k = ck(m); if (m.method) { if (m.retrans) return; open[k] = (m.host || m.ipDst).replace(/:\d+$/, ''); var h = H[open[k]] || (H[open[k]] = { h: open[k], req: 0, e4: 0, e5: 0, no: p.no, idx: i }); h.req++; } else if (m.status && open[k]) { var x = H[open[k]]; if (x) { if (m.status >= 500) x.e5++; else if (m.status >= 400) x.e4++; } } });
     var r = sortBy(keys(H).map(function (k) { return H[k]; }), function (x) { return x.e4 + x.e5; });
     return { rows: r.map(function (x) { return { c: [x.h, x.req, x.e4, x.e5], idx: x.idx, no: x.no }; }), sum: [['Hosts', r.length]], emptyNote: 'No HTTP requests in this capture.' };
   };

@@ -1,7 +1,7 @@
 /* TabShark Findings dialog and the optional "Explain with AI" button.
    The AI part is OFF by default. When it is on, one finding at a time can be sent to the TabShark Worker
    (Cloudflare Workers AI, free plan) after the user has seen the exact text. The text never holds IP addresses,
-   MAC addresses, domain names, packets or passwords: every host is shown as Host A / Host B. */
+   MAC addresses, domain names, URL paths, packets or passwords: hosts become Host A / Host B, domains Domain 1 / 2. */
 (function () {
   'use strict';
   var App = window.TabSharkInternals;
@@ -12,11 +12,11 @@
   var lang = function () { var v = ''; try { v = window.TabSharkI18n && window.TabSharkI18n.getLang(); } catch (e) { /* none */ } return v === 'ar' ? 'ar' : 'en'; };
   var S = {
     en: { btn: 'Findings', title: 'Findings', none: 'No security or health findings in this capture.', mean: 'What it means', todo: 'What to do', crit: 'Critical', high: 'High', medium: 'Medium', low: 'Low', info: 'Info',
-      aiOn: 'Enable AI explanations', aiNote: 'Off by default. Uses a free AI service (Cloudflare Workers AI) through the TabShark server. Only the text you see and approve is sent, one finding at a time. Hosts are always written as Host A / Host B. No IP addresses, domain names, packets or passwords are sent, and nothing is saved.',
+      aiOn: 'Enable AI explanations', aiNote: 'Off by default. Uses a free AI service (Cloudflare Workers AI) through the TabShark server. Only the text you see and approve is sent, one finding at a time. Hosts are written as Host A / Host B, domain names as Domain 1 / Domain 2, machines as Machine A. No IP addresses, domain names, URL paths, packets or passwords are sent, and nothing is saved.',
       explain: 'Explain with AI', willSend: 'This exact text will be sent. Nothing else leaves your device:', send: 'Send', cancel: 'Cancel', wait: 'Asking the AI...', ans: 'AI explanation', warn: 'Written by an AI. It can be wrong. Check it before you act.',
       left: 'Explanations left today: ', e_offline: 'No internet connection.', e_rate: 'Daily limit for your account reached. Try again tomorrow.', e_busy: 'The free daily limit for all users is used up. Try again tomorrow.', e_auth: 'Sign in again to use this.', e_verify: 'Verify your email first.', e_off: 'AI explanations are not available right now.', e_other: 'Could not get an explanation. Try again later.', close: 'Close', lang: 'Answer language: English' },
     ar: { btn: 'النتائج', title: 'النتائج', none: 'لا توجد نتائج أمنية أو صحية في هذا الالتقاط.', mean: 'ماذا يعني', todo: 'ماذا تفعل', crit: 'حرج', high: 'عالٍ', medium: 'متوسط', low: 'منخفض', info: 'معلومة',
-      aiOn: 'تفعيل شرح الذكاء الاصطناعي', aiNote: 'معطّل افتراضيًا. يستخدم خدمة ذكاء اصطناعي مجانية (Cloudflare Workers AI) عبر خادم TabShark. لا يُرسل إلا النص الذي تراه وتوافق عليه، نتيجة واحدة في كل مرة. تُكتب الأجهزة دائمًا هكذا: Host A / Host B. لا تُرسل عناوين IP ولا أسماء نطاقات ولا حزم ولا كلمات مرور، ولا يُحفظ شيء.',
+      aiOn: 'تفعيل شرح الذكاء الاصطناعي', aiNote: 'معطّل افتراضيًا. يستخدم خدمة ذكاء اصطناعي مجانية (Cloudflare Workers AI) عبر خادم TabShark. لا يُرسل إلا النص الذي تراه وتوافق عليه، نتيجة واحدة في كل مرة. تُكتب الأجهزة هكذا: Host A / Host B، وأسماء النطاقات هكذا: Domain 1 / Domain 2، والأجهزة المسماة هكذا: Machine A. لا تُرسل عناوين IP ولا أسماء نطاقات ولا مسارات روابط ولا حزم ولا كلمات مرور، ولا يُحفظ شيء.',
       explain: 'اشرح بالذكاء الاصطناعي', willSend: 'سيُرسل هذا النص بالضبط. لا يغادر جهازك أي شيء آخر:', send: 'إرسال', cancel: 'إلغاء', wait: 'جارٍ سؤال الذكاء الاصطناعي...', ans: 'شرح الذكاء الاصطناعي', warn: 'كتبه ذكاء اصطناعي وقد يخطئ. تحقق منه قبل أي إجراء.',
       left: 'الشروحات المتبقية اليوم: ', e_offline: 'لا يوجد اتصال بالإنترنت.', e_rate: 'بلغ حسابك الحد اليومي. حاول غدًا.', e_busy: 'استُنفد الحد اليومي المجاني لكل المستخدمين. حاول غدًا.', e_auth: 'سجّل الدخول مرة أخرى لاستخدام هذه الميزة.', e_verify: 'أكّد بريدك الإلكتروني أولًا.', e_off: 'شرح الذكاء الاصطناعي غير متاح الآن.', e_other: 'تعذّر الحصول على شرح. حاول لاحقًا.', close: 'إغلاق', lang: 'لغة الإجابة: العربية' }
   };
@@ -24,16 +24,31 @@
 
   /* ---- privacy: build the text that may be sent. Hosts become Host A / Host B, nothing else identifying stays. ---- */
   function anonymize(text) {
-    var hosts = {}, nh = 0, devs = {}, nd = 0, doms = {}, ndm = 0;
+    var hosts = {}, nh = 0, devs = {}, nd = 0, doms = {}, ndm = 0, mach = {}, nm = 0, bare = {}, nb = 0;
     var letter = function (n) { return n < 26 ? String.fromCharCode(65 + n) : String(n + 1); };
     var s = String(text == null ? '' : text);
+    /* A URL carries the address in its host and the secret in its path and query. Only the host is kept, so a
+       token in ?token= or a user name in a path never leaves the device. */
+    s = s.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, function (m) {
+      return m.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/)[0].replace(/^[^@]*@/, '').replace(/:\d+$/, '');
+    });
+    /* A secret written into a sentence is still a secret: anything quoted after the usual words goes. */
+    s = s.replace(/\b(password|passwd|pwd|secret|token|api[_-]?key)\b([^"'\n]{0,24})("[^"]{1,80}"|'[^']{1,80}')/gi, '$1$2 secret');
+    s = s.replace(/\b(password|passwd|pwd|secret|token|api[_-]?key)\s*[:=]\s*([^\s,;]{3,80})/gi, '$1: secret');
     s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, 'email');
     s = s.replace(/\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b/gi, function (m) { m = m.toLowerCase(); return devs[m] || (devs[m] = 'Device ' + letter(nd++)); });
     s = s.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, function (m) { return hosts[m] || (hosts[m] = 'Host ' + letter(nh++)); });
     s = s.replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])/gi, function (m) { m = m.toLowerCase(); return hosts[m] || (hosts[m] = 'Host ' + letter(nh++)); });
+    /* DOMAIN\\user names a machine and a person in one token. */
+    s = s.replace(/\b[A-Za-z0-9][A-Za-z0-9._-]{1,30}\\[A-Za-z0-9._-]{1,30}\b/g, function (m) { var k = m.toLowerCase(); return mach[k] || (mach[k] = 'Machine ' + letter(nm++)); });
     s = s.replace(/\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/gi, function (m) { m = m.toLowerCase(); return doms[m] || (doms[m] = 'Domain ' + (++ndm)); });
+    /* A bare host name is still a host name: server01, fileserver, printer2, nas-01, WORKGROUP. Anything with a
+       digit in it, or ending in a word people name machines with, is mapped before it can be sent. */
+    s = s.replace(/\b[A-Za-z][A-Za-z0-9_-]*\d[A-Za-z0-9_-]*\b/g, function (m) { var k = m.toLowerCase(); return bare[k] || (bare[k] = 'Host ' + letter(nh++)); });
+    s = s.replace(/\b[A-Za-z][A-Za-z0-9-]*(?:server|srv|host|printer|nas|router|switch|workstation|laptop|desktop)\b/gi, function (m) { var k = m.toLowerCase(); return bare[k] || (bare[k] = 'Host ' + letter(nh++)); });
     return s.replace(/\s+/g, ' ').trim();
   }
+
   var NOEV = { cleartext: 1, dnstunnel: 1, dns_tunnel: 1, tunnel: 1 };
   function payload(f) {
     var t = f.t && f.t.en || '', ev = '';

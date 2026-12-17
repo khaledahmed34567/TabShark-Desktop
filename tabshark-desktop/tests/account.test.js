@@ -108,7 +108,8 @@ test('without an API key accounts are off and the dialog says so', () => {
   const { w, A } = boot({ key: '' });
   assert.equal(A.enabled(), false);
   w.document.getElementById('xb-account').click();
-  assert.match(w.document.getElementById('xaccount').textContent, /not turned on/);
+  /* the copy no longer claims accounts are not turned on yet: it says this copy has no account service */
+  assert.match(w.document.getElementById('xaccount').textContent, /not set up in this copy/);
 });
 
 test('sign up stores a session, sends the verification email, and sign out clears it', async () => {

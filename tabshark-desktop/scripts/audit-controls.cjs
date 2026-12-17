@@ -73,6 +73,40 @@ const sig = (w, calls) => {
   });
 };
 
+
+/* controls that correctly do nothing in a given state */
+function SKIP(el, opts) {
+  const id = el.id || '';
+  const label = (el.getAttribute('aria-label') || el.textContent || '').trim();
+  const empty = !opts.capture;
+  if (empty) {
+    /* everything that acts on a capture that is not loaded */
+    if (/^(xb-stats|xb-pdf|xb-goto|xb-nextmark|xb-prob|xb-copyhex|tree-expand|tree-collapse|find-prev|find-next|step-prev|step-next|btn-pdf|btn-export)/.test(id)) return true;
+    if (/^(TCP|UDP|DNS|HTTP|TLS|ICMP|ARP|SYN)$/.test(label)) return true;
+    if (/أخطاء|Errors/.test(label)) return true;
+  }
+  /* file inputs open a native picker; the click cannot be observed here */
+  if (el.tagName === 'INPUT' && el.type === 'file') return true;
+  /* a tool button needs the tools view open; pressing it in the list is not the promise it makes */
+  if (el.closest && el.closest('#toolbox, .toolbox, #tools')) return true;
+  return false;
+}
+
+/* jsdom has no layout, so visibility is decided the way a person sees it: no hidden attribute on the element or any
+   ancestor, and no display:none in the inline or computed style. A control inside a closed dialog is not on screen
+   and pressing it proves nothing. */
+function isVisible(el, w) {
+  let n = el;
+  while (n && n.nodeType === 1) {
+    if (n.hasAttribute && n.hasAttribute('hidden')) return false;
+    const st = n.style && n.style.display;
+    if (st === 'none') return false;
+    try { const cs = w.getComputedStyle(n); if (cs && cs.display === 'none') return false; } catch (e) { /* none */ }
+    n = n.parentElement;
+  }
+  return true;
+}
+
 function labelOf(el) {
   const d = el.ownerDocument;
   const txt = (el.getAttribute('aria-label') || el.textContent || el.value || el.getAttribute('title') || '').trim().replace(/\s+/g, ' ').slice(0, 60);
@@ -96,11 +130,14 @@ async function auditState(name, opts) {
   const seen = new Set();
 
   async function press(container) {
-    const els = [...container.querySelectorAll(SEL)].filter((e) => !e.disabled && e.offsetParent !== null || e.isConnected);
+    const els = [...container.querySelectorAll(SEL)].filter((e) => !e.disabled && isVisible(e, w));
     for (const el of els) {
       const key = labelOf(el) + '|' + (el.parentElement && el.parentElement.className);
       if (seen.has(key)) continue;
       seen.add(key);
+      /* A control whose label promises nothing to do in this state is not a failure: find-next with no results,
+         a protocol filter with no packets, a tool that needs a capture. Those are skipped, not listed. */
+      if (SKIP(el, opts)) { seen.add(key); continue; }
       const before = sig(w, calls);
       CURRENT = labelOf(el);
       let threw = null;

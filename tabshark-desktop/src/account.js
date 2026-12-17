@@ -90,8 +90,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'Forgot password?': 'نسيت كلمة المرور؟', 'Reset email sent. Check your inbox.': 'تم إرسال رمز إعادة التعيين. افحص بريدك.',
     'Enter your email first.': 'اكتب بريدك الإلكتروني أولاً.', 'Enter your password.': 'اكتب كلمة المرور.', 'This account is turned off. Contact support.': 'هذا الحساب موقوف. تواصل مع الدعم.', 'If this email has an account, we emailed a 6-digit code to': 'إذا كان لهذا البريد حساب، أرسلنا رمزاً من 6 أرقام إلى',
     'Signed in as': 'مسجّل الدخول باسم', 'Email verified': 'البريد مفعّل', 'Email not verified yet': 'البريد غير مفعّل بعد', 'Checking email...': 'جارٍ التحقق من البريد...',
-    'Send activation code': 'إرسال رمز التفعيل', 'Check again': 'تحقق مرة أخرى',
-    'Verification email sent. Open the link in it, then press Check again.': 'تم إرسال رسالة التفعيل. افتح الرابط فيها ثم اضغط تحقق مرة أخرى.',
+    'Send activation code': 'إرسال رمز التفعيل', 'Confirm': 'تأكيد',
+    'Code sent. Enter the six digits from the email.': 'تم إرسال الرمز. اكتب الأرقام الستة من الرسالة.',
     'Sync saved filters and language': 'مزامنة الفلاتر المحفوظة واللغة', 'Upload now': 'رفع الآن', 'Download now': 'تنزيل الآن',
     'Synced.': 'تمت المزامنة.', 'Synced. The cloud has no filters saved.': 'تمت المزامنة. لا توجد فلاتر محفوظة في السحابة.', 'Synced. 1 filter is now on this device.': 'تمت المزامنة. فلتر واحد الآن على هذا الجهاز.', 'Synced. {n} filters are now on this device.': 'تمت المزامنة. {n} فلاتر الآن على هذا الجهاز.', 'Nothing saved in the cloud yet.': 'لا يوجد شيء محفوظ في السحابة بعد.',
     'Current password': 'كلمة المرور الحالية', 'Confirm new password': 'تأكيد كلمة المرور الجديدة', 'The two passwords do not match.': 'كلمتا المرور غير متطابقتين.', 'Send me a code': 'أرسل لي رمزاً', 'Enter your current password first.': 'اكتب كلمة المرور الحالية أولاً.',
@@ -129,8 +129,6 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'Delete my account': 'حذف حسابي', 'Delete account and cloud data?': 'حذف الحساب والبيانات السحابية؟',
     'Account deleted.': 'تم حذف الحساب.', 'For security, sign in again, then delete your account.': 'لأسباب أمنية، سجّل الدخول مرة أخرى ثم احذف حسابك.',
     'Only your email, and the saved filters and language you choose to sync, are stored. Packet captures and their contents never leave your device.': 'نخزّن بريدك فقط، والفلاتر المحفوظة واللغة التي تختار مزامنتها. ملفات الالتقاط ومحتواها لا تغادر جهازك أبداً.',
-    'The app works fully without an account.': 'التطبيق يعمل كاملاً بدون حساب.',
-    'Accounts are not turned on in this build yet.': 'الحسابات غير مفعّلة في هذه النسخة بعد.',
     'No internet connection. The app still works offline.': 'لا يوجد اتصال بالإنترنت. التطبيق يعمل بدون إنترنت.',
     'Something went wrong. Try again.': 'حدث خطأ. حاول مرة أخرى.',
     'The account service is not available right now. Try again in a few minutes; your captures stay on this device.': 'خدمة الحساب غير متاحة الآن. حاول مرة أخرى بعد دقائق، وملفات الالتقاط تبقى على جهازك.',
@@ -138,8 +136,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'This email already has an account. Sign in instead.': 'هذا البريد لديه حساب بالفعل. سجّل الدخول.',
     'Enter a valid email address.': 'اكتب بريداً إلكترونياً صحيحاً.',
     'Password must be at least 8 characters.': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل.',
-    'Continue without confirming': 'المتابعة بدون تأكيد',
-    'If the code does not arrive, you can keep using the app on this device for now. You will be asked to confirm again next time.': 'إذا لم يصل الرمز، يمكنك متابعة استخدام التطبيق على هذا الجهاز الآن. سيُطلب منك التأكيد مرة أخرى في المرة القادمة.',
+    'If the code does not arrive, write to contact@tabshark.cv from this address and we will help.': 'إذا لم يصل الرمز، اكتب إلى contact@tabshark.cv من نفس العنوان وهنساعدك.',
     'Telegram': 'تيليجرام', 'Checking Telegram...': 'جارٍ التحقق من تيليجرام...', 'Get sign-in codes and news in Telegram.': 'احصل على رموز الدخول والأخبار في تيليجرام.',
     'Get a link code': 'احصل على رمز الربط', 'Open the bot': 'افتح البوت', 'Unlink Telegram': 'افصل تيليجرام', 'Codes by Telegram': 'الرموز عبر تيليجرام', 'News': 'الأخبار',
     'Telegram is connected.': 'تيليجرام متصل.', 'Telegram is not available yet. Sign in with your email and password as usual.': 'تيليجرام غير متاح بعد. سجّل الدخول ببريدك وكلمة المرور كالمعتاد.', 'Telegram is not set up for this account.': 'تيليجرام غير مهيأ لهذا الحساب.',
@@ -157,7 +154,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'Sign in to use TabShark': 'سجّل الدخول لاستخدام TabShark', 'An account is required to use the app. Packet captures still stay on your device.': 'الحساب مطلوب لاستخدام التطبيق. ملفات الالتقاط تبقى على جهازك.',
     'Name': 'الاسم', 'Phone number (optional)': 'رقم الهاتف (اختياري)', 'I agree to join the TabShark app channel (news and updates). You can change this later.': 'أوافق على الانضمام إلى قناة تطبيق TabShark (أخبار وتحديثات). يمكنك تغيير ذلك لاحقاً.',
     'Enter your name.': 'اكتب اسمك.', 'Enter a valid phone number or leave it empty.': 'اكتب رقم هاتف صحيحاً أو اتركه فارغاً.',
-    'Connect to the internet to sign in the first time.': 'اتصل بالإنترنت لتسجيل الدخول أول مرة.',
+    'Connect to the internet to sign in the first time.': 'اتصل بالإنترنت لتسجيل الدخول أول مرة.', 'We could not reach the account service. Check your connection, then try again.': 'لم نتمكن من الوصول إلى خدمة الحساب. تحقق من اتصالك ثم حاول مرة أخرى.',
     'Could not reach the account service. Check your connection and try again.': 'تعذّر الوصول إلى خدمة الحساب. تحقّق من اتصالك وحاول مرة أخرى.', 'This account is blocked. Contact the team.': 'هذا الحساب محظور. تواصل مع الفريق.',
     'Continue': 'متابعة', 'Reset password': 'إعادة تعيين كلمة المرور', 'We emailed a 6-digit code to': 'أرسلنا رمزاً من 6 أرقام إلى', 'New password': 'كلمة المرور الجديدة', 'Change password': 'تغيير كلمة المرور', 'Back': 'رجوع', 'Password changed. Sign in with the new password.': 'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.',
     'Welcome back': 'أهلاً بعودتك', 'Sign in to your TabShark account.': 'سجّل الدخول إلى حسابك في TabShark.', 'Create your free account': 'أنشئ حسابك المجاني', 'It takes a minute. Then open any capture.': 'تأخذ دقيقة. بعدها افتح أي ملف التقاط.',
@@ -167,7 +164,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'Safe on every sign-in': 'آمن مع كل تسجيل دخول', 'A short emailed code confirms every sign-in.': 'رمز قصير بالبريد يؤكد كل تسجيل دخول.',
     'Arabic and English': 'عربي وإنجليزي', 'A full interface in both languages, including right-to-left.': 'واجهة كاملة باللغتين، بما فيها من اليمين لليسار.',
     'Activate your email': 'فعّل بريدك الإلكتروني', 'To activate your account, we email a 6-digit code to': 'لتفعيل حسابك نرسل رمزاً من 6 أرقام إلى', 'Confirm code': 'تأكيد الرمز', 'We sent an activation email to': 'أرسلنا رسالة التفعيل إلى', 'Open the link in it, then press Continue.': 'افتح الرابط فيها ثم اضغط متابعة.',
-    'Email not activated yet. Open the link in the email.': 'لم يتم تفعيل البريد بعد. افتح الرابط في الرسالة.', 'Send again': 'إرسال مرة أخرى', 'Activation code sent.': 'تم إرسال رسالة التفعيل.',
+    'Not confirmed yet. Enter the six-digit code from the email, then press Confirm.': 'لم يتم التأكيد بعد. اكتب الرمز المكوّن من ستة أرقام من الرسالة، ثم اضغط تأكيد.', 'Send again': 'إرسال مرة أخرى', 'Activation code sent.': 'تم إرسال رسالة التفعيل.',
     'Resend in': 'إعادة الإرسال بعد', 's': 'ث', 'Code is 6 digits.': 'الرمز 6 أرقام.', 'Enter the 6-digit code from the email.': 'اكتب الرمز المكوّن من 6 أرقام من الرسالة.',
     'Change email': 'تغيير البريد الإلكتروني', 'New email': 'البريد الإلكتروني الجديد',
     'Your account': 'حسابك', 'Some parts could not be read': 'بعض الأجزاء تعذرت قراءتها', 'Try again with a connection.': 'حاول مرة أخرى مع وجود اتصال.',
@@ -1203,7 +1200,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     finally { btn.disabled = false; }
   }
   function show() {
-    if (!enabled()) { dlg('<p>' + esc(t('Accounts are not turned on in this build yet.')) + '</p>' + NOTE()); return; }
+    if (!enabled()) { dlg('<p>' + esc(t('The account service is not set up in this copy of the app.')) + '</p>' + NOTE()); return; }
     if (session()) showAccount(); else showForm();
   }
   function showForm() {
@@ -1371,7 +1368,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     var el = dlg('<h3>' + esc(t('Email')) + '</h3><p>' + esc(t('Signed in as')) + ' <b dir="ltr">' + esc(s.email) + '</b> '
       + '<button class="btn ghost sm" id="xa-copy" type="button" aria-label="' + esc(t('Copy email address')) + '">' + esc(t('Copy')) + '</button></p>' +
       '<p id="xa-ver" class="xver"></p>' +
-      '<div class="xrow"><button class="btn ghost sm" id="xa-send" type="button">' + esc(t('Send activation code')) + '</button><button class="btn ghost sm" id="xa-check" type="button">' + esc(t('Check again')) + '</button></div>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xa-send" type="button">' + esc(t('Send activation code')) + '</button><button class="btn ghost sm" id="xa-check" type="button">' + esc(t('Confirm')) + '</button></div>' +
       '<h3>' + esc(t('Sync saved filters and language')) + '</h3><p id="xa-last" class="xver"></p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xa-up2" type="button">' + esc(t('Upload now')) + '</button><button class="btn ghost sm" id="xa-down" type="button">' + esc(t('Download now')) + '</button></div>' +
       '<h3>' + esc(t('Your devices')) + '</h3><p class="xnote" id="xa-devnote">' + esc(t('Removing a device signs it out. It will need a new code the next time it signs in.')) + '</p><div id="xa-devs" class="xdevs"></div>' +
@@ -1427,7 +1424,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     }
     function sendCool(sec) { sendLeft = sec; sendBtn.disabled = true; coolMark('verif', sec); if (sendTimer) clearInterval(sendTimer); sendTimer = setInterval(sendTick, 1000); sendTick(); }
     var heldVerif = coolLeft('verif'); if (heldVerif > 0) sendCool(heldVerif);
-    sendBtn.addEventListener('click', function () { run(el, sendBtn, sendVerification, 'Verification email sent. Open the link in it, then press Check again.').then(function () { sendCool(60); }, function () {}); });
+    sendBtn.addEventListener('click', function () { run(el, sendBtn, sendVerification, 'Code sent. Enter the six digits from the email.').then(function () { sendCool(60); }, function () {}); });
     var lastEl = el.querySelector('#xa-last');
     var showLast = function () {
       var v = lastSynced(), when = v ? fmtAgo(v) : '';
@@ -1575,7 +1572,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     wireTg(el);
     /* A brand-new account is unverified by definition, and the message below tells the person to press Check again:
        leaving the line on "Checking email..." would hide that button and promise a check that never runs. */
-    if (justCreated) { setVer(false); msg(el, t('Verification email sent. Open the link in it, then press Check again.'), true); } else check();
+    if (justCreated) { setVer(false); msg(el, t('Code sent. Enter the six digits from the email.'), true); } else check();
   }
 
   /* ---------------- required account (the sign-in gate) ----------------
@@ -1606,7 +1603,6 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   /* 'ok' | 'login' | 'device' | 'offline' */
   async function gateState() {
     var s = session(); if (!s) return 'login';
-    try { if (sessionStorage.getItem('ts.gatepass') === '1') return 'ok'; } catch (e) { /* none */ }
     try { await token(); } catch (e) { if (e.code === 'offline' || e.code === 'down' || e.code === 'unreachable') return withinGrace() ? 'ok' : (e.code === 'down' ? 'down' : e.code === 'offline' ? 'offline' : 'unchecked'); var ex0 = ''; try { var sx = session(); ex0 = (sx && sx.email) || ''; } catch (e2) { /* none */ } signOut(); try { if (ex0) localStorage.setItem(EXKEY, ex0); } catch (e3) { /* none */ } return 'login'; }
     try { if (!(await deviceTrusted())) return 'device'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline';
       if (e.code === 'unreachable') return withinGrace() ? 'ok' : 'unchecked'; if (e.code === 'nodevice') return 'nodevice'; if (e.code === 'device' || e.code === 'auth') return 'device'; return 'unchecked'; }
@@ -1766,14 +1762,12 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       '<div class="xform"><label>' + esc(t('6-digit code')) + '<input id="xg-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" dir="ltr" aria-label="' + esc(t('6-digit code')) + '"></label>' +
       '<p class="xnote">' + esc(t('Enter the 6-digit code from the email.')) + ' ' + esc(t('The code works for 10 minutes.')) + '</p>' +
       '<div class="xrow"><button class="btn primary" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-dsend" type="button">' + esc(t('Send code')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div>' +
-      '<p class="xnote">' + esc(t('If the code does not arrive, you can keep using the app on this device for now. You will be asked to confirm again next time.')) + '</p>' +
-      '<div class="xrow"><button class="btn ghost sm" id="xg-skip" type="button">' + esc(t('Continue without confirming')) + '</button></div><div class="xmsg" role="status"></div></div>',
+      '<p class="xnote">' + esc(t('If the code does not arrive, write to contact@tabshark.cv from this address and we will help.')) + '</p>' +
+      '<div class="xmsg" role="status"></div></div>',
       'Confirm your sign-in', 'To sign in, we email you a 6-digit code to confirm it is you.');
     var send = el.querySelector('#xg-dsend'), code = el.querySelector('#xg-code'), ok = el.querySelector('#xg-dok');
     var flow = otpFlow(el, { send: send, code: code, ok: ok, key: 'gatecode', sendFn: sendDeviceCode, checkFn: checkDeviceCode, onDone: function () { gate(); } });
     el.querySelector('#xg-out').addEventListener('click', function () { flow.stop(); signOut(); gate(); });
-    var skip = el.querySelector('#xg-skip');
-    if (skip) skip.addEventListener('click', function () { flow.stop(); try { sessionStorage.setItem('ts.gatepass', '1'); } catch (e) { /* none */ } gateDone(); });
     setTimeout(function () { if (send.isConnected && !el.querySelector('.xmsg.ok')) flow.ask(); }, 150);
   }
   function gateActivate() {
@@ -1788,7 +1782,11 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     setTimeout(function () { var b = el.querySelector('#xg-send'); if (b && b.isConnected && !el.querySelector('.xmsg.ok')) flow.ask(); }, 150);
   }
   function gateOffline() {
-    var el = gateShell('<p class="xmsg err">' + esc(t('Connect to the internet to sign in the first time.')) + '</p><div class="xrow"><button class="btn primary" id="xg-retry" type="button">' + esc(t('Continue')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div>');
+    /* the first check can fail because the device is offline OR because the service could not be reached.
+       Only the first one is the person's connection; the second is ours, and saying so is the difference
+       between them checking their wifi and them trying again in a minute. */
+    var off = false; try { off = navigator.onLine === false; } catch (e0) { off = false; }
+    var el = gateShell('<p class="xmsg err">' + esc(t(off ? 'Connect to the internet to sign in the first time.' : 'We could not reach the account service. Check your connection, then try again.')) + '</p><div class="xrow"><button class="btn primary" id="xg-retry" type="button">' + esc(t('Continue')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div>');
     el.querySelector('#xg-retry').addEventListener('click', function () { gate(); });
     el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });
   }

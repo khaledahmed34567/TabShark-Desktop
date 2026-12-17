@@ -48,7 +48,10 @@
     var s = App.state, size = s.raw.byteLength; if (size > MAX_ONE) return { ok: false, error: 'big' };
     var list = await all(), total = list.reduce(function (n, x) { return n + x.size; }, 0);
     var dup = list.filter(function (x) { return x.name === s.name && x.size === size; })[0]; if (dup) return { ok: true, id: dup.id, dup: true };
-    if (list.length >= MAX_ITEMS || total + size > MAX_TOTAL) return { ok: false, error: 'full' };
+    /* two different walls: ten files, or 200 MB in total. Telling someone with ten small captures that
+       their storage is full is simply wrong, so each wall gets its own answer. */
+    if (list.length >= MAX_ITEMS) return { ok: false, error: 'many' };
+    if (total + size > MAX_TOTAL) return { ok: false, error: 'space' };
     var id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     try { await tx('saved', 'readwrite', function (st) { return st.put({ id: id, name: s.name, size: size, packets: s.packets.length, at: Date.now(), raw: s.raw }); }); }
     catch (e) { /* the browser refused the write: the open capture is untouched, and the person is told why */ return { ok: false, error: isQuota(e) ? 'quota' : 'write' }; }
@@ -316,7 +319,7 @@
     var b = e.target.closest && e.target.closest('[data-xkp]'); if (!b) return;
     var a = b.getAttribute('data-xkp'), id = b.getAttribute('data-id'), m = document.getElementById('xkp-msg'), say = function (s, ok) { if (m) { m.textContent = s; m.className = 'xmsg ' + (ok ? 'ok' : 'err'); } };
     try {
-      if (a === 'save') { var r = await save(); say(r.ok ? t(r.dup ? 'Already saved.' : 'Saved.') : t(r.error === 'big' ? 'This capture is too large to save (over 100 MB).' : r.error === 'quota' ? 'There is no room left on this device. Delete a saved capture, then save again.' : r.error === 'full' ? 'Storage is full. Delete a saved capture first.' : 'Could not save on this device.'), r.ok); }
+      if (a === 'save') { var r = await save(); say(r.ok ? t(r.dup ? 'Already saved.' : 'Saved.') : t(r.error === 'big' ? 'This capture is too large to save (over 100 MB).' : r.error === 'quota' ? 'There is no room left on this device. Delete a saved capture, then save again.' : r.error === 'many' ? 'You have 10 saved captures, the limit. Delete one first.' : r.error === 'space' ? 'Your saved captures already take 200 MB, the limit. Delete one first.' : 'Could not save on this device.'), r.ok); }
       else if (a === 'send') { b.disabled = true; try { var r2 = await sendOther(); say(r2.ok ? t('We emailed you a link. It works once, for 10 minutes. Open it on your other device and sign in with the same account.') : t(r2.error === 'signin' ? 'Sign in first.' : r2.error === 'big' ? 'This capture is too large to send (over 14 MB).' : 'Could not send. Try again later.'), r2.ok); } catch (x) { say(t(x && x.code === 'rate' ? 'You can send up to 5 files a day.' : 'Could not send. Try again later.'), false); } b.disabled = false; return; }
       else if (a === 'del') await del(id);
       else if (a === 'open') { var got = await openSaved(id); if (!got) { say(t('This saved capture is incomplete. Delete it and save the file again.'), false); return; } document.querySelectorAll('.xdlg, .dialog').forEach(function (x) { if (x.classList.contains('xdlg')) x.remove(); }); landOnCapture(); try { App.toast(t('Opened') + (typeof got === 'string' ? ': ' + got : '')); } catch (e) { /* none */ } refreshBtn(); return; }

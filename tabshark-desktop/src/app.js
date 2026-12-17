@@ -3244,7 +3244,7 @@
   /* ============================= onboarding =============================== */
   const STEPS = [
     { ic: 'shield', tab: 'Open', title: 'Drag and drop, 100% private',
-      text: 'Drop a .pcap or .pcapng file anywhere on this page. TabShark reads it with your browser and parses every byte locally. There is no upload, no server and no account.',
+      text: 'Drop a .pcap or .pcapng file anywhere on this page. TabShark reads it with your browser and parses every byte locally. There is no upload and no server: the file stays on this device. You sign in only to sync your saved filters and language.',
       demo: '<button class="btn primary" data-act="open">' + icon('upload') + '<span>Open capture</span></button><button class="btn" data-act="sample">' + icon('zap') + '<span>Load Sample Capture</span></button><span class="note">The sample holds ARP, DNS, a TCP handshake, HTTP, UDP, ICMP, TLS and a TCP reset.</span>' },
     { ic: 'filter', tab: 'Filter', title: 'Filter packets',
       text: 'Type in the filter bar, or tap a chip. Combine terms with && and ||, negate with !, compare with ==, !=, > and <. Plain words search the packet list. Try one:',

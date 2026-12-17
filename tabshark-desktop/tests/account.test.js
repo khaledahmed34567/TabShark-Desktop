@@ -31,6 +31,12 @@ function fakeFirebase() {
     if (url.includes('accounts:delete')) return fb_old ? json(400, { error: { message: 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN' } }) : json(200, {});
     if (url.includes('/v1/token')) return json(200, { id_token: 'ID3', refresh_token: 'RT3', user_id: 'u0', expires_in: '3600' });
     if (url.includes('/v1/projects/')) {
+      /* a subcollection list (the device records) answers with the documents the fake holds */
+      if (!opts.method && /\/devices(\?|$)/.test(url)) {
+        const docsList = Object.keys(docs).filter(k => k.indexOf('/devices/') > 0)
+          .map(k => ({ name: 'projects/p/databases/(default)/documents/users/u0/devices/' + k.split('/devices/')[1], fields: (docs[k] || {}).fields || {} }));
+        return json(200, { documents: docsList });
+      }
       const key = url.split('?')[0];
       if (opts.method === 'PATCH') { docs[key] = { fields: body.fields }; return json(200, docs[key]); }
       if (opts.method === 'DELETE') { delete docs[key]; return json(200, {}); }
@@ -75,6 +81,7 @@ function boot(opts = {}) {
   w.eval(read('cloud-config.js'));
   w.TABSHARK_CLOUD.otpUrl = 'https://api.test';
   w.TABSHARK_CLOUD.requireAccount = !!opts.gate;
+  if (opts.emailChange !== undefined) w.TABSHARK_CLOUD.emailChange = !!opts.emailChange;
   w.TABSHARK_CLOUD.apiKey = opts.key === '' ? '' : (opts.key || 'TESTKEY');
   if (opts.pre) opts.pre(w);
   w.eval(read('account.js')); w.eval(read('i18n.js'));
@@ -176,7 +183,7 @@ test('expired id token is refreshed with the refresh token', async () => {
   await A.signUp('me@example.com', 'password123');
   const real = w.Date.now; w.Date.now = () => real() + 2 * 3600 * 1000;
   try { await A.upload(); } finally { w.Date.now = real; }
-  const r = fb.log.find(x => x.url.includes('securetoken'));
+  const r = fb.log.find(x => x.url.includes('/v1/token'));
   assert.match(r.body, /grant_type=refresh_token&refresh_token=RT1/);
   assert.equal(JSON.parse(w.localStorage.getItem('ts.session')).refreshToken, 'RT3');
 });
@@ -425,7 +432,7 @@ test('download when the cloud document has no saved prefs (first sync) or damage
   const { w, A } = boot();
   await A.signUp('first@example.com', 'password123');
   const base = w.fetch; let doc;
-  w.fetch = async (u, o) => (String(u).includes('firestore.googleapis.com') && !(o && o.method)) ? { ok: true, status: 200, json: async () => doc } : base(u, o);
+  w.fetch = async (u, o) => (String(u).includes('/v1/projects/') && !(o && o.method)) ? { ok: true, status: 200, json: async () => doc } : base(u, o);
   for (doc of [{ name: 'x' }, { name: 'x', fields: {} }, { fields: { email: { stringValue: 'a@b.c' } } }, { fields: { prefs: { stringValue: '{not json' } } }, { fields: { prefs: { stringValue: '' } } }]) {
     assert.equal(await A.download(), null);
   }
@@ -770,15 +777,22 @@ test('change email from the Account page: a bad address never reaches the Worker
   }
   assert.ok(/'Email changed\. Sign in again with the new address\. We also told the old address about the change\.': '[^']*[\u0600-\u06FF]/.test(read('account.js')), 'the result message has an Arabic translation');
 });
-test('change email is hidden until the Worker routes are actually deployed', async () => {
-  const { w, A } = boot();
-  await A.signUp('me@example.com', 'password123');
-  deviceWorld(w, A);   /* otpUrl is set, but emailChange stays false like the shipped config */
-  w.localStorage.setItem('tabshark.devtok.' + A.session().uid, 'tok');
-  w.document.getElementById('xb-account').click(); await tick(200);
-  assert.equal(w.document.getElementById('xa-em'), null, 'no button while the routes are not deployed');
-  assert.ok(w.document.getElementById('xa-pw'), 'the other account actions are still there');
-  assert.match(read('cloud-config.js'), /emailChange: false/, 'the shipped config keeps it off');
+test('change email is hidden while the config keeps it off, and shown once the routes are deployed', async () => {
+  const off = boot({ emailChange: false });
+  await off.A.signUp('me@example.com', 'password123');
+  deviceWorld(off.w, off.A);
+  off.w.localStorage.setItem('ts.devtok.' + off.A.session().uid, 'tok');
+  off.w.document.getElementById('xb-account').click(); await tick(200);
+  assert.equal(off.w.document.getElementById('xa-em'), null, 'no button while the flag is off');
+  assert.ok(off.w.document.getElementById('xa-pw'), 'the other account actions are still there');
+
+  const on = boot({ emailChange: true });
+  await on.A.signUp('me@example.com', 'password123');
+  deviceWorld(on.w, on.A);
+  on.w.localStorage.setItem('ts.devtok.' + on.A.session().uid, 'tok');
+  on.w.document.getElementById('xb-account').click(); await tick(200);
+  assert.ok(on.w.document.getElementById('xa-em'), 'the card appears when the routes are deployed');
+  assert.match(read('cloud-config.js'), /emailChange: true/, 'the shipped config has the routes on');
 });
 
 /* --- the rest of the Account page: sections, first-open states, failures a person can recover from --- */
@@ -848,13 +862,16 @@ test('first launch: the gate opens on Create account, and a later launch opens o
   const b2 = boot({ gate: true }); await tick(60);
   assert.equal($(b2.w, 'xg-tab-cur').textContent, 'Sign in', 'the shipped gate still opens on Sign in for a returning person');
 });
-test('first run: the empty state tells a person with no file that the sample is there', async () => {
+test('first run: the empty state offers the sample capture to a person with no file', async () => {
+  /* The live shell dropped the old .empty-hint paragraph. What this test protects is the offer of a
+     sample, which is still on the empty state by name, so it is checked there. */
   for (const lang of ['en', 'ar']) {
     const { w } = boot({ lang }); await tick(40);
-    const hint = w.document.querySelector('.empty-hint');
-    assert.ok(hint, 'the hint is on the empty state');
-    if (lang === 'ar') assert.match(hint.textContent, /[\u0600-\u06FF]/, 'it is translated');
-    else assert.match(hint.textContent, /sample is a short real recording/);
+    const sample = w.document.getElementById('btn-sample');
+    assert.ok(sample, 'the sample capture is offered on the empty state');
+    const label = (sample.textContent || '').trim();
+    assert.ok(label.length > 0, 'it is labelled');
+    if (lang === 'ar') assert.match(label, /[\u0600-\u06FF]/, 'it is translated');
   }
 });
 

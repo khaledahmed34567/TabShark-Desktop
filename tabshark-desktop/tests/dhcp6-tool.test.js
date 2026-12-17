@@ -84,7 +84,7 @@ async function loaded(lang, frames) {
 test('a solicit, advertise, request and reply land on one transaction line', async () => {
   const w = await loaded('en', [SOLICIT, ADVERTISE, REQUEST, REPLY]);
   w.eval(read('pack19.js'));
-  const out = w.TabSharkPack42.dhcp6(w.TabSharkInternals.state.packets);
+  const out = w.TabSharkPack19.dhcp6(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 1, 'one transaction id, one row');
   const row = out.rows[0].c;
   assert.equal(row[0], '0x123456', 'the transaction id');
@@ -103,7 +103,7 @@ test('two transactions stay apart, and the status a server sent is kept', async 
   const w = await loaded('en', [SOLICIT, ADVERTISE]);
   w.eval(read('pack19.js'));
   const P = w.TabSharkInternals.state.packets;
-  const out = w.TabSharkPack42.dhcp6(P);
+  const out = w.TabSharkPack19.dhcp6(P);
   assert.equal(out.rows.length, 1);
   assert.equal(out.rows[0].c[2], 2, 'the two messages of that exchange');
   w.close();
@@ -112,7 +112,7 @@ test('two transactions stay apart, and the status a server sent is kept', async 
 test('a capture without DHCPv6 says so instead of showing an empty table', async () => {
   const w = await loaded('en', [SOLICIT]);
   w.eval(read('pack19.js'));
-  const out = w.TabSharkPack42.dhcp6([]);
+  const out = w.TabSharkPack19.dhcp6([]);
   assert.equal(out.rows.length, 0);
   assert.ok(/No DHCPv6/.test(out.emptyNote));
   w.close();
@@ -121,7 +121,7 @@ test('a capture without DHCPv6 says so instead of showing an empty table', async
 test('in Arabic the tool has its own words and its cells stay ids, addresses and numbers', async () => {
   const w = await loaded('ar', [SOLICIT, ADVERTISE, REPLY]);
   w.eval(read('pack19.js'));
-  const out = w.TabSharkPack42.dhcp6(w.TabSharkInternals.state.packets);
+  const out = w.TabSharkPack19.dhcp6(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 1);
   assert.equal(out.rows[0].c[0], '0x123456', 'the transaction id stays a hex id');
   assert.equal(JSON.stringify(out.rows[0].tr), '[0,1,3,4]', 'ids and addresses are never translated');

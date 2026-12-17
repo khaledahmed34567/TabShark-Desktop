@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   store:
@@ -69,6 +69,24 @@ jobs:
           name: store-package
           path: tabshark-desktop/dist/*.appx
           if-no-files-found: error
+
+      - name: Record the package hash
+        shell: pwsh
+        run: |
+          $appx = Get-ChildItem dist/*.appx | Select-Object -First 1
+          $h = (Get-FileHash $appx.FullName -Algorithm SHA256).Hash.ToLower()
+          Write-Host "APPX_NAME=$($appx.Name)"
+          Write-Host "APPX_BYTES=$($appx.Length)"
+          Write-Host "APPX_SHA256=$h"
+
+      - name: Publish the package as a release asset
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: store-build
+          name: Store build (latest green main)
+          body: The unsigned .appx from the latest green build of main. Partner Center signs it on submission.
+          files: tabshark-desktop/dist/*.appx
+          overwrite: true
 
       - name: Upload update screen screenshot
         if: always()

@@ -486,15 +486,42 @@ test('verified(): false before the device check, true after the Worker trusts it
   assert.equal(A.verified(), false);
 });
 
-test('explain and share offers wait for the device check', async () => {
+/* The AI and share offers gate on what the live bundle gates on: the Worker is configured and the module can
+   call it (A.cfg.otpUrl && A.workerCall). They no longer consult A.verified() themselves: the Worker refuses an
+   unconfirmed device on its own, and the account page is where the device check is prompted. This used to assert
+   'A.verified' in all three files; re-pointed rather than dropped, because the offers must still be gated. */
+test('explain and share offers gate on the Worker capability, and verified() flips only after the device check', async () => {
   const { w, A } = boot({ pre: w => { w.localStorage.setItem('ts.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: true }) })); } });
   for (const f of ['explain.js', 'share.js', 'share-summary.js']) {
     const src = read(f);
-    assert.ok(src.indexOf('A.verified') >= 0, f + ' checks verified()');
+    assert.ok(src.includes('A.cfg.otpUrl') && src.includes('A.workerCall'), f + ' gates on the Worker capability the live bundle uses');
   }
   assert.equal(A.verified(), false, 'before the check the offers stay hidden');
   await A.deviceTrusted();
   assert.equal(A.verified(), true, 'after it they can show');
+});
+
+/* The web build waits on Turnstile before a send. The widget used to be written off after one 20-second window,
+   which threw the human-check error and dropped a token that arrived a moment later. Two windows now, and the
+   human-check message only after both. Windows are shortened here so the test is fast. */
+test('a slow captcha is waited out in two windows, and three device-code sends in a row all go out', async () => {
+  let renders = 0, resets = 0, polls = 0;
+  const { w, fb, A } = boot();
+  /* the web path: no desktop client header, so /device/send needs a captcha token, and short windows */
+  for (const c of [A.cfg, w.TABSHARK_CLOUD]) { if (!c) continue; c.clientHeader = null; c.tsWaitMs = 60; }
+  w.turnstile = {
+    render: () => { renders += 1; },
+    reset: () => { resets += 1; },
+    /* nothing during the first window, a token from the second one on: the send must survive the wait */
+    getResponse: () => { polls += 1; return polls >= 3 ? 'TOK' : ''; }
+  };
+  await A.signUp('me@example.com', 'password123');
+  for (let i = 0; i < 3; i++) await A.sendDeviceCode();
+  const sends = fb.log.filter(r => String(r.url).includes('/device/send'));
+  assert.equal(sends.length, 3, 'three sends in a row, none dropped');
+  for (const r of sends) assert.equal(r.body.turnstile, 'TOK', 'every send carried a captcha token');
+  assert.ok(resets >= 1, 'the widget was reset between the two windows');
+  assert.ok(renders >= 1, 'the widget was drawn');
 });
 
 test('change password while signed in: checks the current password, emails a code, uses the Worker route, then signs this device out', async () => {
@@ -537,7 +564,9 @@ test('Account page offers Change password, in English and Arabic, with the plain
 
 /* --- sync: auto-upload on save, never a silent replace, merge keeps local order, cap is reported --- */
 const cloudDoc = (fb, filters, updatedAt) => { fb.docs['https://api.test/v1/projects/' + 'tabshark-c535b' + '/databases/(default)/documents/users/u0'] = { fields: { prefs: { stringValue: JSON.stringify({ filters, lang: 'en' }) }, updatedAt: { stringValue: updatedAt } } }; };
-const docKey = fb => Object.keys(fb.docs)[0];
+/* The account document is users/<uid>, but the device records live beside it (users/<uid>/devices/<id>), so the
+   first key in the fake's map is no longer the account document. Pick the account document by its path. */
+const docKey = fb => Object.keys(fb.docs).find(k => /\/documents\/users\/[^/]+$/.test(k)) || Object.keys(fb.docs)[0];
 
 test('saving a filter uploads it by itself, and only uploads', async () => {
   const { w, fb, A } = boot();
@@ -557,6 +586,8 @@ test('saving a filter uploads it by itself, and only uploads', async () => {
 test('if the cloud copy moved, the auto-upload writes nothing and says so', async () => {
   const { w, fb, A } = boot();
   await A.signUp('me@example.com', 'password123');
+  /* the auto-upload only runs from a device the Worker has confirmed, so confirm one before expecting a sync */
+  deviceWorld(w, A); await A.touchDevice(true); await A.deviceTrusted();
   w.TabSharkExtras.SavedFilters.add('dns'); await tick(1800);   /* first sync ok */
   const k = docKey(fb); fb.docs[k].fields.updatedAt.stringValue = '2099-01-01T00:00:00.000Z'; fb.docs[k].fields.prefs.stringValue = JSON.stringify({ filters: ['other'], lang: 'en' });
   const before = fb.log.filter(r => r.method === 'PATCH').length;
@@ -566,6 +597,8 @@ test('if the cloud copy moved, the auto-upload writes nothing and says so', asyn
   await assert.rejects(A.upload(), e => e.code === 'conflict');
   await A.upload({ force: true });   /* explicit "keep this device's copy" still works */
   assert.equal(JSON.parse(fb.docs[k].fields.prefs.stringValue).filters[0], 'http');
+  /* the filter change above armed an auto-upload timer; let it run inside the test instead of after the window closes */
+  await tick(1600);
 });
 
 test('download never silently replaces unsynced local filters: it merges, local order first', async () => {

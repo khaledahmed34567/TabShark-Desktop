@@ -81,8 +81,6 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'Enter your email first.': 'اكتب بريدك الإلكتروني أولاً.', 'Enter your password.': 'اكتب كلمة المرور.', 'This account is turned off. Contact support.': 'هذا الحساب موقوف. تواصل مع الدعم.', 'If this email has an account, we emailed a 6-digit code to': 'إذا كان لهذا البريد حساب، أرسلنا رمزاً من 6 أرقام إلى',
     'Signed in as': 'مسجّل الدخول باسم', 'Email verified': 'البريد مفعّل', 'Email not verified yet': 'البريد غير مفعّل بعد', 'Checking email...': 'جارٍ التحقق من البريد...',
     'Send activation code': 'إرسال رمز التفعيل', 'Check again': 'تحقق مرة أخرى',
-    'If the code does not arrive, you can keep using the app on this device for now. You will be asked to confirm again next time.': 'إذا لم يصل الرمز، يمكنك متابعة استخدام التطبيق على هذا الجهاز الآن. سيُطلب منك التأكيد مرة أخرى في المرة القادمة.',
-    'Continue without confirming': 'المتابعة بدون تأكيد',
     'Verification email sent. Open the link in it, then press Check again.': 'تم إرسال رسالة التفعيل. افتح الرابط فيها ثم اضغط تحقق مرة أخرى.',
     'Sync saved filters and language': 'مزامنة الفلاتر المحفوظة واللغة', 'Upload now': 'رفع الآن', 'Download now': 'تنزيل الآن',
     'Synced.': 'تمت المزامنة.', 'Synced. The cloud has no filters saved.': 'تمت المزامنة. لا توجد فلاتر محفوظة في السحابة.', 'Synced. 1 filter is now on this device.': 'تمت المزامنة. فلتر واحد الآن على هذا الجهاز.', 'Synced. {n} filters are now on this device.': 'تمت المزامنة. {n} فلاتر الآن على هذا الجهاز.', 'Nothing saved in the cloud yet.': 'لا يوجد شيء محفوظ في السحابة بعد.',
@@ -130,6 +128,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'This email already has an account. Sign in instead.': 'هذا البريد لديه حساب بالفعل. سجّل الدخول.',
     'Enter a valid email address.': 'اكتب بريداً إلكترونياً صحيحاً.',
     'Password must be at least 8 characters.': 'كلمة المرور يجب أن تكون 8 أحرف على الأقل.',
+    'Continue without confirming': 'المتابعة بدون تأكيد',
+    'If the code does not arrive, you can keep using the app on this device for now. You will be asked to confirm again next time.': 'إذا لم يصل الرمز، يمكنك متابعة استخدام التطبيق على هذا الجهاز الآن. سيُطلب منك التأكيد مرة أخرى في المرة القادمة.',
     'Telegram': 'تيليجرام', 'Checking Telegram...': 'جارٍ التحقق من تيليجرام...', 'Get sign-in codes and news in Telegram.': 'احصل على رموز الدخول والأخبار في تيليجرام.',
     'Get a link code': 'احصل على رمز الربط', 'Open the bot': 'افتح البوت', 'Unlink Telegram': 'افصل تيليجرام', 'Codes by Telegram': 'الرموز عبر تيليجرام', 'News': 'الأخبار',
     'Telegram is connected.': 'تيليجرام متصل.', 'Telegram is not available yet. Sign in with your email and password as usual.': 'تيليجرام غير متاح بعد. سجّل الدخول ببريدك وكلمة المرور كالمعتاد.', 'Telegram is not set up for this account.': 'تيليجرام غير مهيأ لهذا الحساب.',
@@ -215,12 +215,29 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     code = String(code || '').split(' ')[0].split(':')[0];
     return ERR[code] || 'Something went wrong. Try again.';
   }
+  /* The account's own document routes (synced filters, profile) are behind the same device gate the Worker's
+     routes use, and the gate reads the pair from these headers. Identity Toolkit calls never carry it: the
+     device pair is ours and does not belong at Google. */
+  function devHeaders() {
+    var id = deviceId(), tok = devTok();
+    return id && tok ? { 'X-TS-Device-Id': id, 'X-TS-Device-Token': tok } : {};
+  }
   async function call(url, opts) {
     var res;
+    if (/\/documents\//.test(String(url))) {
+      var dh = devHeaders();
+      if (Object.keys(dh).length) opts = Object.assign({}, opts || {}, { headers: Object.assign({}, (opts && opts.headers) || {}, dh) });
+    }
     try { res = await window.fetch(url, opts); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
     var data = {};
     try { data = await res.json(); } catch (e) { /* empty body */ }
-    if (!res.ok) { var code = data && data.error && (data.error.message || data.error.status) || ''; if (res.status >= 500 || /suspended/i.test(code)) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down'); throw fail(mapError(code), String(code)); }
+    if (!res.ok) {
+      /* the device gate answering 'device' means this device has to confirm again; that is a screen, not a failure */
+      var de = data && data.error;
+      var dcode = typeof de === 'string' ? de : (de && (de.message || de.status)) || '';
+      if (res.status === 403 && dcode === 'device') throw fail('Confirm this device again.', 'device');
+      var code = dcode; if (res.status >= 500 || /suspended/i.test(code)) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down'); throw fail(mapError(code), String(code));
+    }
     return data;
   }
   function post(method, body) {
@@ -306,7 +323,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!id || !tok) throw fail('Confirm this device again.', 'device');
     var res, data = {}, auth = await token();
     try {
-      res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth }, body: JSON.stringify(Object.assign({ deviceId: id, deviceToken: tok }, body || {})) });
+      res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth }, devHeaders()), body: JSON.stringify(Object.assign({ deviceId: id, deviceToken: tok }, body || {})) });
     } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
     /* The Worker is not deployed yet: 501, and a 404 because unknown routes answer 404. Both are the quiet state. */
     if (res.status === 501 || res.status === 404) throw fail('Telegram is not available yet.', 'notdeployed');
@@ -386,40 +403,61 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     });
   }
   var TS_PATHS = { '/contact': 1, '/email/send': 1, '/reset/send': 1, '/reset/confirm': 1, '/device/send': 1 };
+  function TS_SITEKEY() { return (cfg && cfg.turnstileKey) || '0x4AAAAAAG0kfkaKZOjBLIl2'; }
   function tsTarget(path) { return (!desktopClient() && TS_PATHS[path]) ? '/api/ts' + path : cfg.otpUrl.replace(/\/$/, '') + path; }
   function tsBox() {
     var el = document.getElementById('x-ts');
     if (el) return el;
     el = document.createElement('div');
     el.id = 'x-ts'; el.className = 'cf-turnstile';
-    el.setAttribute('data-sitekey', (cfg && cfg.turnstileKey) || '0x4AAAAAAG0kfkaKZOjBLIl2');
+    el.setAttribute('data-sitekey', TS_SITEKEY());
     el.setAttribute('data-action', 'auth');
+    /* A widget dropped into a container that measures zero never draws, so the box is given height before it is
+       attached: the widget itself and the element it sits in. */
+    try { el.style.minHeight = '65px'; el.style.width = '100%'; } catch (e) { /* none */ }
     var host = document.querySelector('.auth-card, #auth, .card, form') || document.body;
+    try { host.style.minHeight = '65px'; } catch (e) { /* none */ }
     host.appendChild(el);
     return el;
   }
+  /* A widget that is slow to solve used to be written off after one 20-second wait, which threw the human-check
+     error and dropped the token that arrived a moment later. Two windows instead: if the first runs out the
+     widget is reset and redrawn and a second wait begins, so the whole wait is about 40 seconds and the
+     human-check message is only what someone sees after both. */
+  function tsWaitMs() { return (cfg && cfg.tsWaitMs) || 20000; }
   function tsToken() {
     return new Promise(function (resolve) {
-      var el = tsBox(), started = Date.now(), done = false;
+      var waitMs = tsWaitMs();
+      var el = tsBox(), started = Date.now(), done = false, resets = 0;
       var fin = function (v) { if (!done) { done = true; resolve(v || ''); } };
       var tick = function () {
         var v = '';
         try { v = window.turnstile && el ? (window.turnstile.getResponse(el) || '') : ''; } catch (e) { v = ''; }
         if (v) return fin(v);
-        if (Date.now() - started > 20000) return fin('');
+        if (Date.now() - started > waitMs) {
+          if (resets < 1) {
+            resets += 1;
+            try { if (window.turnstile && el) window.turnstile.reset(el); } catch (e) { /* redrawn below */ }
+            try { if (el && el.removeAttribute) el.removeAttribute('data-rendered'); } catch (e) { /* none */ }
+            draw(true);
+            started = Date.now();
+            return setTimeout(tick, 300);
+          }
+          return fin('');
+        }
         setTimeout(tick, 300);
       };
-      try { if (!el.style.minHeight) el.style.minHeight = '65px'; } catch (e) { /* none */ }
       var draw = function (force) {
         try {
           if (!window.turnstile || !el) return;
           if (el.querySelector('iframe') && !force) return;
-          window.turnstile.render(el, { sitekey: el.getAttribute('data-sitekey') || '0x4AAAAAAG0kfkaKZOjBLIl2', action: el.getAttribute('data-action') || 'auth' });
+          window.turnstile.render(el, { sitekey: el.getAttribute('data-sitekey') || TS_SITEKEY(), action: el.getAttribute('data-action') || 'auth' });
           el.setAttribute('data-rendered', '1');
         } catch (e) { /* rendered */ }
       };
       draw(false);
-      setTimeout(function () { if (!document.getElementById('x-ts') || !window.turnstile) return; var v = ''; try { v = window.turnstile.getResponse(el) || ''; } catch (e) { v = ''; } if (!v) { try { window.turnstile.reset(el); } catch (e2) { /* none */ } draw(true); } }, 3000);
+      /* no Turnstile in this build means no redraw to schedule, and a panel that closed in the meantime has no document left to read */
+      setTimeout(function () { if (!window.turnstile || !document || !document.getElementById('x-ts')) return; var v = ''; try { v = window.turnstile.getResponse(el) || ''; } catch (e) { v = ''; } if (!v) { try { window.turnstile.reset(el); } catch (e2) { /* none */ } draw(true); } }, 3000);
       tick();
     });
   }
@@ -468,13 +506,18 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   async function deviceCall(path, body) {
     var res, data = {};
     body = await tsBody(path, body);
-    try { res = await window.fetch(tsTarget(path), { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(body) }); }
+    /* Every route the device gate can be switched on for carries the pair as headers, so the client has one
+       shape to get right and the gate's flip needs no further client release. Callers that also put the pair in
+       the body keep doing so; the Worker accepts both. */
+    try { res = await window.fetch(tsTarget(path), { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, devHeaders()), body: JSON.stringify(body) }); }
     catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok || !data.ok) {
       if (res.status >= 500) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down');
       if (data.error === 'wrong') throw fail(wrongCode(data.left), 'wrong');
-      var m = { rate: 'Wait a minute before sending another code.', wrong: 'Wrong code.', expired: 'Code expired. Send a new one.', locked: 'Too many wrong codes. Send a new one.', mail_failed: 'Could not send the email. Try again later.', busy: 'Busy. Try again tomorrow.', verify: 'Verify your email first.', auth: 'Sign in again.' };
+      /* the device gate: this device has to confirm again, which is a screen, not a failure */
+      if (res.status === 403 && data.error === 'device') throw fail('Confirm this device again.', 'device');
+      var m = { rate: 'Wait a minute before sending another code.', wrong: 'Wrong code.', expired: 'Code expired. Send a new one.', locked: 'Too many wrong codes. Send a new one.', mail_failed: 'Could not send the email. Try again later.', busy: 'Busy. Try again tomorrow.', verify: 'Verify your email first.', auth: 'Sign in again.', device: 'Confirm this device again.' };
       throw fail(m[data.error] || 'Something went wrong. Try again.', data.error || 'http');
     }
     return data;
@@ -630,7 +673,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     await requireDevice();
     var id = devIdOrFail();
     if (!target || target === id) throw fail('You cannot remove the device you are using. Sign out instead.', 'self');
-    var tok = ''; try { tok = localStorage.getItem(devTokKey(s.uid)) || ''; } catch (e) { /* none */ }
+    var tok = devTok();
     await deviceCall('/device/revoke', { deviceId: id, deviceToken: tok, target: String(target) });
     /* the revoke worked, so the device is signed out from here on; remember that even if the record delete fails */
     markRemoved(target);
@@ -875,12 +918,11 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
      Both calls carry the trusted device pair, like every other account route. */
   async function mailCall(path, body) {
     var s = session(); if (!s) throw fail('Sign in again.', 'nosession');
-    var id = deviceId(), tok = '';
-    try { tok = localStorage.getItem(devTokKey(s.uid)) || ''; } catch (e) { /* none */ }
+    var id = deviceId(), tok = devTok();
     if (!id || !tok) throw fail('Confirm this device again.', 'device');
     var res, data = {};
     try {
-      res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(Object.assign({ deviceId: id, deviceToken: tok }, body || {})) });
+      res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, devHeaders()), body: JSON.stringify(Object.assign({ deviceId: id, deviceToken: tok }, body || {})) });
     } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (res.status === 501 || res.status === 404) throw fail('This is not available right now. Try again later.', 'off');
@@ -1020,7 +1062,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     else if (!e.shiftKey && a === last) { e.preventDefault(); first.focus(); }
   }
   function xRestore() {
-    if ($('xaccount')) return;
+    /* a restore can be queued by a timer and land after the window is gone: no document, nothing to restore */
+    if (typeof document === 'undefined' || !document || $('xaccount')) return;
     xInert(false);
     var o = xOpener; xOpener = null;
     if (xKeys) { window.removeEventListener('keydown', xOnKey, true); xKeys = false; }
@@ -1466,7 +1509,9 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       run(el, el.querySelector('#xa-del'), deleteAccount).then(function () { if (required()) { var d = $('xaccount'); if (d) d.remove(); Promise.resolve(gate()).then(function () { if ($('xgate')) msg($('xgate'), t('Account deleted. Your captures are still on this device.'), true); }); } else { showForm(); msg($('xaccount'), t('Account deleted.'), true); } }, function (e) { if (e && e.code === 'reauth') { signOut(); showForm(); msg($('xaccount'), t(e.message), false); } });
     });
     wireTg(el);
-    if (justCreated) msg(el, t('Verification email sent. Open the link in it, then press Check again.'), true); else check();
+    /* A brand-new account is unverified by definition, and the message below tells the person to press Check again:
+       leaving the line on "Checking email..." would hide that button and promise a check that never runs. */
+    if (justCreated) { setVer(false); msg(el, t('Verification email sent. Open the link in it, then press Check again.'), true); } else check();
   }
 
   /* ---------------- required account (the sign-in gate) ----------------

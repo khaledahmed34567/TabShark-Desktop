@@ -51,7 +51,12 @@ for (const lang of ['en', 'ar']) {
     set(w, d.querySelector('[data-rn="0"]'), 'Sara'); set(w, d.querySelector('[data-re="0"]'), 'Sara@Corp.test'); set(w, d.querySelector('[data-rn="1"]'), 'Omar'); set(w, d.querySelector('[data-re="1"]'), 'omar@corp.test'); d.querySelector('#sh-days').value = '3';
     click(w, d.querySelector('#sh-make')); await tick(80);
     const cr = calls.find(c => c.p === '/share/create'); assert.ok(cr); eq(cr.b.rcpts, [{ name: 'Sara', email: 'sara@corp.test' }, { name: 'Omar', email: 'omar@corp.test' }]); assert.equal(cr.b.ownerName, 'Ahmed'); assert.equal(cr.b.days, 3);
-    const link = d.querySelector('#sh-link').value; const m = /^https:\/\/tabshark\.qd\.je\/#\/r\/(A{22})~([A-Za-z0-9_-]{43})$/.exec(link); assert.ok(m, link);
+    /* the share link is built from the site the app is running on (or cfg.siteUrl), not from a baked-in host:
+       the old tabshark.qd.je domain is retired, so pin the shape and the base the app actually uses. */
+    const link = d.querySelector('#sh-link').value;
+    const siteBase = (w.TabSharkAccount && w.TabSharkAccount.cfg && w.TabSharkAccount.cfg.siteUrl) || 'http://localhost/';
+    assert.ok(link.startsWith(siteBase.replace(/\/?$/, '/')), 'the link points at the app site: ' + link);
+    const m = /#\/r\/(A{22})~([A-Za-z0-9_-]{43})$/.exec(link); assert.ok(m, link);
     assert.ok(!JSON.stringify(cr.b).includes(m[2]) && !JSON.stringify(cr.b).includes('Winter') && !JSON.stringify(cr.b).includes('admin'), 'upload holds neither the key nor the report text');
     assert.match(d.querySelector('#sh-out').textContent, lang === 'ar' ? /رسائل الدعوة المرسلة: 2/ : /Invitation emails sent: 2/);
     await tick(30); assert.match(d.querySelector('#sh-list').textContent, /s\*\*\*@corp\.test/); click(w, d.querySelector('[data-rv]')); await tick(30); assert.ok(calls.some(c => c.p === '/share/revoke' && c.b.id === 'AAAAAAAAAAAAAAAAAAAAAA'));

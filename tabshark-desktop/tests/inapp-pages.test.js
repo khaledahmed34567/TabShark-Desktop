@@ -87,7 +87,7 @@ test('open() renders into the window and external links go to the browser', () =
   assert.ok(el && w.document.getElementById('xpage'));
   assert.equal(w.document.querySelectorAll('#xpage').length, 1);
   w.document.querySelector('[data-xp="devices"]').click();
-  assert.deepEqual(calls.external, ['https://tabshark.qd.je/#/account']);
+  assert.deepEqual(calls.external, ['https://tabshark.cv/#/account']);
   w.TabSharkPages.open('features');
   assert.equal(w.document.querySelectorAll('#xpage').length, 1, 'opening again replaces, never stacks');
   w.document.querySelector('[data-xp="support"]').click();

@@ -409,10 +409,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   var TS_PATHS = { '/contact': 1, '/email/send': 1, '/reset/send': 1, '/reset/confirm': 1, '/device/send': 1 };
   function TS_SITEKEY() { return (cfg && cfg.turnstileKey) || '0x4AAAAAAG0kfkaKZOjBLIl2'; }
   function tsTarget(path) { return (!desktopClient() && TS_PATHS[path]) ? '/api/ts' + path : cfg.otpUrl.replace(/\/$/, '') + path; }
-  function tsBox() {
-    var el = document.getElementById('x-ts');
-    if (el) return el;
-    el = document.createElement('div');
+  function tsBoxNew() {
+    var el = document.createElement('div');
     el.id = 'x-ts'; el.className = 'cf-turnstile';
     el.setAttribute('data-sitekey', TS_SITEKEY());
     el.setAttribute('data-action', 'auth');
@@ -423,6 +421,18 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     try { host.style.minHeight = '65px'; } catch (e) { /* none */ }
     host.appendChild(el);
     return el;
+  }
+  function tsBox() {
+    var el = document.getElementById('x-ts');
+    return el || tsBoxNew();
+  }
+  /* Turnstile cannot render into a container that already holds a widget: the second render silently kills the
+     first, and from then on the widget never produces a token. So a redraw takes the old container out of the DOM
+     and renders into a brand-new one instead. */
+  function tsBoxReplace() {
+    var old = document.getElementById('x-ts');
+    if (old && old.parentNode) { try { old.parentNode.removeChild(old); } catch (e) { /* none */ } }
+    return tsBoxNew();
   }
   /* A widget that is slow to solve used to be written off after one 20-second wait, which threw the human-check
      error and dropped the token that arrived a moment later. Two windows instead: if the first runs out the
@@ -441,8 +451,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
         if (Date.now() - started > waitMs) {
           if (resets < 1) {
             resets += 1;
-            try { if (window.turnstile && el) window.turnstile.reset(el); } catch (e) { /* redrawn below */ }
-            try { if (el && el.removeAttribute) el.removeAttribute('data-rendered'); } catch (e) { /* none */ }
+            try { if (window.turnstile && el) window.turnstile.reset(el); } catch (e) { /* replaced below */ }
+            var fresh = tsBoxReplace(); if (fresh) el = fresh;
             draw(true);
             started = Date.now();
             return setTimeout(tick, 300);
@@ -461,7 +471,11 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       };
       draw(false);
       /* no Turnstile in this build means no redraw to schedule, and a panel that closed in the meantime has no document left to read */
-      setTimeout(function () { if (!window.turnstile || !document || !document.getElementById('x-ts')) return; var v = ''; try { v = window.turnstile.getResponse(el) || ''; } catch (e) { v = ''; } if (!v) { try { window.turnstile.reset(el); } catch (e2) { /* none */ } draw(true); } }, 3000);
+      setTimeout(function () {
+        if (!window.turnstile || typeof document === 'undefined' || !document || !document.getElementById('x-ts')) return;
+        var v = ''; try { v = window.turnstile.getResponse(el) || ''; } catch (e) { v = ''; }
+        if (!v) { try { window.turnstile.reset(el); } catch (e2) { /* replaced below */ } var fresh = tsBoxReplace(); if (fresh) el = fresh; draw(true); }
+      }, 3000);
       tick();
     });
   }

@@ -509,8 +509,10 @@ test('a slow captcha is waited out in two windows, and three device-code sends i
   const { w, fb, A } = boot();
   /* the web path: no desktop client header, so /device/send needs a captcha token, and short windows */
   for (const c of [A.cfg, w.TABSHARK_CLOUD]) { if (!c) continue; c.clientHeader = null; c.tsWaitMs = 60; }
+  const boxes = [];
   w.turnstile = {
-    render: () => { renders += 1; },
+    /* a real widget leaves an iframe behind, which is what stops a second draw into the same box */
+    render: (el) => { renders += 1; boxes.push(el); try { el.appendChild(w.document.createElement('iframe')); } catch (e) { /* none */ } },
     reset: () => { resets += 1; },
     /* nothing during the first window, a token from the second one on: the send must survive the wait */
     getResponse: () => { polls += 1; return polls >= 3 ? 'TOK' : ''; }
@@ -522,6 +524,8 @@ test('a slow captcha is waited out in two windows, and three device-code sends i
   for (const r of sends) assert.equal(r.body.turnstile, 'TOK', 'every send carried a captcha token');
   assert.ok(resets >= 1, 'the widget was reset between the two windows');
   assert.ok(renders >= 1, 'the widget was drawn');
+  /* Turnstile cannot render into a container that already holds a widget: a redraw has to use a new one */
+  if (renders > 1) assert.ok(new Set(boxes).size === boxes.length, 'each render got its own container');
 });
 
 test('change password while signed in: checks the current password, emails a code, uses the Worker route, then signs this device out', async () => {

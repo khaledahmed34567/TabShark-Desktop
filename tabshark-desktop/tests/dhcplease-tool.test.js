@@ -34,7 +34,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'dhcplease')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Addresses handed out by DHCP');
-  const src = read('pack49.js');
+  const src = read('pack-dhcplease.js');
   for (const ar of ['العناوين التي يمنحها DHCP', 'مدة الإجازة', 'خوادم DNS']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

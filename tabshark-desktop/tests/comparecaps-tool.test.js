@@ -53,7 +53,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'comparecaps')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Compare two captures');
-  const src = read('pack56.js');
+  const src = read('pack-compare-captures.js');
   for (const ar of ['قارن التقاطين', 'ما تغيّر', 'ظهر جهاز']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

@@ -97,7 +97,7 @@ test('neighbor solicitation and advertisement carry the target address and its M
 
 test('the neighbors tool puts each neighbour on one line, with the unanswered ones visible', async () => {
   const w = await loaded('en', [SOLICIT_20, ANSWER_20, SOLICIT_99, ANNOUNCE_20]);
-  w.eval(read('pack38.js'));
+  w.eval(read('pack-nd.js'));
   const out = w.TabSharkPack38.neighbors(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 2, 'two neighbours: the one that answered and the one that did not');
   const answered = out.rows.find((r) => r.c[0] === H2).c;
@@ -119,7 +119,7 @@ test('the neighbors tool puts each neighbour on one line, with the unanswered on
 
 test('a capture without neighbor discovery says so instead of showing an empty table', async () => {
   const w = await loaded('en', [ANSWER_20]);
-  w.eval(read('pack38.js'));
+  w.eval(read('pack-nd.js'));
   const out = w.TabSharkPack38.neighbors(w.TabSharkInternals.state.packets.slice(0, 0));
   assert.equal(out.rows.length, 0);
   assert.ok(/Neighbor Solicitation/.test(out.emptyNote), 'the empty note names what to look for');
@@ -128,7 +128,7 @@ test('a capture without neighbor discovery says so instead of showing an empty t
 
 test('in Arabic the tool has its own words and the cells stay addresses and numbers', async () => {
   const w = await loaded('ar', [SOLICIT_20, ANSWER_20, SOLICIT_99]);
-  w.eval(read('pack38.js'));
+  w.eval(read('pack-nd.js'));
   const out = w.TabSharkPack38.neighbors(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 2);
   assert.equal(typeof out.rows[0].c[0], 'string', 'the neighbour cell is the address, not prose');

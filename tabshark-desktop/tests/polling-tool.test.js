@@ -35,7 +35,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'polling')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Requests that keep coming back');
-  const src = read('pack62.js');
+  const src = read('pack-polling.js');
   for (const ar of ['طلبات تتكرر', 'الفاصل المعتاد', 'استطلاع']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

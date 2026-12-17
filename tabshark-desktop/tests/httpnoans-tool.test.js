@@ -36,7 +36,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'httpnoans')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'HTTP requests with no response');
-  const src = read('pack52.js');
+  const src = read('pack-http-unanswered.js');
   for (const ar of ['طلبات HTTP بلا رد', 'بلا رد', 'المسار']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

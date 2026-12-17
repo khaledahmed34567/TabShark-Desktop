@@ -41,7 +41,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'guidedwalk')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Read a capture step by step');
-  const src = read('pack57.js');
+  const src = read('pack-guided-walkthrough.js');
   for (const ar of ['اقرأ الالتقاط خطوة بخطوة', 'من أين تبدأ', 'ما الذي فشل', 'طبّق الفلتر']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

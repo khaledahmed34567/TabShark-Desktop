@@ -36,7 +36,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'dnsunans')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'DNS lookups with no answer');
-  const src = read('pack47.js');
+  const src = read('pack-dnsunanswered.js');
   for (const ar of ['استعلامات DNS بلا إجابة', 'أسماء بلا إجابة', 'الخادم']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

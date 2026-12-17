@@ -34,7 +34,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'openconns')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Connections still open at the end');
-  const src = read('pack51.js');
+  const src = read('pack-open-connections.js');
   for (const ar of ['اتصالات ما زالت مفتوحة عند النهاية', 'ما زال مفتوحًا', 'الطرف الآخر']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

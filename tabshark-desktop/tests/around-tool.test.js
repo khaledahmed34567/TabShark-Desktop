@@ -35,7 +35,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'around')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'What else was happening around a packet');
-  const src = read('pack61.js');
+  const src = read('pack-around-packet.js');
   for (const ar of ['ماذا كان يحدث حول حزمة', 'رقم الحزمة', 'هذه الحزمة']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

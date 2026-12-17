@@ -35,7 +35,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'dnsedns')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'DNS clients and the answer size they can take');
-  const src = read('pack54.js');
+  const src = read('pack-dns-edns.js');
   for (const ar of ['عملاء DNS وحجم الإجابة التي يقبلونها', 'حجم المخزن', 'أصغر مخزن']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

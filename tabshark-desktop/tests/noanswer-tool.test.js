@@ -37,7 +37,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'noanswer')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'One-way conversations');
-  const src = read('pack65.js');
+  const src = read('pack-one-way-conversations.js');
   for (const ar of ['محادثات بلا رد', 'لم يرد', 'الحزم']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

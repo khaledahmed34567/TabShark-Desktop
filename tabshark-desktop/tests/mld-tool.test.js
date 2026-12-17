@@ -82,7 +82,7 @@ async function loaded(lang, frames) {
 
 test('MLD joins, an MLDv2 report and a leave each land on the right group and host', async () => {
   const w = await loaded('en', [QUERY, JOIN1, JOIN2, LEAVE1]);
-  w.eval(read('pack41.js'));
+  w.eval(read('pack-mld.js'));
   const out = w.TabSharkPack41.mld(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 4, 'the query row for G1, then G1 from H1, G1 from H2 and G2 from H2');
   const q1 = out.rows.find((r) => r.c[0] === G1 && r.c[1] === '').c;
@@ -113,7 +113,7 @@ test('the dissector still names the MLD messages in the packet list', async () =
 
 test('a capture without MLD says so instead of showing an empty table', async () => {
   const w = await loaded('en', [JOIN1]);
-  w.eval(read('pack41.js'));
+  w.eval(read('pack-mld.js'));
   const out = w.TabSharkPack41.mld([]);
   assert.equal(out.rows.length, 0);
   assert.ok(/No Multicast Listener/.test(out.emptyNote));
@@ -122,7 +122,7 @@ test('a capture without MLD says so instead of showing an empty table', async ()
 
 test('in Arabic the tool has its own words and its cells stay addresses and numbers', async () => {
   const w = await loaded('ar', [JOIN1, JOIN2]);
-  w.eval(read('pack41.js'));
+  w.eval(read('pack-mld.js'));
   const out = w.TabSharkPack41.mld(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 3, 'G1 from H1, G1 from H2 and G2 from H2');
   assert.equal(out.rows[0].c[0], G1, 'the cell is the group address, not prose');

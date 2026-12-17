@@ -41,7 +41,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'sharecheck')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Check a capture before you share it');
-  const src = read('pack59.js');
+  const src = read('pack-share-check.js');
   for (const ar of ['افحص الالتقاط قبل مشاركته', 'عناوين بريد', 'كوكيز', 'لم يُعثر على شيء شخصي أو سرّي في نص الحزم.']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

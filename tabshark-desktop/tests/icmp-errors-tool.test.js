@@ -87,7 +87,7 @@ async function loaded(lang, frames) {
 
 test('an IPv4 unreachable and an IPv6 too-big each give a row about the flow that caused them', async () => {
   const w = await loaded('en', [eth(M2, M1, 0x0800, Q4), UNREACH, eth(M2, M1, 0x86dd, Q6), TOOBIG]);
-  w.eval(read('pack40.js'));
+  w.eval(read('pack-icmperrors.js'));
   const out = w.TabSharkPack40.icmperrors(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 2, 'two error reports');
   const v4 = out.rows[0].c;
@@ -111,7 +111,7 @@ test('an IPv4 unreachable and an IPv6 too-big each give a row about the flow tha
 
 test('the packet itself is still decoded as an error, and the row points at its frame', async () => {
   const w = await loaded('en', [UNREACH, TOOBIG]);
-  w.eval(read('pack40.js'));
+  w.eval(read('pack-icmperrors.js'));
   const P = w.TabSharkInternals.state.packets;
   assert.ok(P[0].m.error, 'the ICMP packet is marked as an error');
   assert.ok(P[0].m.icmp.orig, 'the quoted packet is parsed');
@@ -123,7 +123,7 @@ test('the packet itself is still decoded as an error, and the row points at its 
 
 test('a capture without ICMP errors says so instead of showing an empty table', async () => {
   const w = await loaded('en', [eth(M2, M1, 0x0800, Q4)]);
-  w.eval(read('pack40.js'));
+  w.eval(read('pack-icmperrors.js'));
   const out = w.TabSharkPack40.icmperrors(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 0);
   assert.ok(/No ICMP errors/.test(out.emptyNote));
@@ -132,7 +132,7 @@ test('a capture without ICMP errors says so instead of showing an empty table', 
 
 test('in Arabic the tool has its own words and its cells stay addresses and numbers', async () => {
   const w = await loaded('ar', [UNREACH, TOOBIG]);
-  w.eval(read('pack40.js'));
+  w.eval(read('pack-icmperrors.js'));
   const out = w.TabSharkPack40.icmperrors(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 2);
   assert.equal(out.rows[0].c[1], 'Destination Unreachable', 'the cell keeps the name the toolbox translates');

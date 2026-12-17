@@ -35,7 +35,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'phases')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Where the time went before the first byte');
-  const src = read('pack55.js');
+  const src = read('pack-phases.js');
   for (const ar of ['أين ذهب الوقت قبل وصول أول بايت', 'المصافحة (م.ث)', 'انتظار الإجابة (م.ث)']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

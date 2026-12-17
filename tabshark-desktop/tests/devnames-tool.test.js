@@ -39,7 +39,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'devnames')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Name the devices in this capture');
-  const src = read('pack60.js');
+  const src = read('pack-device-names.js');
   for (const ar of ['سمِّ الأجهزة في هذا الالتقاط', 'اسمك لها', 'احفظ الأسماء']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

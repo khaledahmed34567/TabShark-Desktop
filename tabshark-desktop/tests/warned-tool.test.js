@@ -34,7 +34,7 @@ test('the tool is registered with Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'warned')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Packets the dissector flagged as risky');
-  const src = read('pack53.js');
+  const src = read('pack-warnings.js');
   for (const ar of ['حزم عدّها المحلل خطرة', 'أنواع التحذيرات', 'إعادة توجيه ICMP']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

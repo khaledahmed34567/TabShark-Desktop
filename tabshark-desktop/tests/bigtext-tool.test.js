@@ -34,7 +34,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'bigtext')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Bigger text');
-  const src = read('pack64.js');
+  const src = read('pack-bigger-text.js');
   for (const ar of ['نص أكبر', 'الحجم الحالي', 'الحجم العادي']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

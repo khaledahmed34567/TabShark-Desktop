@@ -37,7 +37,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'hostwait')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'Servers that made you wait');
-  const src = read('pack66.js');
+  const src = read('pack-servers-that-waited.js');
   for (const ar of ['خوادم جعلتك تنتظر', 'الخادم', 'إجمالي الانتظار']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

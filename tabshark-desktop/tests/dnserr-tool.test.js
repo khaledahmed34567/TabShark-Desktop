@@ -34,7 +34,7 @@ test('the tool is registered and carries Arabic text', () => {
   const d = w.TabSharkToolbox.tools.filter((x) => x.id === 'dnserr')[0];
   assert.ok(d, 'registered');
   assert.equal(d.n, 'DNS servers answering with errors');
-  const src = read('pack46.js');
+  const src = read('pack-dnserrors.js');
   for (const ar of ['خوادم DNS التي ترد بأخطاء', 'رمز الرد', 'ردود DNS']) assert.ok(src.indexOf(ar) >= 0, ar);
 });
 

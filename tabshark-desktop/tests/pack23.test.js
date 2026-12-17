@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 
-const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack23.js'), 'utf8');
+const SRC = fs.readFileSync(path.join(__dirname, '..', 'src', 'pack23b.js'), 'utf8');
 
 function boot() {
   const defined = [];
@@ -20,7 +20,7 @@ function boot() {
   ctx.window.window = ctx.window;
   vm.createContext(ctx);
   vm.runInContext(SRC, ctx);
-  return { T: ctx.window.TabSharkPack23, defined };
+  return { T: ctx.window.TabSharkPack23b, defined };
 }
 
 const pkt = (no, src, dst, opts) => ({ no, sec: no, nsec: 0, origLen: 100, m: { ipv: 4, ipSrc: src, ipDst: dst, ip4opts: opts } });

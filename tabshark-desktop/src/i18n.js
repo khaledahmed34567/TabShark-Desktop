@@ -17,7 +17,7 @@
     'Direct download for Windows': 'تحميل مباشر للويندوز',
     'Windows will show a warning because the installer is not code-signed yet. Choose "More info", then "Run anyway".': 'سيُظهر ويندوز تحذيراً لأن ملف التثبيت غير موقّع بعد. اختر «مزيد من المعلومات» ثم «تشغيل على أي حال».',
     'Contact the team': 'تواصل مع الفريق',
-    'Home': 'الرئيسية', 'Sign in': 'تسجيل الدخول', 'Create account': 'إنشاء حساب',
+    'Home': 'الرئيسية', 'Features': 'الميزات', 'See every feature': 'اطّلع على كل الميزات', 'Sign in': 'تسجيل الدخول', 'Create account': 'إنشاء حساب',
     'Load Sample Capture': 'تحميل ملف تجريبي',
     'PDF report': 'تقرير PDF',
     'Close': 'إغلاق',

@@ -72,7 +72,7 @@ async function loaded(lang, frames) {
     w.fetch = () => Promise.reject(new Error('blocked')); w.XMLHttpRequest = function () {};
   } });
   const w = dom.window;
-  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js', 'pack19.js']) w.eval(read(f));
+  for (const f of ['app.js', 'i18n.js', 'toolkit.js', 'kit.js']) w.eval(read(f));
   const buf = pcap(frames);
   await w.TabSharkApp.loadBuffer(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.length), 'dhcp6.pcap');
   for (let i = 0; i < 60 && !w.TabSharkInternals.state.packets.length; i++) await tick(50);
@@ -81,31 +81,32 @@ async function loaded(lang, frames) {
   return w;
 }
 
-test('a solicit, advertise, request and reply land on one transaction line', async () => {
+test('a solicit, advertise, request and reply give one row per client, with the address and its lifetimes', async () => {
   const w = await loaded('en', [SOLICIT, ADVERTISE, REQUEST, REPLY]);
   w.eval(read('pack19.js'));
   const out = w.TabSharkPack19.dhcp6(w.TabSharkInternals.state.packets);
-  assert.equal(out.rows.length, 1, 'one transaction id, one row');
+  assert.equal(out.rows.length, 1, 'one client, one row');
   const row = out.rows[0].c;
-  assert.equal(row[0], '0x123456', 'the transaction id');
-  assert.ok(/DUID/.test(row[1]), 'the client DUID is named');
-  assert.equal(row[2], 4, 'four messages in the exchange');
-  assert.ok(row[3].includes('2001:db8:1::100'), 'the address it was offered and given');
-  assert.ok(row[4].includes('2001:db8::53'), 'the DNS server from the reply');
+  assert.equal(row[0], '02:00:00:00:00:10', 'the client, by its DUID');
+  assert.equal(row[1], '2001:db8:1::100', 'the address it was given');
+  assert.equal(row[2], '3600s / 7200s', 'preferred and valid lifetimes travel with the address');
+  assert.ok(row[3].includes('2001:db8::53'), 'the DNS server from the reply');
+  assert.match(row[4], /answered \(4\)/, 'four messages, and the exchange ended in an address');
   const sum = Object.fromEntries(out.sum);
-  assert.equal(sum['Transactions'], 1);
+  assert.equal(sum['DHCPv6 messages'], 4);
   assert.equal(sum['Clients'], 1);
-  assert.equal(sum['Addresses offered'], 1, 'the same address is counted once');
+  assert.equal(sum['Addresses handed out'], 1, 'the same address is counted once');
   w.close();
 });
 
-test('two transactions stay apart, and the status a server sent is kept', async () => {
+test('two messages of one exchange still make one row, and the lifetimes are shown', async () => {
   const w = await loaded('en', [SOLICIT, ADVERTISE]);
   w.eval(read('pack19.js'));
-  const P = w.TabSharkInternals.state.packets;
-  const out = w.TabSharkPack19.dhcp6(P);
+  const out = w.TabSharkPack19.dhcp6(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 1);
-  assert.equal(out.rows[0].c[2], 2, 'the two messages of that exchange');
+  assert.equal(out.rows[0].c[2], '3600s / 7200s', 'the lifetimes, not a message count');
+  assert.match(out.rows[0].c[4], /answered \(2\)/, 'the two messages of that exchange');
+  assert.equal(Object.fromEntries(out.sum)['DHCPv6 messages'], 2);
   w.close();
 });
 
@@ -123,9 +124,9 @@ test('in Arabic the tool has its own words and its cells stay ids, addresses and
   w.eval(read('pack19.js'));
   const out = w.TabSharkPack19.dhcp6(w.TabSharkInternals.state.packets);
   assert.equal(out.rows.length, 1);
-  assert.equal(out.rows[0].c[0], '0x123456', 'the transaction id stays a hex id');
-  assert.equal(JSON.stringify(out.rows[0].tr), '[0,1,3,4]', 'ids and addresses are never translated');
-  const registered = (w.TabSharkToolbox.tools || []).filter((x) => x.id === 'dhcp6');
-  assert.equal(registered.length, 1, 'the tool is registered in the toolbox');
+  assert.equal(out.rows[0].c[0], '02:00:00:00:00:10', 'the client id stays an id');
+  assert.equal(JSON.stringify(out.rows[0].tr), '[1]', 'the address cell stays a raw address, never translated');
+  const registered = (w.TabSharkToolbox.tools || []).filter((x) => x.id === 'p19dhcp6');
+  assert.equal(registered.length, 1, 'the tool is registered in the toolbox once');
   w.close();
 });

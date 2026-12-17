@@ -536,7 +536,7 @@ test('Account page offers Change password, in English and Arabic, with the plain
 });
 
 /* --- sync: auto-upload on save, never a silent replace, merge keeps local order, cap is reported --- */
-const cloudDoc = (fb, filters, updatedAt) => { fb.docs['https://firestore.googleapis.com/v1/projects/' + 'tabshark-c535b' + '/databases/(default)/documents/users/u0'] = { fields: { prefs: { stringValue: JSON.stringify({ filters, lang: 'en' }) }, updatedAt: { stringValue: updatedAt } } }; };
+const cloudDoc = (fb, filters, updatedAt) => { fb.docs['https://api.test/v1/projects/' + 'tabshark-c535b' + '/databases/(default)/documents/users/u0'] = { fields: { prefs: { stringValue: JSON.stringify({ filters, lang: 'en' }) }, updatedAt: { stringValue: updatedAt } } }; };
 const docKey = fb => Object.keys(fb.docs)[0];
 
 test('saving a filter uploads it by itself, and only uploads', async () => {

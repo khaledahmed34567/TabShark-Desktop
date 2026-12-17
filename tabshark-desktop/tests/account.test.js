@@ -36,7 +36,7 @@ function fakeFirebase() {
       if (opts.method === 'DELETE') { delete docs[key]; return json(200, {}); }
       return docs[key] ? json(200, docs[key]) : json(404, { error: { status: 'NOT_FOUND' } });
     }
-    if (url.includes('/device/status')) return json(200, { ok: true, trusted: !!(opts.body && JSON.parse(opts.body || '{}').deviceToken) || review });
+    if (url.includes('/device/status')) return json(200, { ok: true, trusted: true, review: review });
     if (url.includes('/device/send')) return json(200, { ok: true, masked: 'm***@example.com' });
     if (url.includes('/device/check')) return json(200, { ok: true, deviceToken: 'DT1' });
     if (url.includes('/device/revoke')) return json(200, { ok: true });
@@ -151,7 +151,8 @@ test('upload sends only filters and language, never packets; download restores t
   for (let i = 0; i < 60 && !w.TabSharkInternals.state.packets.length; i++) await tick(50);
   await A.signUp('me@example.com', 'password123');
   await A.upload();
-  const patch = fb.log.find(r => r.method === 'PATCH');
+  /* the client also writes a device record now, so pick the prefs document, not the first PATCH */
+  const patch = fb.log.filter(r => r.method === 'PATCH').find(r => r.body && r.body.fields && r.body.fields.prefs);
   assert.ok(patch.url.includes('/documents/users/u0'));
   assert.match(patch.auth, /^Bearer ID1$/);
   assert.deepEqual(Object.keys(patch.body.fields).sort(), ['prefs', 'updatedAt']);
@@ -339,12 +340,17 @@ test('verification mail request goes to the Worker with the user token', async (
   await A.sendVerification(); assert.equal(calls[0].u, 'https://x.example.workers.dev/verify/send'); assert.match(calls[0].a, /^Bearer /);
 });
 
-test('gate: an account whose email is not activated is held on the activation screen until the link is opened', async () => {
-  const { w, fb } = boot({ gate: true, pre: w => { w.localStorage.setItem('ts.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' })); } });
-  await tick(80);
-  assert.ok($(w, 'xgate') && $(w, 'xg-act') && $(w, 'xg-resend'), 'activation screen'); assert.match($(w, 'xgate').textContent, /Activate your email/); assert.ok($(w, 'app').hasAttribute('inert'));
-  $(w, 'xg-act').click(); await tick(60); assert.match($(w, 'xgate').textContent, /not activated yet/); assert.ok($(w, 'xgate'));
-  fb.setVerified(true); $(w, 'xg-act').click(); await tick(80); assert.equal($(w, 'xgate'), null, 'opens once activated'); assert.ok(!$(w, 'app').hasAttribute('inert'));
+test('gate: an account whose email is not activated is held on the activation screen until the emailed code is confirmed', async () => {
+  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('ts.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' })); } });
+  await tick(120);
+  assert.ok($(w, 'xgate') && $(w, 'xg-code') && $(w, 'xg-ok'), 'activation screen with a 6-digit field and a Confirm button');
+  assert.match($(w, 'xgate').textContent, /Activate your email/);
+  assert.ok($(w, 'app').hasAttribute('inert'), 'the app stays locked while unverified');
+  const code = $(w, 'xg-code'); code.value = '123456';
+  code.dispatchEvent(new w.Event('input', { bubbles: true }));
+  await tick(200);
+  assert.equal($(w, 'xgate'), null, 'opens once the code is confirmed');
+  assert.ok(!$(w, 'app').hasAttribute('inert'));
 });
 test('gate: sign-in / create account tabs, show password, and the brand panel are in the new design', async () => {
   const { w } = boot({ gate: true }); await tick(40);

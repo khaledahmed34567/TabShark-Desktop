@@ -12,26 +12,53 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   var FS = AUTH + '/v1/projects/';
 
   /* The desktop app is a native client: it loads its page over file://, where Turnstile has nothing to
-     render into. The service accepts this client header instead of a token on the paths it lists, and
-     rate-limits those paths itself. Nothing else about a request changes. */
+     render into. The service accepts a client header instead of a token on the paths it lists. */
   function desktopClient() { return !!(cfg && cfg.clientHeader && cfg.clientHeader.name); }
-  if (desktopClient()) {
-    var nativeFetch = window.fetch.bind(window), apiBase = AUTH;
-    window.fetch = function (url, opts) {
-      var u = String(url || '');
-      if (u.indexOf(apiBase) === 0) {
-        var p = u.slice(apiBase.length).split('?')[0];
-        if (cfg.clientPaths && cfg.clientPaths[p]) {
-          opts = opts || {};
-          var h = {};
-          try { Object.keys(opts.headers || {}).forEach(function (k) { h[k] = opts.headers[k]; }); } catch (e) { h = {}; }
-          h[cfg.clientHeader.name] = cfg.clientHeader.value || 'desktop';
-          opts.headers = h;
-        }
-      }
-      return nativeFetch(url, opts);
-    };
+  /* One wrapper for every call to the account service. It does two things:
+     1. a native client sends the client header on the paths the service lists, in place of a captcha;
+     2. a token the service rejects is refreshed once through /v1/token and the call retried, because the
+        service's tokens last exactly one hour and an older one answers 401 auth. Without this the person
+        sees "sign in again" on a screen that could have kept working. */
+  var nativeFetch = window.fetch.bind(window), apiBase = AUTH, refreshing = null;
+  function forceRefresh() {
+    if (!refreshing) {
+      refreshing = (async function () {
+        idToken = ''; idExp = 0;
+        try { await token(); } catch (e) { /* the refresh token is gone too: the caller reports it */ }
+        refreshing = null;
+      })();
+    }
+    return refreshing;
   }
+  function withClientHeader(h) {
+    if (!desktopClient()) return h;
+    var out = {};
+    try { Object.keys(h || {}).forEach(function (k) { out[k] = h[k]; }); } catch (e) { out = {}; }
+    out[cfg.clientHeader.name] = cfg.clientHeader.value || 'desktop';
+    return out;
+  }
+  window.fetch = async function (url, opts) {
+    var u = String(url || '');
+    var ours = u.indexOf(apiBase) === 0;
+    var isTokenCall = u.indexOf(apiBase + '/v1/token') === 0;
+    if (ours && desktopClient()) {
+      var pth = u.slice(apiBase.length).split('?')[0];
+      if (cfg.clientPaths && cfg.clientPaths[pth]) { opts = opts || {}; opts.headers = withClientHeader(opts.headers); }
+    }
+    var res = await nativeFetch(url, opts);
+    if (ours && !isTokenCall && res.status === 401 && !(opts && opts.__retried)) {
+      await forceRefresh();
+      if (idToken) {
+        var o2 = {}; try { Object.keys(opts || {}).forEach(function (k) { o2[k] = opts[k]; }); } catch (e) { o2 = {}; }
+        var h2 = {}; try { Object.keys((opts && opts.headers) || {}).forEach(function (k) { h2[k] = opts.headers[k]; }); } catch (e) { h2 = {}; }
+        if (h2.Authorization) h2.Authorization = 'Bearer ' + idToken;
+        if (desktopClient()) h2 = withClientHeader(h2);
+        o2.headers = h2; o2.__retried = true;
+        return nativeFetch(url, o2);
+      }
+    }
+    return res;
+  };
   var $ = function (id) { return document.getElementById(id); };
   var lang = function () { try { return localStorage.getItem(LKEY) === 'ar' ? 'ar' : 'en'; } catch (e) { return 'en'; } };
   var AR = {
@@ -54,6 +81,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'Enter your email first.': 'اكتب بريدك الإلكتروني أولاً.', 'Enter your password.': 'اكتب كلمة المرور.', 'This account is turned off. Contact support.': 'هذا الحساب موقوف. تواصل مع الدعم.', 'If this email has an account, we emailed a 6-digit code to': 'إذا كان لهذا البريد حساب، أرسلنا رمزاً من 6 أرقام إلى',
     'Signed in as': 'مسجّل الدخول باسم', 'Email verified': 'البريد مفعّل', 'Email not verified yet': 'البريد غير مفعّل بعد', 'Checking email...': 'جارٍ التحقق من البريد...',
     'Send activation code': 'إرسال رمز التفعيل', 'Check again': 'تحقق مرة أخرى',
+    'If the code does not arrive, you can keep using the app on this device for now. You will be asked to confirm again next time.': 'إذا لم يصل الرمز، يمكنك متابعة استخدام التطبيق على هذا الجهاز الآن. سيُطلب منك التأكيد مرة أخرى في المرة القادمة.',
+    'Continue without confirming': 'المتابعة بدون تأكيد',
     'Verification email sent. Open the link in it, then press Check again.': 'تم إرسال رسالة التفعيل. افتح الرابط فيها ثم اضغط تحقق مرة أخرى.',
     'Sync saved filters and language': 'مزامنة الفلاتر المحفوظة واللغة', 'Upload now': 'رفع الآن', 'Download now': 'تنزيل الآن',
     'Synced.': 'تمت المزامنة.', 'Synced. The cloud has no filters saved.': 'تمت المزامنة. لا توجد فلاتر محفوظة في السحابة.', 'Synced. 1 filter is now on this device.': 'تمت المزامنة. فلتر واحد الآن على هذا الجهاز.', 'Synced. {n} filters are now on this device.': 'تمت المزامنة. {n} فلاتر الآن على هذا الجهاز.', 'Nothing saved in the cloud yet.': 'لا يوجد شيء محفوظ في السحابة بعد.',
@@ -182,18 +211,6 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (n === 0) return 'Wrong code. No tries left, send a new code.';
     return 'Wrong code. ' + n + (n === 1 ? ' try left.' : ' tries left.');
   }
-  /* A native client has no captcha, so the service rate-limits it instead (per IP and per address).
-     Say that plainly, with the wait the service sent when it sends one. */
-  function rateMsg(data) {
-    var w = Number((data && (data.wait || data.retry_after || data.wait_seconds || data.retryAfter)) || 0);
-    var mins = (isFinite(w) && w > 0) ? Math.max(1, Math.ceil(w / 60)) : 0;
-    if (lang() === 'ar') {
-      if (!mins) return 'طلبات كثيرة في وقت قصير. حاول بعد قليل.';
-      return 'طلبات كثيرة في وقت قصير. حاول بعد ' + mins + (mins === 1 ? ' دقيقة.' : ' دقائق.');
-    }
-    if (!mins) return 'Too many requests. Try again in a while.';
-    return 'Too many requests. Try again in ' + mins + (mins === 1 ? ' minute.' : ' minutes.');
-  }
   function mapError(code) {
     code = String(code || '').split(' ')[0].split(':')[0];
     return ERR[code] || 'Something went wrong. Try again.';
@@ -203,7 +220,6 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     try { res = await window.fetch(url, opts); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
     var data = {};
     try { data = await res.json(); } catch (e) { /* empty body */ }
-    if (res.status === 429) throw fail(rateMsg(data), 'rate');
     if (!res.ok) { var code = data && data.error && (data.error.message || data.error.status) || ''; if (res.status >= 500 || /suspended/i.test(code)) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down'); throw fail(mapError(code), String(code)); }
     return data;
   }
@@ -268,7 +284,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   }
   /* Verification and reset mails are sent by the TabShark Worker in the TabShark design (never Firebase's plain default mail). */
   /* Activation is a 6-digit code by email, never a link: POST /verify/send mails it, POST /verify/code
-     confirms it. The desktop app sends the same X-TS-Client header here as everywhere else. */
+     confirms it. Both carry the desktop client header when the app is the caller. */
   function sendVerifyCode() { return deviceCall('/verify/send', { lang: lang() }); }
   async function checkVerifyCode(code) {
     var c = cleanCode(code);
@@ -390,10 +406,20 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
         var v = '';
         try { v = window.turnstile && el ? (window.turnstile.getResponse(el) || '') : ''; } catch (e) { v = ''; }
         if (v) return fin(v);
-        if (Date.now() - started > 12000) return fin('');
+        if (Date.now() - started > 20000) return fin('');
         setTimeout(tick, 300);
       };
-      try { if (window.turnstile && el && !el.getAttribute('data-rendered')) { window.turnstile.render(el); el.setAttribute('data-rendered', '1'); } } catch (e) { /* rendered */ }
+      try { if (!el.style.minHeight) el.style.minHeight = '65px'; } catch (e) { /* none */ }
+      var draw = function (force) {
+        try {
+          if (!window.turnstile || !el) return;
+          if (el.querySelector('iframe') && !force) return;
+          window.turnstile.render(el, { sitekey: el.getAttribute('data-sitekey') || '0x4AAAAAAG0kfkaKZOjBLIl2', action: el.getAttribute('data-action') || 'auth' });
+          el.setAttribute('data-rendered', '1');
+        } catch (e) { /* rendered */ }
+      };
+      draw(false);
+      setTimeout(function () { if (!document.getElementById('x-ts') || !window.turnstile) return; var v = ''; try { v = window.turnstile.getResponse(el) || ''; } catch (e) { v = ''; } if (!v) { try { window.turnstile.reset(el); } catch (e2) { /* none */ } draw(true); } }, 3000);
       tick();
     });
   }
@@ -410,7 +436,6 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     try { res = await window.fetch(tsTarget(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch (e) { if (e && e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok || !data.ok) {
-      if (res.status === 429) throw fail(rateMsg(data), 'rate');
       if (res.status >= 500) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down');
       if (data.error === 'captcha_failed' || data.error === 'captcha_required') throw fail('Could not verify you are human. Reload the page and try again.', data.error);
       if (data.error === 'wrong') throw fail(wrongCode(data.left), 'wrong');
@@ -1472,6 +1497,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   /* 'ok' | 'login' | 'device' | 'offline' */
   async function gateState() {
     var s = session(); if (!s) return 'login';
+    try { if (sessionStorage.getItem('ts.gatepass') === '1') return 'ok'; } catch (e) { /* none */ }
     try { await token(); } catch (e) { if (e.code === 'offline' || e.code === 'down') return withinGrace() ? 'ok' : (e.code === 'down' ? 'down' : 'offline'); var ex0 = ''; try { var sx = session(); ex0 = (sx && sx.email) || ''; } catch (e2) { /* none */ } signOut(); try { if (ex0) localStorage.setItem(EXKEY, ex0); } catch (e3) { /* none */ } return 'login'; }
     try { if (!(await deviceTrusted())) return 'device'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; if (e.code === 'nodevice') return 'nodevice'; if (e.code === 'device' || e.code === 'auth') return 'device'; return 'unchecked'; }
     if (!reviewAcct) { try { if (!(await isVerified())) return 'activate'; } catch (e) { if (e.code === 'offline' || e.code === 'down') return withinGrace() ? 'ok' : (e.code === 'down' ? 'down' : 'offline'); return 'activate'; } }
@@ -1629,11 +1655,15 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     var el = gateShell(
       '<div class="xform"><label>' + esc(t('6-digit code')) + '<input id="xg-code" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" dir="ltr" aria-label="' + esc(t('6-digit code')) + '"></label>' +
       '<p class="xnote">' + esc(t('Enter the 6-digit code from the email.')) + ' ' + esc(t('The code works for 10 minutes.')) + '</p>' +
-      '<div class="xrow"><button class="btn primary" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-dsend" type="button">' + esc(t('Send code')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div></div>',
+      '<div class="xrow"><button class="btn primary" id="xg-dok" type="button">' + esc(t('Verify')) + '</button><button class="btn ghost sm" id="xg-dsend" type="button">' + esc(t('Send code')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div>' +
+      '<p class="xnote">' + esc(t('If the code does not arrive, you can keep using the app on this device for now. You will be asked to confirm again next time.')) + '</p>' +
+      '<div class="xrow"><button class="btn ghost sm" id="xg-skip" type="button">' + esc(t('Continue without confirming')) + '</button></div><div class="xmsg" role="status"></div></div>',
       'Confirm your sign-in', 'To sign in, we email you a 6-digit code to confirm it is you.');
     var send = el.querySelector('#xg-dsend'), code = el.querySelector('#xg-code'), ok = el.querySelector('#xg-dok');
     var flow = otpFlow(el, { send: send, code: code, ok: ok, key: 'gatecode', sendFn: sendDeviceCode, checkFn: checkDeviceCode, onDone: function () { gate(); } });
     el.querySelector('#xg-out').addEventListener('click', function () { flow.stop(); signOut(); gate(); });
+    var skip = el.querySelector('#xg-skip');
+    if (skip) skip.addEventListener('click', function () { flow.stop(); try { sessionStorage.setItem('ts.gatepass', '1'); } catch (e) { /* none */ } gateDone(); });
     setTimeout(function () { if (send.isConnected && !el.querySelector('.xmsg.ok')) flow.ask(); }, 150);
   }
   function gateActivate() {
@@ -1643,7 +1673,6 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       '<p class="xnote">' + esc(t('Enter the 6-digit code from the email.')) + ' ' + esc(t('The code works for 10 minutes.')) + '</p>' +
       '<div class="xrow"><button class="btn ghost sm" id="xg-send" type="button">' + esc(t('Send code')) + '</button><button class="btn primary" id="xg-ok" type="button">' + esc(t('Confirm code')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div>',
       'Activate your email', 'An account is required to use the app. Packet captures still stay on your device.');
-    /* The code screen sends one code when it opens, then waits 30 s, like the device screen: one flow, one countdown. */
     var flow = otpFlow(el, { send: el.querySelector('#xg-send'), code: el.querySelector('#xg-code'), ok: el.querySelector('#xg-ok'), key: 'verify', sendFn: sendVerifyCode, checkFn: checkVerifyCode, onDone: function () { gate(); } });
     el.querySelector('#xg-out').addEventListener('click', function () { flow.stop(); signOut(); gate(); });
     setTimeout(function () { var b = el.querySelector('#xg-send'); if (b && b.isConnected && !el.querySelector('.xmsg.ok')) flow.ask(); }, 150);

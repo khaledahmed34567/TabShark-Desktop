@@ -84,7 +84,12 @@
   function readVerified() {
     var r = false;
     try { r = A && A.isVerified ? A.isVerified() : false; } catch (e) { r = false; }
-    if (r && typeof r.then === 'function') return null;
+    if (r && typeof r.then === 'function') {
+      /* a promise cannot be caught by the try above: a rejected check (signed out, or offline) has to be
+         absorbed here, or every render of this page leaves an unhandled rejection behind */
+      r.then(null, function () { verified = false; });
+      return null;
+    }
     verified = !!r;
     return verified;
   }
@@ -103,7 +108,8 @@
     var s = null, id = '';
     try { s = A && A.session ? A.session() : null; } catch (e) { s = null; }
     try { id = A && A.deviceId ? String(A.deviceId() || '') : ''; } catch (e) { id = ''; }
-    if (verified === null) readVerified();
+    /* nothing to verify without a session, and asking would reject for no reason */
+    if (verified === null && s) readVerified();
     return { signed: !!s, email: (s && s.email) || '', verified: s ? verified : false, device: id.slice(0, 8) };
   }
 

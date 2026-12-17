@@ -8,6 +8,9 @@ const { JSDOM } = require('jsdom');
 const SRC = path.join(__dirname, '..', 'src');
 const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
 const tick = ms => new Promise(r => setTimeout(r, ms));
+/* A failing fetch is not the same as a device with no network: the client now asks the device which it is, so a
+   test that wants the offline path has to say the device is offline, the way a real one would. */
+const setOnline = (w, on) => { try { Object.defineProperty(w.navigator, 'onLine', { value: !!on, configurable: true }); } catch (e) { /* none */ } };
 
 function fakeFirebase() {
   const log = []; const users = {}; const docs = {}; let fb_old = false; let verified = false; let offline = false; let review = false;
@@ -133,8 +136,11 @@ test('known Firebase errors become plain messages', async () => {
 });
 
 test('offline gives a calm message and keeps the app usable', async () => {
-  const { fb, A } = boot(); fb.setOffline(true);
+  const { w, fb, A } = boot(); setOnline(w, false); fb.setOffline(true);
   await assert.rejects(A.signIn('me@example.com', 'password123'), e => e.code === 'offline' && /works offline/.test(e.message));
+  /* the same failing request on a device that says it is online must not be called "no internet" */
+  setOnline(w, true);
+  await assert.rejects(A.signIn('me@example.com', 'password123'), e => e.code === 'unreachable' && !/No internet connection/.test(e.message));
 });
 
 test('password reset and verification use the Worker designed mails, never Firebase default mail', async () => {
@@ -325,7 +331,7 @@ test('gate: a new device must pass the emailed code before the app opens', async
   assert.ok($(w, 'xgate') && $(w, 'xg-code') && $(w, 'xg-dsend'), 'device code screen'); assert.ok($(w, 'app').hasAttribute('inert'));
 });
 test('gate offline: first launch is blocked with a clear message; a recently verified device keeps working', async () => {
-  const off = w => { w.fetch = async () => { throw new TypeError('network'); }; };
+  const off = w => { setOnline(w, false); w.fetch = async () => { throw new TypeError('network'); }; };
   const sess = w => w.localStorage.setItem('ts.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' }));
   let b = boot({ gate: true, pre: off }); await tick(60);
   assert.match($(b.w, 'xgate').textContent, /Welcome back/);
@@ -406,6 +412,7 @@ test('delete: a connection that drops leaves the account in one piece and says s
   await A.signUp('me@example.com', 'password123');
   deviceWorld(w, A);
   const inner = w.fetch;
+  setOnline(w, false);
   w.fetch = async (u, o = {}) => { if (o.method === 'DELETE') throw new TypeError('network'); return inner(u, o); };
   await assert.rejects(A.deleteAccount(), e => e.code === 'offline' && /account is still here/.test(e.message));
   assert.ok(A.session(), 'the sign-in is untouched, so nothing is half deleted');
@@ -910,7 +917,9 @@ test('Account page: a verification check that cannot reach the service says so p
   assert.match(ver.className, /warn/);
   const send = w.document.getElementById('xa-send');
   assert.ok(send && !send.hidden, 'the person can still ask for the verification email');
-  assert.match(w.document.getElementById('xaccount').textContent, /No internet connection/);
+  /* the device is online and the request still failed, so the panel must not claim there is no internet */
+  assert.match(w.document.getElementById('xaccount').textContent, /Could not reach the account service/);
+  assert.doesNotMatch(w.document.getElementById('xaccount').textContent, /No internet connection/);
 });
 test('Account page: deleting asks with wording that says what is removed and what stays', async () => {
   const { w, A } = boot();
@@ -981,6 +990,7 @@ test('support message: offline keeps the words, a rate limit says so, and a serv
   A.cfg.otpUrl = 'https://x.example.workers.dev';
   const inner = w.fetch;
   let mode = 'offline';
+  setOnline(w, false);
   w.fetch = async (u, o = {}) => {
     if (String(u).startsWith(A.cfg.otpUrl)) {
       if (mode === 'offline') throw new TypeError('network');

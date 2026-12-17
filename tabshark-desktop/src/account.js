@@ -157,7 +157,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'Sign in to use TabShark': 'سجّل الدخول لاستخدام TabShark', 'An account is required to use the app. Packet captures still stay on your device.': 'الحساب مطلوب لاستخدام التطبيق. ملفات الالتقاط تبقى على جهازك.',
     'Name': 'الاسم', 'Phone number (optional)': 'رقم الهاتف (اختياري)', 'I agree to join the TabShark app channel (news and updates). You can change this later.': 'أوافق على الانضمام إلى قناة تطبيق TabShark (أخبار وتحديثات). يمكنك تغيير ذلك لاحقاً.',
     'Enter your name.': 'اكتب اسمك.', 'Enter a valid phone number or leave it empty.': 'اكتب رقم هاتف صحيحاً أو اتركه فارغاً.',
-    'Connect to the internet to sign in the first time.': 'اتصل بالإنترنت لتسجيل الدخول أول مرة.', 'This account is blocked. Contact the team.': 'هذا الحساب محظور. تواصل مع الفريق.',
+    'Connect to the internet to sign in the first time.': 'اتصل بالإنترنت لتسجيل الدخول أول مرة.',
+    'Could not reach the account service. Check your connection and try again.': 'تعذّر الوصول إلى خدمة الحساب. تحقّق من اتصالك وحاول مرة أخرى.', 'This account is blocked. Contact the team.': 'هذا الحساب محظور. تواصل مع الفريق.',
     'Continue': 'متابعة', 'Reset password': 'إعادة تعيين كلمة المرور', 'We emailed a 6-digit code to': 'أرسلنا رمزاً من 6 أرقام إلى', 'New password': 'كلمة المرور الجديدة', 'Change password': 'تغيير كلمة المرور', 'Back': 'رجوع', 'Password changed. Sign in with the new password.': 'تم تغيير كلمة المرور. سجّل الدخول بكلمة المرور الجديدة.',
     'Welcome back': 'أهلاً بعودتك', 'Sign in to your TabShark account.': 'سجّل الدخول إلى حسابك في TabShark.', 'Create your free account': 'أنشئ حسابك المجاني', 'It takes a minute. Then open any capture.': 'تأخذ دقيقة. بعدها افتح أي ملف التقاط.',
     'Enter the code and choose a new password.': 'اكتب الرمز واختر كلمة مرور جديدة.', 'Show': 'إظهار', 'Hide': 'إخفاء', 'Show password': 'إظهار كلمة المرور',
@@ -228,17 +229,26 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   /* The account's own document routes (synced filters, profile) are behind the same device gate the Worker's
      routes use, and the gate reads the pair from these headers. Identity Toolkit calls never carry it: the
      device pair is ours and does not belong at Google. */
-  function devHeaders() {
+  /* The device pair travels in the request body and nowhere else. As a header it would need a CORS preflight, and a
+     preflight the service does not answer for those names fails before the request is sent, which is
+     indistinguishable from no connection. The body form needs no preflight and cannot be blocked by a config
+     mistake, so it is the only form the client uses. */
+  function devBody() {
     var id = deviceId(), tok = devTok();
-    return id && tok ? { 'X-TS-Device-Id': id, 'X-TS-Device-Token': tok } : {};
+    return id && tok ? { deviceId: id, deviceToken: tok } : {};
+  }
+  /* The browser reports a blocked request, a CORS refusal, a dropped connection and a dead host with the same
+     TypeError, so the only honest thing to say is whether the device itself thinks it is online. Telling a connected
+     person to connect to the internet is how tonight's bug stayed hidden for hours. */
+  function netFail(msg, alt) {
+    var on = true;
+    try { on = (typeof navigator === 'undefined') || navigator.onLine !== false; } catch (e) { on = true; }
+    if (!on) return fail(msg, 'offline');
+    return fail(alt || 'Could not reach the account service. Check your connection and try again.', 'unreachable');
   }
   async function call(url, opts) {
     var res;
-    if (/\/documents\//.test(String(url))) {
-      var dh = devHeaders();
-      if (Object.keys(dh).length) opts = Object.assign({}, opts || {}, { headers: Object.assign({}, (opts && opts.headers) || {}, dh) });
-    }
-    try { res = await window.fetch(url, opts); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
+    try { res = await window.fetch(url, opts); } catch (e) { throw netFail('No internet connection. The app still works offline.'); }
     var data = {};
     try { data = await res.json(); } catch (e) { /* empty body */ }
     if (!res.ok) {
@@ -333,8 +343,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!id || !tok) throw fail('Confirm this device again.', 'device');
     var res, data = {}, auth = await token();
     try {
-      res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth }, devHeaders()), body: JSON.stringify(Object.assign({ deviceId: id, deviceToken: tok }, body || {})) });
-    } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
+      res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + auth }), body: JSON.stringify(Object.assign({ deviceId: id, deviceToken: tok }, body || {})) });
+    } catch (e) { throw netFail('No internet connection. The app still works offline.'); }
     /* The Worker is not deployed yet: 501, and a 404 because unknown routes answer 404. Both are the quiet state. */
     if (res.status === 501 || res.status === 404) throw fail('Telegram is not available yet.', 'notdeployed');
     try { data = await res.json(); } catch (e) { /* empty */ }
@@ -515,7 +525,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!cfg.otpUrl) throw fail('Could not send the email. Try again later.', 'nomail');
     var res, data = {};
     body = await tsBody(path, body);
-    try { res = await window.fetch(tsTarget(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch (e) { if (e && e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+    try { res = await window.fetch(tsTarget(path), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); } catch (e) { if (e && e.code) throw e; throw netFail('No internet connection. The app still works offline.'); }
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok || !data.ok) {
       if (res.status >= 500) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down');
@@ -549,12 +559,11 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
      Every call carries the trusted device pair (deviceId + deviceToken) the Worker requires. */
   async function deviceCall(path, body) {
     var res, data = {};
-    body = await tsBody(path, body);
-    /* Every route the device gate can be switched on for carries the pair as headers, so the client has one
-       shape to get right and the gate's flip needs no further client release. Callers that also put the pair in
-       the body keep doing so; the Worker accepts both. */
-    try { res = await window.fetch(tsTarget(path), { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, devHeaders()), body: JSON.stringify(body) }); }
-    catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+    body = Object.assign({}, devBody(), await tsBody(path, body) || {});
+    /* Every route the device gate can be switched on for carries the pair: headers for the native client, body
+       for the browser, because only the native client can send a custom header without a preflight. */
+    try { res = await window.fetch(tsTarget(path), { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }), body: JSON.stringify(body) }); }
+    catch (e) { if (e.code) throw e; throw netFail('No internet connection. The app still works offline.'); }
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok || !data.ok) {
       if (res.status >= 500) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down');
@@ -661,7 +670,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   async function listSub(sub) {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
     var res;
-    try { res = await window.fetch(docUrl(s.uid) + '/' + sub + '?pageSize=100', { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+    try { res = await window.fetch(docUrl(s.uid) + '/' + sub + '?pageSize=100', { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { if (e.code) throw e; throw netFail('No internet connection. The app still works offline.'); }
     if (res.status === 404) return [];
     var d = await res.json().catch(function () { return {}; });
     if (!res.ok) throw fail(mapError(d && d.error && d.error.status), '');
@@ -734,7 +743,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!cfg.otpUrl) throw fail('Could not send your message. Try again in a moment.', 'nomail');
     var res, data = {};
     try { res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + '/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: s.email, email: s.email, message: msg, lang: lang() }) }); }
-    catch (e) { throw fail('No internet connection. Your message is still here; send it when you are online.', 'offline'); }
+    catch (e) { throw netFail('No internet connection. Your message is still here; send it when you are online.'); }
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (res.status === 429) throw fail('Too many messages today. Try again tomorrow.', 'rate');
     if (!res.ok || !data.ok) throw fail('Could not send your message. Try again in a moment.', 'http');
@@ -788,7 +797,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   async function supportMessages() {
     var s = session(), res;
     var q = { structuredQuery: { from: [{ collectionId: 'support' }], where: { fieldFilter: { field: { fieldPath: 'uid' }, op: 'EQUAL', value: { stringValue: s.uid } } }, limit: 100 } };
-    try { res = await window.fetch(FS + encodeURIComponent(cfg.projectId) + '/databases/(default)/documents:runQuery', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(q) }); } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+    try { res = await window.fetch(FS + encodeURIComponent(cfg.projectId) + '/databases/(default)/documents:runQuery', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, body: JSON.stringify(q) }); } catch (e) { if (e.code) throw e; throw netFail('No internet connection. The app still works offline.'); }
     var d = await res.json().catch(function () { return []; });
     if (!res.ok || !Array.isArray(d)) throw fail('Something went wrong. Try again.', 'gen');
     return d.filter(function (r) { return r && r.document; }).map(function (r) { return plainDoc(r.document); });
@@ -810,7 +819,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     });
     await part('Profile', async function () {
       var resp;
-      try { resp = await window.fetch(docUrl(s.uid), { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { throw fail('No internet connection. The app still works offline.', 'offline'); }
+      try { resp = await window.fetch(docUrl(s.uid), { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { throw netFail('No internet connection. The app still works offline.'); }
       if (resp.status === 404) { out.push('  ' + t('Nothing saved.')); return; }
       var d = await resp.json().catch(function () { return {}; }); if (!resp.ok) throw fail(mapError(d && d.error && d.error.status), '');
       var pd = plainDoc(d), pr = null; try { pr = JSON.parse(pd.prefs || 'null'); } catch (e) { pr = null; }
@@ -865,7 +874,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   async function fetchRemote() {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
     var res;
-    try { res = await window.fetch(docUrl(s.uid), { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+    try { res = await window.fetch(docUrl(s.uid), { headers: { Authorization: 'Bearer ' + await token() } }); } catch (e) { if (e.code) throw e; throw netFail('No internet connection. The app still works offline.'); }
     if (res.status === 404) return null;
     var d = await res.json();
     if (!res.ok) throw fail(mapError(d && d.error && d.error.status), '');
@@ -966,8 +975,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!id || !tok) throw fail('Confirm this device again.', 'device');
     var res, data = {};
     try {
-      res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }, devHeaders()), body: JSON.stringify(Object.assign({ deviceId: id, deviceToken: tok }, body || {})) });
-    } catch (e) { if (e.code) throw e; throw fail('No internet connection. The app still works offline.', 'offline'); }
+      res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: Object.assign({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + await token() }), body: JSON.stringify(Object.assign({ deviceId: id, deviceToken: tok }, body || {})) });
+    } catch (e) { if (e.code) throw e; throw netFail('No internet connection. The app still works offline.'); }
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (res.status === 501 || res.status === 404) throw fail('This is not available right now. Try again later.', 'off');
     if (res.status === 401) throw fail('Sign in again.', 'auth');
@@ -1011,7 +1020,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (cfg.otpUrl) {
       var base = cfg.otpUrl.replace(/\/$/, ''), shRes, shJson = {};
       try { shRes = await window.fetch(base + '/share/list', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: '{}' }); }
-      catch (e) { throw fail('No internet connection. Your account is still here; press Delete my account again when you are online.', 'offline'); }
+      catch (e) { throw netFail('No internet connection. Your account is still here; press Delete my account again when you are online.'); }
       /* 404 and 501 are the Worker without the share routes: there is nothing to revoke. */
       if (shRes.status !== 404 && shRes.status !== 501) {
         try { shJson = await shRes.json(); } catch (e) { shJson = {}; }
@@ -1019,7 +1028,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
         for (var si = 0; si < items.length; si++) {
           var rv, rj = {};
           try { rv = await window.fetch(base + '/share/revoke', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + tk }, body: JSON.stringify({ id: items[si].id }) }); }
-          catch (e) { throw fail('No internet connection. Your account is still here; press Delete my account again when you are online.', 'offline'); }
+          catch (e) { throw netFail('No internet connection. Your account is still here; press Delete my account again when you are online.'); }
           try { rj = await rv.json(); } catch (e) { rj = {}; }
           /* 404 and 501 mean the route is not deployed. A bare 5xx means it is not answering at all: neither
              is a refusal, so the deletion goes on. A refusal that says so (403, or ok:false) means the link
@@ -1033,7 +1042,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     var del = async function (p) {
       var res;
       try { res = await window.fetch(p, { method: 'DELETE', headers: { Authorization: 'Bearer ' + tk } }); }
-      catch (e) { throw fail('No internet connection. Your account is still here; press Delete my account again when you are online.', 'offline'); }
+      catch (e) { throw netFail('No internet connection. Your account is still here; press Delete my account again when you are online.'); }
       if (res.status === 404) return;   /* already gone */
       if (!res.ok) throw fail('Your account is still here, but some data could not be deleted. Press Delete my account again to finish.', 'partial');
     };
@@ -1587,9 +1596,10 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   async function gateState() {
     var s = session(); if (!s) return 'login';
     try { if (sessionStorage.getItem('ts.gatepass') === '1') return 'ok'; } catch (e) { /* none */ }
-    try { await token(); } catch (e) { if (e.code === 'offline' || e.code === 'down') return withinGrace() ? 'ok' : (e.code === 'down' ? 'down' : 'offline'); var ex0 = ''; try { var sx = session(); ex0 = (sx && sx.email) || ''; } catch (e2) { /* none */ } signOut(); try { if (ex0) localStorage.setItem(EXKEY, ex0); } catch (e3) { /* none */ } return 'login'; }
-    try { if (!(await deviceTrusted())) return 'device'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline'; if (e.code === 'nodevice') return 'nodevice'; if (e.code === 'device' || e.code === 'auth') return 'device'; return 'unchecked'; }
-    if (!reviewAcct) { try { if (!(await isVerified())) return 'activate'; } catch (e) { if (e.code === 'offline' || e.code === 'down') return withinGrace() ? 'ok' : (e.code === 'down' ? 'down' : 'offline'); return 'activate'; } }
+    try { await token(); } catch (e) { if (e.code === 'offline' || e.code === 'down' || e.code === 'unreachable') return withinGrace() ? 'ok' : (e.code === 'down' ? 'down' : e.code === 'offline' ? 'offline' : 'unchecked'); var ex0 = ''; try { var sx = session(); ex0 = (sx && sx.email) || ''; } catch (e2) { /* none */ } signOut(); try { if (ex0) localStorage.setItem(EXKEY, ex0); } catch (e3) { /* none */ } return 'login'; }
+    try { if (!(await deviceTrusted())) return 'device'; } catch (e) { if (e.code === 'offline') return withinGrace() ? 'ok' : 'offline';
+      if (e.code === 'unreachable') return withinGrace() ? 'ok' : 'unchecked'; if (e.code === 'nodevice') return 'nodevice'; if (e.code === 'device' || e.code === 'auth') return 'device'; return 'unchecked'; }
+    if (!reviewAcct) { try { if (!(await isVerified())) return 'activate'; } catch (e) { if (e.code === 'offline' || e.code === 'down' || e.code === 'unreachable') return withinGrace() ? 'ok' : (e.code === 'down' ? 'down' : e.code === 'offline' ? 'offline' : 'unchecked'); return 'activate'; } }
     markOk(); return 'ok';
   }
   function lock(on) { var a = $('app'); if (a) { if (on) a.setAttribute('inert', ''); else a.removeAttribute('inert'); } }

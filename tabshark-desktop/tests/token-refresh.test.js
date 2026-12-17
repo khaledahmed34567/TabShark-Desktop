@@ -47,8 +47,9 @@ function boot() {
   w.eval(read('app.js')); w.eval(read('extras.js')); w.eval(read('cloud-config.js'));
   w.TABSHARK_CLOUD.otpUrl = 'https://api.test';
   w.TABSHARK_CLOUD.requireAccount = true;
-  /* an old id token that the service will reject, exactly as if an hour had passed */
-  w.eval(read('account.js').replace("var idToken = ''", "var idToken = 'STALE'"));
+  /* A token the module believes is still valid but the service rejects: that is the 401 path. The expiry has to be
+     set too, or the module refreshes before the first call and never exercises the retry. */
+  w.eval(read('account.js').replace("var idToken = '', idExp = 0;", "var idToken = 'STALE', idExp = Date.now() + 3600000;"));
   w.eval(read('i18n.js'));
   return { w, calls, counts: () => ({ tokenCalls, statusCalls }) };
 }

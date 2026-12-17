@@ -19,7 +19,11 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
      2. a token the service rejects is refreshed once through /v1/token and the call retried, because the
         service's tokens last exactly one hour and an older one answers 401 auth. Without this the person
         sees "sign in again" on a screen that could have kept working. */
-  var nativeFetch = window.fetch.bind(window), apiBase = AUTH, refreshing = null;
+  /* A page that has no fetch at all must still load: the wrapper falls back to a call that reports no connection
+     instead of throwing while the script is being evaluated. */
+  var nativeFetch = typeof window.fetch === 'function' ? window.fetch.bind(window)
+    : function () { return Promise.reject(Object.assign(new Error('no fetch'), { code: 'offline' })); };
+  var apiBase = AUTH, refreshing = null;
   function forceRefresh() {
     if (!refreshing) {
       refreshing = (async function () {

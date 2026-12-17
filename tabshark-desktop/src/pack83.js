@@ -76,7 +76,7 @@
 
   function switchTo(next, inPlace) {
     var v = norm(next) || (getLang() === 'ar' ? 'en' : 'ar');
-    var commit = function () { persist(v); if (v === 'ar') { applyArabic(); } label(); };
+    var commit = function () { persist(v); if (v === 'ar') { applyArabic(); } else { hideGate(); } label(); };
     if (inPlace) { commit(); return; }
     /* leaving the page is only safe once the open capture is stashed: the guard asks, and refuses to close it */
     var I = window.TabSharkI18n;

@@ -60,6 +60,9 @@ function fakeFirebase() {
   return { fetch, log, docs, setOld: v => { fb_old = v; }, setVerified: v => { verified = v; }, setOffline: v => { offline = v; }, setReview: v => { review = v; } };
 }
 
+/* The app syncs only on a trusted device (the gate runs that check on launch). A test that exercises
+   sync or the offers that wait for it gets there the same way, then counts from a clean request log. */
+async function trustDevice(A, fb) { await A.upload(); if (fb) fb.log.length = 0; }
 const OPEN_WINDOWS = [];
 test.after(() => { OPEN_WINDOWS.forEach(w => { try { w.close(); } catch (e) { /* ignore */ } }); });
 function boot(opts = {}) {
@@ -539,6 +542,7 @@ const docKey = fb => Object.keys(fb.docs)[0];
 test('saving a filter uploads it by itself, and only uploads', async () => {
   const { w, fb, A } = boot();
   await A.signUp('me@example.com', 'password123');
+  await trustDevice(A, fb);
   const X = w.TabSharkExtras.SavedFilters;
   X.add('dns'); X.add('tcp.port == 80');
   await tick(1800);
@@ -546,7 +550,7 @@ test('saving a filter uploads it by itself, and only uploads', async () => {
   assert.equal(patches.length, 1, 'two quick saves make one upload');
   assert.equal(JSON.stringify(JSON.parse(patches[0].body.fields.prefs.stringValue).filters), JSON.stringify(['tcp.port == 80', 'dns']));
   assert.ok(Number(w.localStorage.getItem('tabshark.sync.at')) > 0);
-  assert.equal(fb.log.filter(r => r.method === 'GET' && r.url.includes('firestore') && !r.url.includes('?')).length >= 1, true, 'it checks the cloud copy before writing');
+  assert.equal(fb.log.filter(r => r.method === 'GET' && r.url.includes('/v1/projects/') && !r.url.includes('?')).length >= 1, true, 'it checks the cloud copy before writing');
   assert.ok(!w.localStorage.getItem('tabshark.filters').includes('zzz'));
 });
 

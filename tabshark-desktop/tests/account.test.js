@@ -98,7 +98,7 @@ function boot(opts = {}) {
 test('CSP allows only the three Google endpoints and the script files exist', () => {
   const html = read('index.html');
   const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
-  assert.match(csp, /connect-src 'self' https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/firestore\.googleapis\.com https:\/\/\*\.workers\.dev https:\/\/api\.tabshark\.cv;/);
+  assert.match(csp, /connect-src 'self' https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/firestore\.googleapis\.com https:\/\/api\.tabshark\.cv;/);
   assert.ok(!/unsafe-eval/.test(csp) && /script-src 'self';/.test(csp));
   assert.ok(html.includes('account.js') && html.includes('cloud-config.js'));
   assert.equal(JSON.stringify(read('cloud-config.js').match(/apiKey: '([^']*)'/)[1]).length >= 2, true);

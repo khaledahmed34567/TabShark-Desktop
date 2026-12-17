@@ -10,7 +10,7 @@ const read = f => fs.readFileSync(path.join(SRC, f), 'utf8');
 const tick = ms => new Promise(r => setTimeout(r, ms));
 
 function fakeFirebase() {
-  const log = []; const users = {}; const docs = {}; let fb_old = false; let verified = false; let offline = false;
+  const log = []; const users = {}; const docs = {}; let fb_old = false; let verified = false; let offline = false; let review = false;
   const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
   const fetch = async (url, opts = {}) => {
     if (offline) throw new TypeError('network');
@@ -29,16 +29,29 @@ function fakeFirebase() {
     if (url.includes('accounts:sendOobCode')) return json(200, { email: body.email || 'x' });
     if (url.includes('accounts:lookup')) return json(200, { users: [{ emailVerified: verified }] });
     if (url.includes('accounts:delete')) return fb_old ? json(400, { error: { message: 'CREDENTIAL_TOO_OLD_LOGIN_AGAIN' } }) : json(200, {});
-    if (url.includes('securetoken.googleapis.com')) return json(200, { id_token: 'ID3', refresh_token: 'RT3', user_id: 'u0', expires_in: '3600' });
-    if (url.includes('firestore.googleapis.com')) {
+    if (url.includes('/v1/token')) return json(200, { id_token: 'ID3', refresh_token: 'RT3', user_id: 'u0', expires_in: '3600' });
+    if (url.includes('/v1/projects/')) {
       const key = url.split('?')[0];
       if (opts.method === 'PATCH') { docs[key] = { fields: body.fields }; return json(200, docs[key]); }
       if (opts.method === 'DELETE') { delete docs[key]; return json(200, {}); }
       return docs[key] ? json(200, docs[key]) : json(404, { error: { status: 'NOT_FOUND' } });
     }
+    if (url.includes('/device/status')) return json(200, { ok: true, trusted: !!(opts.body && JSON.parse(opts.body || '{}').deviceToken) || review });
+    if (url.includes('/device/send')) return json(200, { ok: true, masked: 'm***@example.com' });
+    if (url.includes('/device/check')) return json(200, { ok: true, deviceToken: 'DT1' });
+    if (url.includes('/device/revoke')) return json(200, { ok: true });
+    if (url.includes('/verify/send')) return json(200, { ok: true, masked: 'm***@example.com' });
+    if (url.includes('/verify/code')) { verified = true; return json(200, { ok: true }); }
+    if (url.includes('/reset/send')) return json(200, { ok: true, masked: 'm***@example.com' });
+    if (url.includes('/reset/confirm')) return json(200, { ok: true });
+    if (url.includes('/email/send')) return json(200, { ok: true, masked: 'm***@example.com' });
+    if (url.includes('/email/confirm')) return json(200, { ok: true });
+    if (url.includes('/share/list')) return json(200, { ok: true, items: [] });
+    if (url.includes('/share/revoke')) return json(200, { ok: true });
+    if (url.includes('/auth/signout')) return json(200, { ok: true });
     return json(500, {});
   };
-  return { fetch, log, docs, setOld: v => { fb_old = v; }, setVerified: v => { verified = v; }, setOffline: v => { offline = v; } };
+  return { fetch, log, docs, setOld: v => { fb_old = v; }, setVerified: v => { verified = v; }, setOffline: v => { offline = v; }, setReview: v => { review = v; } };
 }
 
 const OPEN_WINDOWS = [];
@@ -60,7 +73,7 @@ function boot(opts = {}) {
   const w = dom.window;
   w.eval(read('app.js')); w.eval(read('extras.js'));
   w.eval(read('cloud-config.js'));
-  w.TABSHARK_CLOUD.otpUrl = '';
+  w.TABSHARK_CLOUD.otpUrl = 'https://api.test';
   w.TABSHARK_CLOUD.requireAccount = !!opts.gate;
   w.TABSHARK_CLOUD.apiKey = opts.key === '' ? '' : (opts.key || 'TESTKEY');
   if (opts.pre) opts.pre(w);
@@ -72,7 +85,7 @@ function boot(opts = {}) {
 test('CSP allows only the three Google endpoints and the script files exist', () => {
   const html = read('index.html');
   const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
-  assert.match(csp, /connect-src https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/firestore\.googleapis\.com https:\/\/\*\.workers\.dev;/);
+  assert.match(csp, /connect-src 'self' https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/firestore\.googleapis\.com https:\/\/\*\.workers\.dev https:\/\/api\.tabshark\.cv;/);
   assert.ok(!/unsafe-eval/.test(csp) && /script-src 'self';/.test(csp));
   assert.ok(html.includes('account.js') && html.includes('cloud-config.js'));
   assert.equal(JSON.stringify(read('cloud-config.js').match(/apiKey: '([^']*)'/)[1]).length >= 2, true);
@@ -90,7 +103,7 @@ test('sign up stores a session, sends the verification email, and sign out clear
   const s = await A.signUp(' me@example.com ', 'password123');
   assert.equal(s.email, 'me@example.com');
   assert.ok(!fb.log.some(r => r.url.includes('sendOobCode')), 'Firebase default mail is never triggered');
-  assert.equal(JSON.parse(w.localStorage.getItem('tabshark.session')).refreshToken, 'RT1');
+  assert.equal(JSON.parse(w.localStorage.getItem('ts.session')).refreshToken, 'RT1');
   A.signOut(); assert.equal(A.session(), null);
 });
 
@@ -164,7 +177,7 @@ test('expired id token is refreshed with the refresh token', async () => {
   try { await A.upload(); } finally { w.Date.now = real; }
   const r = fb.log.find(x => x.url.includes('securetoken'));
   assert.match(r.body, /grant_type=refresh_token&refresh_token=RT1/);
-  assert.equal(JSON.parse(w.localStorage.getItem('tabshark.session')).refreshToken, 'RT3');
+  assert.equal(JSON.parse(w.localStorage.getItem('ts.session')).refreshToken, 'RT3');
 });
 
 test('delete account removes the cloud document and the sign-in, then signs out', async () => {
@@ -255,7 +268,7 @@ test('without otpUrl the device check is skipped and the dialog shows the code f
 });
 test('shipped config: public web key, project and the live OTP Worker address are set; no secrets', () => {
   const c = read('cloud-config.js');
-  assert.match(c, /otpUrl: 'https:\/\/tabshark-otp\.[a-z0-9-]+\.workers\.dev'/); assert.match(c, /AIza[\w-]{35}/); assert.ok(!/secret|private|brevo|service/i.test(c.replace(/not from hiding them/, '')));
+  assert.match(c, /otpUrl: TS_API_BASE/); assert.match(c, /var TS_API_BASE = 'https:\/\/api\.tabshark\.cv'/); assert.match(c, /AIza[\w-]{35}/); assert.ok(!/secret|private|brevo|service/i.test(c.replace(/not from hiding them/, '')));
 });
 
 const $ = (w, id) => w.document.getElementById(id);
@@ -288,7 +301,7 @@ test('gate: a bad phone is refused; phone is optional', async () => {
   await A.signUpFull('q@example.com', 'password123', { name: 'A', phone: '', consent: false });
 });
 test('gate: an existing signed-in, verified user passes on launch; signing out brings the gate back', async () => {
-  const { w, A, fb } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' })); } });
+  const { w, A, fb } = boot({ gate: true, pre: w => { w.localStorage.setItem('ts.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' })); } });
   fb.setVerified(true); await tick(80);
   assert.equal($(w, 'xgate'), null, 'no gate when the session is valid');
   w.document.getElementById('xb-account').click(); await tick(60);
@@ -296,13 +309,13 @@ test('gate: an existing signed-in, verified user passes on launch; signing out b
   assert.ok($(w, 'xgate'), 'gate is back after sign-out'); assert.equal(A.session(), null);
 });
 test('gate: a new device must pass the emailed code before the app opens', async () => {
-  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' })); w.TABSHARK_CLOUD.otpUrl = 'https://x.example.workers.dev'; const base = w.fetch; w.fetch = async (u, o) => String(u).startsWith('https://x.example') ? { ok: true, status: 200, json: async () => ({ ok: true, trusted: false }) } : base(u, o); } });
+  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('ts.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' })); w.TABSHARK_CLOUD.otpUrl = 'https://x.example.workers.dev'; const base = w.fetch; w.fetch = async (u, o) => String(u).startsWith('https://x.example') ? { ok: true, status: 200, json: async () => ({ ok: true, trusted: false }) } : base(u, o); } });
   await tick(80);
   assert.ok($(w, 'xgate') && $(w, 'xg-code') && $(w, 'xg-dsend'), 'device code screen'); assert.ok($(w, 'app').hasAttribute('inert'));
 });
 test('gate offline: first launch is blocked with a clear message; a recently verified device keeps working', async () => {
   const off = w => { w.fetch = async () => { throw new TypeError('network'); }; };
-  const sess = w => w.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' }));
+  const sess = w => w.localStorage.setItem('ts.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' }));
   let b = boot({ gate: true, pre: off }); await tick(60);
   assert.match($(b.w, 'xgate').textContent, /Welcome back/);
   $(b.w, 'xg-email').value = 'a@example.com'; $(b.w, 'xg-pass').value = 'password123'; submit(b.w, $(b.w, 'xgate').querySelector('form')); await tick(60);
@@ -327,7 +340,7 @@ test('verification mail request goes to the Worker with the user token', async (
 });
 
 test('gate: an account whose email is not activated is held on the activation screen until the link is opened', async () => {
-  const { w, fb } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' })); } });
+  const { w, fb } = boot({ gate: true, pre: w => { w.localStorage.setItem('ts.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' })); } });
   await tick(80);
   assert.ok($(w, 'xgate') && $(w, 'xg-act') && $(w, 'xg-resend'), 'activation screen'); assert.match($(w, 'xgate').textContent, /Activate your email/); assert.ok($(w, 'app').hasAttribute('inert'));
   $(w, 'xg-act').click(); await tick(60); assert.match($(w, 'xgate').textContent, /not activated yet/); assert.ok($(w, 'xgate'));
@@ -341,7 +354,7 @@ test('gate: sign-in / create account tabs, show password, and the brand panel ar
   $(w, 'xg-toggle').click(); await tick(10); assert.equal($(w, 'xg-tab-cur').textContent, 'Create account'); assert.match($(w, 'xgate').textContent, /Create your free account/); assert.equal($(w, 'xg-extra').hidden, false);
 });
 test('gate: the store-review account (Worker says review:true) opens without a saved token, a code or activation', async () => {
-  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'store-review@tabshark.qd.je', refreshToken: 'RT' })); w.TABSHARK_CLOUD.otpUrl = 'https://x.example.workers.dev'; const base = w.fetch; w.fetch = async (u, o) => String(u).includes('/device/status') ? { ok: true, status: 200, json: async () => ({ ok: true, trusted: true, review: true }) } : base(u, o); } });
+  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('ts.session', JSON.stringify({ uid: 'u0', email: 'store-review@tabshark.qd.je', refreshToken: 'RT' })); w.TABSHARK_CLOUD.otpUrl = 'https://x.example.workers.dev'; const base = w.fetch; w.fetch = async (u, o) => String(u).includes('/device/status') ? { ok: true, status: 200, json: async () => ({ ok: true, trusted: true, review: true }) } : base(u, o); } });
   await tick(100); assert.equal($(w, 'xgate'), null, 'no gate for the review account'); assert.ok(!$(w, 'app').hasAttribute('inert'));
 });
 
@@ -433,7 +446,7 @@ test('device id: when storage is blocked there is no shared fallback id, and ver
 });
 
 test('gate: a Worker outage says the device cannot be checked, not that a code is needed', async () => {
-  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: false, status: 500, json: async () => ({}) })); } });
+  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('ts.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: false, status: 500, json: async () => ({}) })); } });
   await tick(150);
   const txt = $(w, 'xgate').textContent;
   assert.match(txt, /can't check this device right now/);
@@ -442,14 +455,14 @@ test('gate: a Worker outage says the device cannot be checked, not that a code i
 });
 
 test('gate: a Worker that says the device is not trusted still shows the code step (positive control)', async () => {
-  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: false }) })); } });
+  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('ts.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: false }) })); } });
   await tick(150);
   assert.match($(w, 'xgate').textContent, /6-digit code|Confirm your sign-in|code/i);
   assert.doesNotMatch($(w, 'xgate').textContent, /can't check this device/);
 });
 
 test('verified(): false before the device check, true after the Worker trusts it, false again after sign out', async () => {
-  const { w, A } = boot({ pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: true }) })); } });
+  const { w, A } = boot({ pre: w => { w.localStorage.setItem('ts.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: true }) })); } });
   assert.equal(A.verified(), false);
   await A.deviceTrusted();
   assert.equal(A.verified(), true);
@@ -458,7 +471,7 @@ test('verified(): false before the device check, true after the Worker trusts it
 });
 
 test('explain and share offers wait for the device check', async () => {
-  const { w, A } = boot({ pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: true }) })); } });
+  const { w, A } = boot({ pre: w => { w.localStorage.setItem('ts.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: true }) })); } });
   for (const f of ['explain.js', 'share.js', 'share-summary.js']) {
     const src = read(f);
     assert.ok(src.indexOf('A.verified') >= 0, f + ' checks verified()');
@@ -921,7 +934,7 @@ test('sign-in: a wrong password still says wrong password (positive control for 
 });
 
 test('gate: a suspended account service at startup says the service is down, not that a password is wanted', async () => {
-  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.fetch = suspendedFetch(); } });
+  const { w } = boot({ gate: true, pre: w => { w.localStorage.setItem('ts.session', SESSION); w.fetch = suspendedFetch(); } });
   await tick(150);
   const txt = $(w, 'xgate').textContent;
   assert.match(txt, /The account service is not available right now/);
@@ -930,7 +943,7 @@ test('gate: a suspended account service at startup says the service is down, not
 });
 
 test('gate: the same message is Arabic on the Arabic interface', async () => {
-  const { w } = boot({ gate: true, lang: 'ar', pre: w => { w.localStorage.setItem('tabshark.session', SESSION); w.fetch = suspendedFetch(); } });
+  const { w } = boot({ gate: true, lang: 'ar', pre: w => { w.localStorage.setItem('ts.session', SESSION); w.fetch = suspendedFetch(); } });
   await tick(150);
   assert.match($(w, 'xgate').textContent, /خدمة الحساب غير متاحة الآن/);
 });
@@ -1025,7 +1038,7 @@ test('the code box on both sign-in code screens is inside .xform, so it gets the
   assert.ok(inp.closest('.xform'), 'the account code box sits in .xform, like every other form in the app');
 
   const g = boot({ gate: true, pre: w2 => {
-    w2.localStorage.setItem('tabshark.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' }));
+    w2.localStorage.setItem('ts.session', JSON.stringify({ uid: 'u0', email: 'old@example.com', refreshToken: 'RT' }));
     w2.TABSHARK_CLOUD.otpUrl = 'https://x.example.workers.dev';
     const base = w2.fetch;
     w2.fetch = async (u, o) => String(u).startsWith('https://x.example') ? { ok: true, status: 200, json: async () => ({ ok: true, trusted: false }) } : base(u, o);

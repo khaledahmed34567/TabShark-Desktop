@@ -327,6 +327,10 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     var c = cleanCode(code);
     if (c.length !== 6) throw fail('Enter the 6-digit code from the email.', 'wrong');
     await deviceCall('/verify/code', { code: c });
+    /* The signed-in token carries the verified flag it was minted with, and the Worker reads that flag on the
+       routes that need a verified email (community, shares, AI). Activation changes the account, not the token
+       already in hand, so the old one is dropped here: the next call mints a token that says verified. */
+    idToken = ''; idExp = 0;
     if (!(await isVerified())) throw fail('Email not activated yet. Enter the code from the email.', 'unverified');
     return true;
   }
@@ -740,13 +744,19 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     var msg = String(text || '').trim();
     if (msg.length < 10) throw fail('Write a little more so we can help: at least 10 characters.', 'short');
     if (msg.length > 3000) throw fail('That is longer than 3000 characters. Please shorten it, or send it in two parts.', 'long');
-    if (!cfg.otpUrl) throw fail('Could not send your message. Try again in a moment.', 'nomail');
+    if (!cfg.otpUrl) throw fail('Could not send your message.', 'nomail');
     var res, data = {};
-    try { res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + '/contact', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: s.email, email: s.email, message: msg, lang: lang() }) }); }
+    /* /contact only takes mail from a signed-in caller now, so the person's own token travels with the message.
+       A session that has ended is a session problem and is reported as one: telling someone to try again in a
+       moment on a request that will fail every time sends them round a loop that never ends. */
+    var hdr = { 'Content-Type': 'application/json' };
+    try { hdr.Authorization = 'Bearer ' + await token(); } catch (e0) { throw fail('Your session ended. Sign in again, then send your message.', 'auth'); }
+    try { res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + '/contact', { method: 'POST', headers: hdr, body: JSON.stringify({ name: s.email, email: s.email, message: msg, lang: lang() }) }); }
     catch (e) { throw netFail('No internet connection. Your message is still here; send it when you are online.'); }
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (res.status === 429) throw fail('Too many messages today. Try again tomorrow.', 'rate');
-    if (!res.ok || !data.ok) throw fail('Could not send your message. Try again in a moment.', 'http');
+    if (res.status === 401 || res.status === 403) throw fail('Your session ended. Sign in again, then send your message.', 'auth');
+    if (!res.ok || !data.ok) throw fail(res.status >= 500 ? 'The support service is not available right now. Try again in a few minutes.' : 'Could not send your message.', 'http');
     return { ok: true, email: s.email, receipt: !!data.receipt };
   }
   /* ---- Download my data: a plain text file of what the service holds for this account, read with the person's own sign-in. ---- */
@@ -1403,7 +1413,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       return run(el, btn, isVerified).then(setVer, function (e) {
         ver.textContent = t('Could not check right now.'); ver.className = 'xver warn';
         el.querySelector('#xa-send').hidden = false; el.querySelector('#xa-check').hidden = false;
-        if (!e || e.code === 'offline' || e.code === 'net') msg(el, t('No internet connection. The app still works offline.'), false);
+        var off = false; try { off = navigator.onLine === false; } catch (x) { off = false; }
+        if (off) msg(el, t('No internet connection. The app still works offline.'), false);
       });
     };
     el.querySelector('#xa-check').addEventListener('click', check);
@@ -1902,7 +1913,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (window.TabSharkI18n && window.TabSharkI18n.switchNow) { window.TabSharkI18n.switchNow(want, apply); return; }
     apply(); try { location.reload(); } catch (e) { /* none */ }
   }
-  window.TabSharkAccount = { switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

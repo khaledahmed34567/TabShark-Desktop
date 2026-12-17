@@ -967,7 +967,7 @@ test('support message: empty or too short never reaches the network, a long one 
   const calls = []; A.cfg.otpUrl = 'https://x.example.workers.dev';
   const inner = w.fetch;
   w.fetch = async (u, o = {}) => {
-    if (String(u).startsWith(A.cfg.otpUrl)) { calls.push({ p: String(u).slice(A.cfg.otpUrl.length), b: JSON.parse(o.body) }); return { ok: true, status: 200, json: async () => ({ ok: true, receipt: true }) }; }
+    if (String(u).startsWith(A.cfg.otpUrl)) { calls.push({ p: String(u).slice(A.cfg.otpUrl.length), b: JSON.parse(o.body), h: o.headers || {} }); return { ok: true, status: 200, json: async () => ({ ok: true, receipt: true }) }; }
     return inner(u, o);
   };
   await assert.rejects(A.sendSupport('   '), /at least 10 characters/);
@@ -982,6 +982,8 @@ test('support message: empty or too short never reaches the network, a long one 
   assert.equal(c.b.email, 'me@example.com'); assert.equal(c.b.name, 'me@example.com');
   assert.equal(c.b.lang, 'ar', 'the language the person is reading in goes with the message');
   assert.match(c.b.message, /DNS chip/);
+  /* /contact only takes mail from a signed-in caller: the message carries the person's own token */
+  assert.match(String(c.h.Authorization || c.h.authorization || ''), /^Bearer /, 'the support message is sent as the signed-in person');
   assert.equal(r.email, 'me@example.com');
 });
 test('support message: offline keeps the words, a rate limit says so, and a server fault is not blamed on the person', async () => {
@@ -995,6 +997,7 @@ test('support message: offline keeps the words, a rate limit says so, and a serv
     if (String(u).startsWith(A.cfg.otpUrl)) {
       if (mode === 'offline') throw new TypeError('network');
       if (mode === 'rate') return { ok: false, status: 429, json: async () => ({ ok: false, error: 'rate' }) };
+      if (mode === 'auth') return { ok: false, status: 403, json: async () => ({ ok: false, error: 'auth_required' }) };
       return { ok: false, status: 500, json: async () => ({ ok: false }) };
     }
     return inner(u, o);
@@ -1003,7 +1006,10 @@ test('support message: offline keeps the words, a rate limit says so, and a serv
   mode = 'rate';
   await assert.rejects(A.sendSupport('It stopped reading my capture after the update.'), /Too many messages today/);
   mode = 'boom';
-  await assert.rejects(A.sendSupport('It stopped reading my capture after the update.'), /Try again in a moment/);
+  await assert.rejects(A.sendSupport('It stopped reading my capture after the update.'), /not available right now/);
+  /* a 403 fails the same way every time, so it says what to do instead of asking for another try */
+  mode = 'auth'; setOnline(w, true);
+  await assert.rejects(A.sendSupport('It stopped reading my capture after the update.'), e => e.code === 'auth' && /Sign in again/.test(e.message));
 });
 test('support message: signed out, it asks for a sign-in instead of posting an anonymous message', async () => {
   const { A } = boot();
@@ -1156,4 +1162,19 @@ test('the code box on both sign-in code screens is inside .xform, so it gets the
   const gin = g.w.document.getElementById('xg-code');
   assert.ok(gin, 'the gate shows the code box');
   assert.ok(gin.closest('.xform'), 'the gate code box sits in .xform too');
+});
+
+/* The signed-in token says whether the email was verified when it was minted, and the Worker reads that flag on
+   the routes that need a verified email. Activation changes the account, not the token already in hand, so the
+   client drops the old token: the next call must mint a fresh one instead of keeping the unverified one. */
+test('activation re-mints the token so verified-only routes are not sent a stale one', async () => {
+  const { fb, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  await A.checkVerifyCode('123456');
+  const iVerify = fb.log.findIndex(r => r.url.includes('/verify/code'));
+  const iMint = fb.log.findIndex((r, i) => i > iVerify && r.url.includes('/v1/token'));
+  assert.ok(iMint > iVerify, 'a token is minted after the code is confirmed');
+  await A.workerCall('/share/list', {});
+  const call = fb.log.filter(r => r.url.includes('/share/list')).pop();
+  assert.equal(call.auth, 'Bearer ID3', 'the verified route carries the freshly minted token, not the sign-up one');
 });

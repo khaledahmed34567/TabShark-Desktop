@@ -180,7 +180,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'Wait a minute before asking for another code.': 'انتظر دقيقة قبل طلب رمز آخر.', 'This is not available right now. Try again later.': 'هذا غير متاح الآن. حاول لاحقاً.',
     'Email changed. Sign in again with the new address. We also told the old address about the change.': 'تم تغيير البريد. سجّل الدخول مجدداً بالعنوان الجديد. وأخبرنا العنوان القديم بالتغيير أيضاً.',
     'Enter the 6-digit code.': 'اكتب الرمز المكوّن من 6 أرقام.',
-    'Please wait...': 'يرجى الانتظار...', 'Close': 'إغلاق', 'Cancel': 'إلغاء', 'Yes, delete': 'نعم، احذف'
+    'Please wait...': 'يرجى الانتظار...', 'Close': 'إغلاق', 'Cancel': 'إلغاء', 'Yes, delete': 'نعم، احذف', 'Continue with GitHub': 'المتابعة باستخدام GitHub', 'Open GitHub and enter this code:': 'افتح GitHub واكتب هذا الرمز:', 'Open GitHub': 'افتح GitHub', 'Code expired, start again': 'انتهت صلاحية الرمز، ابدأ من جديد', 'Could not start GitHub sign-in. Try again.': 'تعذر بدء تسجيل الدخول بـ GitHub. حاول مرة أخرى.',
   };
   var t = function (s) { return lang() === 'ar' && AR[s] ? AR[s] : s; };
   var esc = function (s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
@@ -267,6 +267,80 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     try { var em = String(d.email || email || '').trim(); if (em) localStorage.setItem('tabshark.email', em); } catch (e) { /* none */ }
   }
   function lastEmail() { try { return localStorage.getItem('tabshark.email') || ''; } catch (e) { return ''; } }
+
+  /* ---- GitHub sign-in (desktop) ------------------------------------------------------------------
+     The desktop app uses GitHub's device flow: the app asks the worker for a code, the person types it
+     on GitHub in their own browser, and the app polls until the worker says it is done. Nothing secret
+     ships inside the bundle, there is no redirect URI to register and no local listener to leave open.
+     The worker returns the same auth body the password login returns, so everything after this point
+     (refresh, device status, the document calls) works without knowing which door was used. ---- */
+  function ghHdr() {
+    var hdr = { 'Content-Type': 'application/json' };
+    try { if (desktopClient() && cfg.clientHeader && cfg.clientHeader.name) hdr[cfg.clientHeader.name] = cfg.clientHeader.value; } catch (e) { /* none */ }
+    return hdr;
+  }
+  async function ghPost(path, body) {
+    if (!cfg.otpUrl) throw fail('Could not start GitHub sign-in. Try again.', 'nomail');
+    var res, data = {};
+    try { res = await window.fetch(cfg.otpUrl.replace(/\/$/, '') + path, { method: 'POST', headers: ghHdr(), body: JSON.stringify(body || {}) }); }
+    catch (e) { throw netFail('No internet connection. The app still works offline.'); }
+    try { data = await res.json(); } catch (e) { /* empty */ }
+    if (res.status >= 500) throw fail('The account service is not available right now. Try again in a few minutes.', 'down');
+    return { status: res.status, data: data || {} };
+  }
+  async function githubStart() {
+    var r = await ghPost('/auth/github/device/start', { deviceId: deviceId(), label: deviceLabel() });
+    var d = r.data;
+    if (r.status >= 400 || !d.ok || !d.poll || !d.user_code) throw fail('Could not start GitHub sign-in. Try again.', d.error || 'http');
+    return d;
+  }
+  async function githubPoll(poll, devId) {
+    var r = await ghPost('/auth/github/device/poll', { poll: poll, deviceId: devId });
+    var d = r.data;
+    if (d.ok && d.auth && d.auth.localId) {
+      adopt(d.auth, d.auth.email);
+      try { if (d.auth.deviceToken) localStorage.setItem(devTokKey(d.auth.localId), d.auth.deviceToken); } catch (e) { /* session only */ }
+      devOk = true; needCode(false);
+      return { done: true };
+    }
+    return { done: false, status: String(d.status || 'pending'), interval: Number(d.interval) || 0 };
+  }
+  function ghOpen(url) {
+    url = String(url || '');
+    if (!/^https:\/\//i.test(url)) return;
+    try { if (window.tabshark && window.tabshark.openExternal) { window.tabshark.openExternal(url); return; } } catch (e) { /* fall through */ }
+    try { window.open(url, '_blank', 'noopener'); } catch (e) { /* none */ }
+  }
+  async function githubFlow(el, btn) {
+    var box = el.querySelector('#xg-gh-box'), stop = false, timer = null;
+    btn.disabled = true;
+    try {
+      var st = await githubStart();
+      box.hidden = false;
+      box.innerHTML = '<p class="xnote">' + esc(t('Open GitHub and enter this code:')) + '</p>' +
+        '<p class="xg-code" dir="ltr"><b>' + esc(st.user_code) + '</b></p>' +
+        '<div class="xrow"><button class="btn primary" id="xg-gh-open" type="button">' + esc(t('Open GitHub')) + '</button>' +
+        '<button class="btn ghost" id="xg-gh-stop" type="button">' + esc(t('Cancel')) + '</button></div>';
+      box.querySelector('#xg-gh-open').addEventListener('click', function () { ghOpen(st.verification_uri); });
+      box.querySelector('#xg-gh-stop').addEventListener('click', function () { stop = true; box.hidden = true; btn.disabled = false; });
+      ghOpen(st.verification_uri);
+      var interval = Math.max(5, Number(st.interval) || 5);
+      var deadline = Date.now() + (Number(st.expires_in) || 900) * 1000;
+      while (!stop && Date.now() < deadline) {
+        await new Promise(function (r) { timer = setTimeout(r, interval * 1000); });
+        if (stop) return;
+        var r2 = await githubPoll(st.poll, deviceId());
+        if (r2.done) { box.hidden = true; gate(); return; }
+        if (r2.status === 'slow_down') interval += 5;
+        else if (r2.status === 'expired') { msg(el, t('Code expired, start again'), false); break; }
+        else if (r2.status === 'denied') { msg(el, t('Cancelled'), false); break; }
+      }
+      if (!stop) { box.hidden = true; btn.disabled = false; }
+    } catch (e) {
+      box.hidden = true; btn.disabled = false;
+      msg(el, (e && e.message) ? e.message : t('Could not start GitHub sign-in. Try again.'), false);
+    } finally { if (timer) clearTimeout(timer); }
+  }
   /* An expired session used to look like a first visit: the gate said "Welcome back" and nothing
      explained why syncing stopped. Note that the session ended, say so once on the gate, then forget it. */
   var EXKEY = 'ts.expired';
@@ -1683,9 +1757,11 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       '<label>' + esc(t('Phone number (optional)')) + '<input id="xg-phone" type="tel" maxlength="20" autocomplete="tel" dir="ltr"></label>' +
       '<label class="xcheck"><input id="xg-consent" type="checkbox"> <span>' + esc(t('I agree to join the TabShark app channel (news and updates). You can change this later.')) + '</span></label></div>' +
       '<button class="btn primary xg-go" id="xg-in" type="submit">' + esc(t(up ? 'Create account' : 'Sign in')) + '</button>' +
-      (up ? '' : '<button class="mini" id="xg-forgot" type="button">' + esc(t('Forgot password?')) + '</button>') + '<div class="xmsg" role="status"></div></form>' + NOTE(),
+      (up ? '' : '<button class="mini" id="xg-forgot" type="button">' + esc(t('Forgot password?')) + '</button>') + '<div class="xmsg" role="status"></div></form>' + (desktopClient() ? '<div class="xg-alt"><button class="btn ghost xg-gh" id="xg-gh" type="button">' + esc(t('Continue with GitHub')) + '</button></div><div class="xg-gh-box" id="xg-gh-box" hidden></div>' : '') + NOTE(),
       up ? 'Create your free account' : 'Welcome back', up ? 'It takes a minute. Then open any capture.' : 'Sign in to your TabShark account.');
     var email = el.querySelector('#xg-email'), pass = el.querySelector('#xg-pass'), go = el.querySelector('#xg-in');
+    var ghBtn = el.querySelector('#xg-gh');
+    if (ghBtn) ghBtn.addEventListener('click', function () { githubFlow(el, ghBtn); });
     if (up && tabKeep) {
       var kn = el.querySelector('#xg-name'), kp = el.querySelector('#xg-phone');
       if (kn && tabKeep.name) kn.value = tabKeep.name;
@@ -1911,7 +1987,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (window.TabSharkI18n && window.TabSharkI18n.switchNow) { window.TabSharkI18n.switchNow(want, apply); return; }
     apply(); try { location.reload(); } catch (e) { /* none */ }
   }
-  window.TabSharkAccount = { switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

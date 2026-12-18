@@ -154,3 +154,21 @@ Blocked
 - Nothing submitted. Browser lease released; Partner Center login stays saved in config-b.
 
 Screenshots of the app for the morning report: /workspace/run/win-0*.png
+
+## 18 Dec 18:42 — Submission 19 submitted and in certification; test artifacts cleaned up
+
+Submitted
+- Package TabShark-Store.appx v1.3.0.0 X64, 120,764,981 bytes, sha256 ad7fc0767ab91212e26db8adf3fd43919f3037b791dd2dc21cd09b47b7faa0d7, from db0d4bc.
+- Partner Center: "Update in certification", "Product update: In certification (Submission 19: Last modified on 12/18/2026)", pipeline Pre-processing -> Certification -> Publishing.
+- The 1.2.0 package was auto-removed on save (higher version supports the same customers); two stale paused rows from earlier failed uploads were deleted first.
+- Listing: description untouched; "What's new" = the 1.3.0 notes with GitHub sign-in named; privacy policy field = the 1.1 document (sha256 dcbbdf7b...e1b6); support URL left as contact@sarmad.qd.je.
+
+Why the upload had been failing, for the record
+- The page uploads the appx to gamesingestion2.blob.core.windows.net in six ~20 MB block PUTs. Earlier attempts left one block pending with zero bytes for minutes, no timeout, no error, and the page's Retry recovered one stalled block but never the last. 83% in the UI was exactly 5 of 6 blocks. The sixth attempt, from a fresh page with a single unbroken fetch of the file and an in-page hash check, landed all six.
+
+Cleanup
+- Deleted the TabShark account created by the GitHub sign-in (uid b407091dac4bbbf987eae1a3491b, tabsharkapp@gmail.com) from inside the app; the app's delete revokes shared links, profile, devices and the sign-in record. Session cleared, no error. Not re-verified server-side, since checking would recreate the account.
+- Revoked the TabShark OAuth authorization on the tabsharkapp GitHub account; GitHub confirmed "TabShark has been revoked from your account." The OAuth app registration itself stays (lane-owned).
+- No email was sent; no new accounts created. Browser lease released and reported.
+
+Screenshots for the morning report: /workspace/run/win-0*.png (gate with GitHub button, code screen, GitHub-signed-in account panel, email-code signed-in account panel).

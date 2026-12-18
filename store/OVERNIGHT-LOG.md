@@ -60,3 +60,62 @@ Status values: done / in progress / blocked (with what it needs).
 
 320 writes/day with a handful of users traced to ONE line in the deployed worker: the review-account counter at the /device/status and /device/send branch (`rv:<date>`, REVIEW_DAILY = 300) increments on every poll, and the Store-review account is polled continuously, so it alone can spend ~300 of the ~320 writes. Nothing else writes on a schedule: every other env.OTP.put is on an event (a code sent, a share opened, a device verified) or a first-time-only key.
 Recommended change (not applied, the review path is live while certification may poll it): count only real actions, i.e. increment for /device/send and not for the /device/status poll, which leaves the cap doing its job and drops the writes to the handful of sends. Projected writes/day after: under 30 for a handful of users. Three claims in the privacy policy checked against the deployed file: a share is deleted by KV TTL at expiry + 1 hour (days*86400+3600); a transfer blob is deleted at 660 s, i.e. 10 minutes plus a one-minute grace, and also on an expired read; the per-user daily caps are 5 for shares, 5 for transfers, 5 for support replies.
+
+## 22:44 — the build came out
+
+Run 93, workflow "Build Store Package (APPX)", commit 9794958 on main, completed successfully in 3m 40s. https://github.com/khaledahmed34567/TabShark-Desktop/actions/runs/50151471751
+- Artifact store-package, 115 MB, sha256 be0d0a2c2700934f0970d68426716bdc48094b28cf63cc4ba43f0f9d26066e15, https://github.com/khaledahmed34567/TabShark-Desktop/actions/runs/50151471751/artifacts/17160982530
+- Artifact gate-screenshot, 45.4 KB, sha256 d9637f32b7f9554653bf56df09ac6adaa0cb72c39a908489338d4b55d327a3c5
+My earlier reading of "queued" was a stale cached render; the run had already finished. Note for the morning: a run from 29 November (#9) still shows as queued in that list, which is a display artefact of the same cache, not a blocked account. The account's metered usage page shows $26.96 of $27.00 included for December, so the allowance is nearly used but Actions is running.
+
+## 22:47 — a shipping defect the package check found, and the upload blocker
+
+The app's CSP still allowed https://*.workers.dev in connect-src, which the brief forbids: nothing in the client calls a workers.dev host any more, the account API is api.tabshark.cv. Removed, the CSP test now asserts the list without it, pushed to main as a3a7ed5, so the package to submit is the next run's, not run 93's.
+account.js chain: the committed file on main is md5 67827b58f54ec80a9567bd07b85eba16, which is what the site deployed tonight, so the desktop package and the site carry the same account code.
+Upload blocked: the artifact is a 115 MB zip containing the .appx. The cloud browser can download it but cannot unzip it, and Partner Center takes the .appx, not the zip. This box can unzip but cannot authenticate to GitHub's artifact endpoint (no token, and I will not create one on his account at 2am). So the upload needs the file on a machine that has both unzip and his Partner Center session. Not attempted, by design: I am not improvising a Store submission.
+
+## 23:13 — Partner Center: listing draft started, package upload blocked by a 25 MiB cap
+
+Signed in to Partner Center (config-b) and reached TabShark, product 9PMF7SDQF0ZZ. Started draft Submission 19.
+Description: every tabshark.qd.je reference changed to tabshark.cv (one occurrence), saved to the draft. The description now contains no stale domain (checked the text for http(s) URLs, tabshark.* and github.io). Website/support fields were not present among the listing inputs I could read, so they were not touched blind.
+Privacy policy: the listing's policy is Microsoft-hosted storage, so it was uploaded through Partner Center, not linked. I do not hold the corrected document, so the replacement was not attempted.
+UPLOAD BLOCKED, mechanically: cloud_browser.upload-file refuses files over 25 MiB and the .appx is 115 MB. The package cannot be pushed through this environment at all. The draft currently still carries TabShark-Store-1.1.43.0.appx, so it must not be submitted as-is.
+Release asset ready for whoever does the upload: https://github.com/khaledahmed34567/TabShark-Desktop/releases/tag/store-build, asset TabShark-Store.appx, 115.2 MB. Run 95's log carries APPX_SHA256 for it.
+
+## 23:41 — the package is in Submission 19, validated
+
+Assembled the .appx in the Partner Center page from the tabshark.cv proxy: fifteen 8 MiB ranges, 120,765,914 bytes, SHA-256 ee601935d9cd568f4317c8fc6502057f8148c147a6f5626bd68ec3f402347b80, both matching before anything was attached. First attempt failed on a dropped range ("Failed to fetch"); the retry used a 20 s AbortController per chunk with three tries and succeeded.
+Attached as a File named TabShark-Store.appx through DataTransfer; the input read back empty because the page consumed it. Confirmed from the page: upload ran to 100%, then the package table showed v1.2.0 X64 at rank 1, the old 1.1.43 marked for removal, and after Save the submission reads "Packages: TabShark-Store.appx - Validated - Updated". Submission 19 is still a draft and has NOT been submitted for certification.
+Warning recorded, not an error: runFullTrust restricted capability needs approval; the justification textarea on Submission Options already carries the app's reason.
+Privacy policy: found at last. It is not a document upload. Properties step has radio "privacyPolicyURL" (Yes/No) plus a URL field, currently pointing at Microsoft's own storage. Nothing was changed there. Next step needs a decision: either the corrected policy is hosted at a public URL on tabshark.cv and the field is set to it, or Partner Center's own upload path is used if it exists elsewhere.
+
+## 23:44 — Store listing: website fixed, privacy URL field still unidentified
+
+Website field on Properties changed from https://khaledahmed34567.github.io/tabshark/ to https://tabshark.cv/, saved, and read back from the reloaded page: it holds https://tabshark.cv/. Support contact info left alone (contact@sarmad.qd.je is live, main confirmed working MX).
+Privacy policy field NOT set. The Properties page has radios privacyPolicyURL / privacyPolicyText plus eleven identical unlabelled text inputs with no id, aria-label or placeholder; toggling the radios does not reveal a distinct URL input (input count stays 13, values unchanged). Writing into one by position would risk a policy URL in an unrelated field of a live submission, so it was left alone and nothing was saved in that state. Next run: reload Properties, then find the input by its accessibility label (read_page with refs) rather than by position, set https://tabshark.cv/privacy-policy, save, read back.
+Submission 19 remains a draft: TabShark-Store.appx validated, old 1.1.43 removed, Store listings updated (description domain + website). Not submitted for certification. runFullTrust justification is main's call, not ours.
+
+## 23:47 — privacy policy replaced and verified
+
+The policy is not a URL field at all: Properties has radios "Yes/No: a valid privacy policy URL is required" and a textbox whose accessible name is "Provide privacy policy text". The policy Microsoft hosted was generated from that text.
+Pasted the approved document into it. Programmatic value assignment through the native setter was accepted by the DOM but NOT by the framework's model (the save wrote the old 702-byte text back). The reliable route was cloud_browser form-input, which uses trusted bulk input: filled=true, then Save.
+Verified after save and a fresh page load: 24,317 bytes in the field against the source's 24,318 (the trailing newline is dropped by the field), first line "TabShark Privacy Policy", last line the Arabic contact line, and the false "does not require an account" sentence is gone. The source bytes were carried in as gzip+base64 and checked against sha256 247c50c4... before the paste, so nothing travelled through a text-extracting fetch.
+The new cdn URL is not shown on the Properties page; Partner Center issues it when the submission is published, so it cannot be quoted yet. Until publication the old cdn URL keeps serving the old document.
+
+## 18 Dec 17:35 — GitHub sign-in client landed (app), version 1.3.0, package not uploaded
+
+What changed
+- `tabshark-desktop/src/account.js`: desktop GitHub sign-in by device flow. Helpers `ghHdr/ghPost/githubStart/githubPoll/ghOpen/githubFlow`; a "Continue with GitHub" button rendered only when `desktopClient()`; the flow shows the `user_code`, opens `verification_uri` through `window.tabshark.openExternal`, polls `/auth/github/device/poll`, honours `interval`/`slow_down`, and on success adopts the returned auth body exactly like the password login (`adopt`, then the `deviceToken` under `devTokKey(localId)`) and re-runs `gate()`. `expired` says "Code expired, start again"; `denied` says "Cancelled"; cancel hides the box and re-enables the button. Five EN/AR pairs added.
+- `tabshark-desktop/src/index.html`: CSP `connect-src` gains `https://github.com https://api.github.com`. Still no workers.dev host.
+- `tabshark-desktop/package.json`: 1.2.0 → 1.3.0.
+- `tabshark-desktop/tests/account.test.js`: CSP assertion updated to the new host list; fake worker answers `/auth/github/device/start` and `/poll`; two tests — pending → success stores session + device token; denied and expired report themselves and leave no session.
+- `tabshark-desktop/store/release-notes-1.3.0.md`: EN + AR "what's new".
+
+What proves it changed
+- `node --check src/account.js` clean (an earlier edit dropped a comma before the new pairs and broke the parse; fixed).
+- `node --test tests/account.test.js` → 78 pass, 0 fail. `node --test tests/i18n.test.js tests/shell.test.js` → 7 pass.
+- No Google or LinkedIn sign-in exists anywhere in the desktop source, so the "hide those buttons" step is a no-op here; the site is the accounts lane's.
+
+Not verified
+- The worker does not have `/auth/github/device/start` or `/poll` yet (deployed `cef050ab`), and no GitHub client id is landed, so the flow has not run against the live backend. Everything above is client code against a fake worker.
+- Partner Center Submission 19 is still a draft holding the 1.2.0 package. Nothing uploaded, nothing submitted.

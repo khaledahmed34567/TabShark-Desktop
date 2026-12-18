@@ -13,7 +13,7 @@ const tick = ms => new Promise(r => setTimeout(r, ms));
 const setOnline = (w, on) => { try { Object.defineProperty(w.navigator, 'onLine', { value: !!on, configurable: true }); } catch (e) { /* none */ } };
 
 function fakeFirebase() {
-  const log = []; const users = {}; const docs = {}; let fb_old = false; let verified = false; let offline = false; let review = false;
+  const log = []; const users = {}; let ghPolls = 0; let ghMode = 'ok'; const docs = {}; let fb_old = false; let verified = false; let offline = false; let review = false;
   const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
   const fetch = async (url, opts = {}) => {
     if (offline) throw new TypeError('network');
@@ -56,11 +56,19 @@ function fakeFirebase() {
     if (url.includes('/email/send')) return json(200, { ok: true, masked: 'm***@example.com' });
     if (url.includes('/email/confirm')) return json(200, { ok: true });
     if (url.includes('/share/list')) return json(200, { ok: true, items: [] });
+    if (url.includes('/auth/github/device/start')) return json(200, { ok: true, poll: 'P1', user_code: 'ABCD-1234', verification_uri: 'https://github.com/login/device', interval: 5, expires_in: 900 });
+    if (url.includes('/auth/github/device/poll')) {
+      ghPolls += 1;
+      if (ghPolls < 2 && ghMode === 'ok') return json(200, { ok: false, status: 'pending' });
+      if (ghMode === 'denied') return json(200, { ok: false, status: 'denied' });
+      if (ghMode === 'expired') return json(200, { ok: false, status: 'expired' });
+      return json(200, { ok: true, auth: { localId: 'u-gh', email: 'gh@example.com', displayName: 'GH', idToken: 'GHT', refreshToken: 'GHRT', expiresIn: '3600', emailVerified: true, deviceToken: 'DEVGH' } });
+    }
     if (url.includes('/share/revoke')) return json(200, { ok: true });
     if (url.includes('/auth/signout')) return json(200, { ok: true });
     return json(500, {});
   };
-  return { fetch, log, docs, setOld: v => { fb_old = v; }, setVerified: v => { verified = v; }, setOffline: v => { offline = v; }, setReview: v => { review = v; } };
+  return { fetch, log, docs, setGhMode: v => { ghMode = v; ghPolls = 0; }, setOld: v => { fb_old = v; }, setVerified: v => { verified = v; }, setOffline: v => { offline = v; }, setReview: v => { review = v; } };
 }
 
 /* The app syncs only on a trusted device (the gate runs that check on launch). A test that exercises
@@ -98,7 +106,7 @@ function boot(opts = {}) {
 test('CSP allows only the three Google endpoints and the script files exist', () => {
   const html = read('index.html');
   const csp = html.match(/Content-Security-Policy" content="([^"]+)"/)[1];
-  assert.match(csp, /connect-src 'self' https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/firestore\.googleapis\.com https:\/\/api\.tabshark\.cv;/);
+  assert.match(csp, /connect-src 'self' https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/firestore\.googleapis\.com https:\/\/api\.tabshark\.cv https:\/\/github\.com https:\/\/api\.github\.com;/);
   assert.ok(!/unsafe-eval/.test(csp) && /script-src 'self';/.test(csp));
   assert.ok(html.includes('account.js') && html.includes('cloud-config.js'));
   assert.equal(JSON.stringify(read('cloud-config.js').match(/apiKey: '([^']*)'/)[1]).length >= 2, true);
@@ -1178,4 +1186,31 @@ test('activation re-mints the token so verified-only routes are not sent a stale
   await A.workerCall('/share/list', {});
   const call = fb.log.filter(r => r.url.includes('/share/list')).pop();
   assert.equal(call.auth, 'Bearer ID3', 'the verified route carries the freshly minted token, not the sign-up one');
+});
+
+/* GitHub sign-in on the desktop uses the device flow: the app asks the worker for a code, the person types it
+   on GitHub, and the app polls. The auth body is the same one the password login returns, so the session, the
+   device token and everything downstream must land exactly where they do today. */
+test('GitHub device sign-in stores the session and the device token it is handed', async () => {
+  const { w, fb, A } = boot();
+  const st = await A.github.start();
+  assert.equal(st.user_code, 'ABCD-1234');
+  assert.equal(st.verification_uri, 'https://github.com/login/device');
+  assert.equal((await A.github.poll(st.poll, 'dev-1')).status, 'pending');
+  const done = await A.github.poll(st.poll, 'dev-1');
+  assert.equal(done.done, true);
+  const s = A.session();
+  assert.equal(s.uid, 'u-gh'); assert.equal(s.email, 'gh@example.com');
+  assert.equal(w.localStorage.getItem('ts.devtok.u-gh'), 'DEVGH', 'the device token the worker handed back is kept');
+  assert.ok(fb.log.some(r => r.url.includes('/auth/github/device/start')), 'the app asked the worker for a code');
+});
+
+test('GitHub sign-in reports a cancelled and an expired code instead of hanging', async () => {
+  const { A, fb } = boot();
+  const st = await A.github.start();
+  fb.setGhMode('denied');
+  assert.equal((await A.github.poll(st.poll, 'd')).status, 'denied');
+  fb.setGhMode('expired');
+  assert.equal((await A.github.poll(st.poll, 'd')).status, 'expired');
+  assert.equal(A.session(), null, 'a cancelled flow leaves no session behind');
 });

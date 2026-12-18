@@ -119,3 +119,22 @@ What proves it changed
 Not verified
 - The worker does not have `/auth/github/device/start` or `/poll` yet (deployed `cef050ab`), and no GitHub client id is landed, so the flow has not run against the live backend. Everything above is client code against a fake worker.
 - Partner Center Submission 19 is still a draft holding the 1.2.0 package. Nothing uploaded, nothing submitted.
+
+## 18 Dec 17:45 — GitHub device flow proven live on desktop; 1.3.0 package verified; submission blocked on a URL
+
+What changed
+- Nothing in the repo since db0d4bc. This entry records the live test and the package check.
+
+What proves it changed (all live, clean install, Electron on a fresh profile, api.tabshark.cv)
+- Desktop GitHub sign-in, end to end: gate -> "Continue with GitHub" -> worker returned a code the app showed (9520-A486 on the first run, 9C4A-3916 on the screenshot run) -> github.com/login/device, account tabsharkapp, code entered, "Authorize TabShark" (email read-only, profile read-only) -> the app's own poll finished and signed in. Account panel: tabsharkapp@gmail.com, "Verified email", device d3e5253f, no device-code step.
+- The old door still works on the same install: password reset by email code -> sign in with email and password -> 6-digit code by email -> signed in as +tsnight18 (uid 08034b6f4ba05d51bc52a12eeb14), Verified email, same device. No regression.
+- Screenshots (real X11 captures of the app window, not CDP surfaces, which returned stale identical frames): /workspace/run/win-05-gate-github-button.png (gate with the button), win-06-github-code.png (code screen), win-04-account-panel.png (signed in via GitHub), win-09-email-account.png (signed in by email code).
+- Package check on the release asset: 120,764,981 bytes, sha256 ad7fc0767ab91212e26db8adf3fd43919f3037b791dd2dc21cd09b47b7faa0d7; app/resources/app.asar -> src/account.js sha256 86fa0cb296b19dbf8df0c355d1d360f588f7e4dca0929b734db7c5c92f066bf0, identical to the tested tree and the pushed commit; package.json 1.3.0; AppxManifest 1.3.0.0; cloud-config.js TS_API_BASE https://api.tabshark.cv; shipped CSP carries api.tabshark.cv, github.com, api.github.com; workers.dev appears only as two words in one explanatory comment.
+- CI run 50327933122 on db0d4bc: success.
+
+Blocked, not submitted
+- Submission 19 is still a draft. Uploading needs a CORS-enabled URL for the 120 MB package: the previous route https://tabshark.cv/dl/tabshark-store.appx returns 404 since the site deploy at ~17:37. GitHub release assets send no access-control-allow-origin, and Partner Center's own upload caps at 25 MiB. The site lane is restoring /dl/.
+- Partner Center's browser lease (config-b, the profile signed in to Microsoft) was held by another task (L09 TLS capture, lease L-hffmla6hqe5xlz2lb3bkij5wpkzsqakk). Parent said stand down rather than race for it.
+- "What's new" text for 1.3.0 is written and ready at /workspace/run/whatsnew-1.3.0.txt (1,417 bytes), naming GitHub sign-in.
+- Test artifacts not yet cleaned: the TabShark account created for tabsharkapp@gmail.com (uid b407091dac4bbbf987eae1a3491b) and the TabShark OAuth authorization on the tabsharkapp GitHub account. Both to be removed after the submission, deliberately, not half-way.
+- +tsnight18 password was reset twice tonight; the vault entry "TabShark overnight test account +tsnight18" is current.

@@ -138,3 +138,19 @@ Blocked, not submitted
 - "What's new" text for 1.3.0 is written and ready at /workspace/run/whatsnew-1.3.0.txt (1,417 bytes), naming GitHub sign-in.
 - Test artifacts not yet cleaned: the TabShark account created for tabsharkapp@gmail.com (uid b407091dac4bbbf987eae1a3491b) and the TabShark OAuth authorization on the tabsharkapp GitHub account. Both to be removed after the submission, deliberately, not half-way.
 - +tsnight18 password was reset twice tonight; the vault entry "TabShark overnight test account +tsnight18" is current.
+
+## 18 Dec 18:12 — Submission 19 staged; package upload stalls at 83% twice
+
+Saved in the draft (read back from the page)
+- Privacy policy field: the 1.1 document (24,784 bytes / 18,732 chars in the file; 18,731 in the field because it drops the trailing newline). sha256 dcbbdf7b9dea0f26b6b8c93ad089cf2b2544ef3ff087cd95bf9f5e782031e1b6. Adds one EN and one AR sentence about GitHub sign-in and bumps both version lines to 1.1.
+- "What's new in this version": the 1.3.0 notes at /workspace/run/whatsnew-1.3.0.txt, GitHub sign-in named first.
+- Description, support contact URL (contact@sarmad.qd.je, a live domain per the parent), website and everything else untouched.
+- 1.2.0 package still attached and valid.
+
+Blocked
+- Uploading the 1.3.0 appx: assembled in the Partner Center page from https://tabshark.cv/dl/tabshark-store.appx in 15 ranged fetches, SHA-256 verified in the page (ad7fc076...a0d7), handed to the file input through DataTransfer. Accepted, upload started, then stopped at 83% twice (about 100.2 MB of 120,764,981). Row went to "Paused, null Bytes" with Delete/Retry.
+- The "session expired" dialog that appeared alongside is stale: the packagesets API returns 200 from the page, so auth is fine.
+- Hypothesis to test next: /dl/ proxies GitHub through the worker, and the stream dies near 100 MB; the 1.2.0 upload worked when the file came from the site's own host. Ask the site lane to serve the appx as a static object at a CORS-enabled path instead of proxying.
+- Nothing submitted. Browser lease released; Partner Center login stays saved in config-b.
+
+Screenshots of the app for the morning report: /workspace/run/win-0*.png

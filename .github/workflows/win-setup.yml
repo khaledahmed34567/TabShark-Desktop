@@ -67,3 +67,22 @@ jobs:
           gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "TabShark Desktop $VERSION (Windows setup)" --notes "Windows setup installer built from ${{ github.sha }}."
           gh release upload "$TAG" dist/*.exe --clobber
           gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size) \(.url)"'
+
+      # The download button in src/index.html is a manual pin, and a stale pin fails the
+      # "never points at an older release" test on the next build. Move it with the release.
+      - name: Point the download button at this release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./tabshark-desktop/package.json').version")
+          FILE="tabshark-desktop/src/index.html"
+          OLD=$(grep -o 'desktop-v[0-9][0-9.]*' "$FILE" | head -1 | sed 's/desktop-v//')
+          if [ -z "$OLD" ]; then echo "no pinned download button found in $FILE"; exit 1; fi
+          if [ "$OLD" = "$VERSION" ]; then echo "already pinned to $VERSION"; exit 0; fi
+          sed -i "s/desktop-v$OLD/desktop-v$VERSION/g; s/TabShark-Setup-$OLD-x64.exe/TabShark-Setup-$VERSION-x64.exe/g" "$FILE"
+          if git diff --quiet -- "$FILE"; then echo "nothing to change"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$FILE"
+          git commit -m "desktop: the download button points at $VERSION"
+          git push

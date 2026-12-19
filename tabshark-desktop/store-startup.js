@@ -25,7 +25,7 @@ function savedLanguage(userData) {
   } catch (_) { return ''; }
 }
 
-async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, resourcesPath = process.resourcesPath }) {
+async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, dialog = null, resourcesPath = process.resourcesPath }) {
   if (!needsStoreGate(process.platform, process.windowsStore, resourcesPath)) return true;
   let errorPolicy = 'block';
   try {
@@ -70,6 +70,7 @@ async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, resourc
     ipcMain.removeListener('store-gate:retry', retry);
     ipcMain.removeListener('store-gate:store', openStore);
     ipcMain.removeListener('store-gate:exit', exit);
+    ipcMain.removeListener('store-gate:anyway', anyway);
     ipcMain.removeHandler('store-gate:state');
   };
   const resolve = allowed => {
@@ -80,12 +81,47 @@ async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, resourc
     if (!gateWindow.isDestroyed()) gateWindow.destroy();
     if (!allowed) app.quit();
   };
+  /* The app is already open because the check could not answer: keep asking quietly,
+     and offer a confirmed update instead of forcing it on a running session. The
+     latch the gate writes makes the next launch require it. */
+  const offerUpdate = async () => {
+    const ar = savedLanguage(app.getPath('userData')) !== 'en';
+    const copy = ar
+      ? { message: 'يتوفر تحديث لـ TabShark', detail: 'أغلق التطبيق وحدّثه من متجر Microsoft لتستمر بأحدث نسخة. التحديث مطلوب في التشغيل القادم.', update: 'تحديث الآن', later: 'لاحقاً' }
+      : { message: 'A TabShark update is available', detail: 'Close the app and update it from Microsoft Store to get the latest version. The next launch requires it.', update: 'Update now', later: 'Later' };
+    let dlg = dialog;
+    if (!dlg) { try { dlg = require('electron').dialog; } catch (_) { dlg = null; } }
+    if (!dlg || typeof dlg.showMessageBox !== 'function') return;
+    try {
+      const answer = await dlg.showMessageBox({
+        type: 'info', title: 'TabShark', message: copy.message, detail: copy.detail,
+        buttons: [copy.update, copy.later], defaultId: 0, cancelId: 1, noLink: true
+      });
+      if (answer && answer.response === 0) { await shell.openExternal(STORE_URI); app.quit(); }
+    } catch (_) { /* the next launch still requires the update */ }
+  };
+  const retryInBackground = attempt => {
+    const delays = [60000, 300000, 900000];
+    if (attempt >= delays.length) return;
+    const timer = setTimeout(async () => {
+      let state = null;
+      try { state = await gate.check(); } catch (_) { state = null; }
+      if (state && state.status === 'update_available') return offerUpdate();
+      retryInBackground(attempt + 1);
+    }, delays[attempt]);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+  };
   const check = async () => {
-    const state = await gate.check();
+    let state;
+    try { state = await gate.check(); } catch (_) { state = { status: 'error', allowed: true, code: 'gate_error' }; }
     if (settled) return;
     // No renderer message can authorize entry. Only the main-process Store
     // query result, combined with the explicit owner-selected policy, can.
-    if (state.allowed) resolve(true);
+    if (state.allowed) {
+      resolve(true);
+      // The check failed: the app is open, and the question is asked again later.
+      if (state.status === 'error') retryInBackground(0);
+    }
   };
   const retry = event => { if (trusted(event)) check(); };
   const openStore = async event => {
@@ -99,7 +135,12 @@ async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, resourc
     }
   };
   const exit = event => { if (trusted(event)) resolve(false); };
+  /* The screen's last resort: a person can always get into their own app when the
+     check itself is what failed. It never bypasses a confirmed update, because that
+     state does not show the button. */
+  const anyway = event => { if (trusted(event)) resolve(true); };
   ipcMain.on('store-gate:retry', retry);
+  ipcMain.on('store-gate:anyway', anyway);
   ipcMain.on('store-gate:store', openStore);
   ipcMain.on('store-gate:exit', exit);
   ipcMain.handle('store-gate:state', event => trusted(event) ? gate.state : null);

@@ -14,7 +14,7 @@ async function screen(lang, state, theme) {
   const q = [lang ? 'lang=' + lang : '', theme ? 'theme=' + theme : ''].filter(Boolean).join('&');
   const dom = new JSDOM(html, { url: 'http://localhost/store-gate.html' + (q ? '?' + q : ''), runScripts: 'outside-only',
     beforeParse(w) {
-      w.storeGate = { state: async () => state, onState: cb => { push = cb; }, onOpenError: () => {}, retry: () => calls.push('retry'), openStore: () => calls.push('store'), exit: () => calls.push('exit') };
+      w.storeGate = { state: async () => state, onState: cb => { push = cb; }, onOpenError: () => {}, retry: () => calls.push('retry'), openStore: () => calls.push('store'), openAnyway: () => calls.push('anyway'), exit: () => calls.push('exit') };
     } });
   dom.window.eval(fs.readFileSync(path.join(GATE, 'store-gate-renderer.js'), 'utf8'));
   await new Promise(r => setTimeout(r, 10));
@@ -40,6 +40,8 @@ test('English: update required screen', async () => {
   assert.equal(d.documentElement.dir, 'ltr');
   assert.equal(txt(d, 'heading'), 'Please update the app');
   assert.equal(txt(d, 'store'), 'Update now');
+  /* a confirmed update must never offer a way around it */
+  assert.equal(d.getElementById('anyway').hidden, true);
 });
 
 test('no language chosen yet: Arabic first with the English text under it', async () => {
@@ -56,6 +58,12 @@ test('checking disables the buttons, and a failed check says so and keeps retry 
   assert.equal(txt(e.d, 'heading'), 'Could not check for updates');
   assert.equal(txt(e.d, 'detail'), 'offline');
   assert.equal(e.d.getElementById('retry').disabled, false);
+  /* a failed check offers the way into the app, and never says it stays closed */
+  assert.equal(e.d.getElementById('anyway').hidden, false);
+  assert.equal(txt(e.d, 'anyway'), 'Open the app now');
+  assert.doesNotMatch(txt(e.d, 'message'), /stays closed/);
+  e.d.getElementById('anyway').click();
+  assert.ok(e.calls.includes('anyway'));
 });
 
 test('the screen follows the theme the user chose in the app', async () => {

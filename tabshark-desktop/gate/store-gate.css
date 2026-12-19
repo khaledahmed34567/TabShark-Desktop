@@ -72,8 +72,19 @@ button {
 button:hover:not(:disabled) { filter: brightness(.97); }
 button:disabled { opacity: .45; cursor: wait; box-shadow: none; }
 button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-/* the raw error code is for support, not for the screen */
+/* the raw error code is for support, not for the screen: shown only when the check failed */
 .detail { display: none; }
+body[data-state="error"] .detail { display: block; margin: 12px auto 0; font-size: 12px; line-height: 1.6; color: var(--faint); letter-spacing: .2px; }
+#anyway { background: #F5F1E9; border-color: #E3DACA; color: #2B3341; }
+[data-theme="dark"] #anyway { background: #20242E; border-color: #333947; color: #E6EAF2; }
+/* on the failure screen the way into the app is the primary action: there is no update to take */
+body[data-state="error"] #anyway {
+  background: var(--accent); border-color: var(--accent); color: #FFFFFF; min-width: 186px;
+  box-shadow: 0 8px 18px rgba(37, 99, 235, .20);
+}
+body[data-state="error"] #store { background: #F5F1E9; border-color: #E3DACA; color: #2B3341; box-shadow: none; }
+[data-theme="dark"] body[data-state="error"] #store { background: #20242E; border-color: #333947; color: #E6EAF2; }
+[data-theme="dark"] body[data-state="error"] #anyway { color: #0B1220; }
 
 /* a small laptop: same layout, tighter rhythm */
 @media (max-height: 700px), (max-width: 820px) {

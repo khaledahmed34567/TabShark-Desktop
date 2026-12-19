@@ -10,16 +10,6 @@
 !include "nsDialogs.nsh"
 !include "LogicLib.nsh"
 
-Var TsDlg
-Var TsBmp
-Var TsBmpHandle
-Var TsTitle
-Var TsLatin
-Var TsBody
-Var TsFontArabic
-Var TsFontLatin
-Var TsFontBody
-
 !macro TabSharkLoadFont FILE
   ${If} ${FileExists} "${BUILD_RESOURCES_DIR}\${FILE}"
     System::Call 'gdi32::AddFontResourceExW(w "${BUILD_RESOURCES_DIR}\${FILE}", i 0, i 0) i .r9'
@@ -40,6 +30,16 @@ Var TsFontBody
 ; functions are only defined for the installer; otherwise makensis warns that they are
 ; never referenced, and electron-builder treats a warning as a build failure.
 !ifndef BUILD_UNINSTALLER
+
+Var TsDlg
+Var TsBmp
+Var TsBmpHandle
+Var TsTitle
+Var TsLatin
+Var TsBody
+Var TsFontArabic
+Var TsFontLatin
+Var TsFontBody
 
 Function TsWelcomeCreate
   !insertmacro MUI_HEADER_TEXT "تثبيت تابشارك" "TabShark setup"

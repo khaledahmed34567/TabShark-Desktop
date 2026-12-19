@@ -56,4 +56,4 @@ app.whenReady().then(async()=>{
  }
  clearTimeout(timeout);
  app.exit(0);
-}).catch(error=>{console.error(error);clearTimeout(timeout);app.exit(1)});
+}).catch(error=>{console.error(error);console.log('::error::store gate smoke failed: '+String((error&&error.message)||error).replace(/\s+/g,' ').slice(0,800));clearTimeout(timeout);app.exit(1)});

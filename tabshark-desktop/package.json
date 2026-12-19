@@ -81,7 +81,6 @@
       "multiLanguageInstaller": true,
       "installerLanguages": [
         "en_US",
-        "ar_SA",
         "fr_FR"
       ],
       "language": "1033"

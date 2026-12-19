@@ -26,7 +26,7 @@ test('native operational errors never become current', () => {
 });
 test('helper launch failure and timeout are errors, not no-update results', async () => {
   const failed = await queryStore('helper.exe', '1.2.3', (_file, _args, opts, cb) => {
-    assert.equal(opts.windowsHide, true); assert.equal(opts.timeout, 25000);
+    assert.equal(opts.windowsHide, true); assert.equal(opts.timeout, 4000, 'a slow Store call must not hold the app closed');
     cb(Object.assign(new Error('timed out'), { killed: true }));
   });
   assert.deepEqual(failed, { status: 'error', code: 'timeout' });
@@ -57,11 +57,38 @@ test('new installed version clears only the old version latch and still requires
   const g = gate({ readLatch: () => ({ required: true, version: '1.2.2.0', family: FAMILY }), query: async () => ({ status: 'current' }) });
   assert.equal(g.state.allowed, false); assert.equal((await g.check()).allowed, true);
 });
-test('Store error, offline, malformed response and thrown failures block under strict policy', async () => {
+test('Store error, offline, malformed response and thrown failures open the app', async () => {
+  /* A check that cannot answer is not evidence that an update is required. Only a
+     confirmed update (or a latch from one) may keep the app closed. */
   for (const code of ['offline', 'helper_failed', 'timeout', 'invalid_response', 'identity_error']) {
-    assert.equal((await gate({ query: async () => ({ status: 'error', code }) }).check()).allowed, false);
+    const state = await gate({ query: async () => ({ status: 'error', code }) }).check();
+    assert.equal(state.allowed, true, code);
+    assert.equal(state.status, 'error');
+    assert.equal(state.code, code);
   }
-  assert.equal((await gate({ query: async () => { throw new Error('failure'); } }).check()).allowed, false);
+  const thrown = await gate({ query: async () => { throw new Error('failure'); } }).check();
+  assert.equal(thrown.allowed, true);
+  assert.equal(thrown.code, 'store_error');
+});
+
+test('a failed check is retried a bounded number of times before the app opens', async () => {
+  let calls = 0;
+  const state = await gate({ attempts: 3, sleep: async () => {}, query: async () => { calls++; return { status: 'error', code: 'timeout' }; } }).check();
+  assert.equal(calls, 3);
+  assert.equal(state.allowed, true);
+});
+
+test('a second attempt can answer after a first failure', async () => {
+  let calls = 0;
+  const state = await gate({ sleep: async () => {}, query: async () => (++calls === 1 ? { status: 'error', code: 'timeout' } : { status: 'current' }) }).check();
+  assert.equal(calls, 2);
+  assert.equal(state.allowed, true);
+  assert.equal(state.status, 'current');
+});
+
+test('a latch written for another installed version does not block', async () => {
+  const g = gate({ readLatch: () => ({ required: true, version: '1.2.2.0', family: FAMILY }), query: async () => ({ status: 'current' }) });
+  assert.equal((await g.check()).allowed, true);
 });
 test('offline bypass policy is not supported for this mandatory build', () => {
   assert.throws(() => gate({ errorPolicy: 'allow-offline' }), /policy must be explicit/);

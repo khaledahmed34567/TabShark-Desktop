@@ -393,8 +393,8 @@
     el.innerHTML = '<div class="xpage-card"><button class="xpage-x" type="button" data-xp="close" aria-label="' + esc(t('Close')) + '">&#10005;</button><div id="xp-body"></div></div>';
     cur = { kind: kind === 'features' ? 'features' : kind === 'support' ? 'support' : 'account' };
     document.body.appendChild(el);
-    render();
-    if (cur.kind === 'account' && state().signed) { askVerified(); tgLoad(); }
+    /* The handlers go on before anything is drawn: a throw inside render(), askVerified() or tgLoad()
+       used to leave the page on screen with no click handler at all, so every button looked dead. */
     el.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('[data-xp]') : null;
       if (e.target === el) { close(); return; }
@@ -432,6 +432,14 @@
       var b = e.target && e.target.closest ? e.target.closest('[data-xp]') : null;
       if (b) tgWire(b.getAttribute('data-xp'), b);
     });
+    try { render(); } catch (e) { /* the page still closes */ }
+    if (cur.kind === 'account' && state().signed) { try { askVerified(); } catch (e) { /* none */ } try { tgLoad(); } catch (e) { /* none */ } }
+    /* A click can be swallowed before it reaches this page (another layer on top, a drag region).
+       The close button also listens on pointerdown so the page always has a way out. */
+    el.addEventListener('pointerdown', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-xp="close"]') : null;
+      if (b) { e.preventDefault(); close(); }
+    }, true);
     var title = el.querySelector('#xp-title');
     if (title) { if (!title.id) title.id = 'xp-title'; el.setAttribute('aria-labelledby', title.id); }
     document.addEventListener('keydown', onKey, true);

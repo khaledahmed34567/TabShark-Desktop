@@ -1205,6 +1205,32 @@ test('GitHub device sign-in stores the session and the device token it is handed
   assert.ok(fb.log.some(r => r.url.includes('/auth/github/device/start')), 'the app asked the worker for a code');
 });
 
+/* The code GitHub asks for cannot be selected (selection is blocked on purpose), so the button
+   beside it is the only way to move it, and it has to say it worked. */
+test('the GitHub code has a copy button that puts the exact code on the clipboard and says so', async () => {
+  const { w, A } = boot({ gate: true });
+  const seen = [];
+  Object.defineProperty(w.navigator, 'clipboard', {
+    value: { writeText: text => { seen.push(text); return Promise.resolve(); } }, configurable: true
+  });
+  const btn = w.document.createElement('button');
+  btn.textContent = 'Copy';
+  w.document.body.appendChild(btn);
+  A.copy('ABCD-1234', btn);
+  await tick(10);
+  assert.deepEqual(seen, ['ABCD-1234'], 'the code itself, not a label or a link');
+  assert.equal(btn.textContent, 'Copied.', 'the button says it worked');
+  assert.equal(btn.classList.contains('ok'), true);
+  await tick(1500);
+  assert.equal(btn.textContent, 'Copy', 'and goes back to Copy');
+});
+
+test('the GitHub sign-in box shows the copy button beside the code', () => {
+  const source = read('account.js');
+  assert.match(source, /id="xg-gh-copy"/);
+  assert.match(source, /xg-code/);
+});
+
 test('GitHub sign-in reports a cancelled and an expired code instead of hanging', async () => {
   const { A, fb } = boot();
   const st = await A.github.start();
@@ -1213,4 +1239,27 @@ test('GitHub sign-in reports a cancelled and an expired code instead of hanging'
   fb.setGhMode('expired');
   assert.equal((await A.github.poll(st.poll, 'd')).status, 'expired');
   assert.equal(A.session(), null, 'a cancelled flow leaves no session behind');
+});
+
+test('signing out by hand forgets this device; a session that simply ended does not', async () => {
+  const { A, w } = boot();
+  await A.signUp('one@example.com', 'password123');
+  const uid = A.session().uid;
+  w.localStorage.setItem('ts.devtok.' + uid, 'DT1');
+  A.signOut(true);
+  assert.equal(A.session(), null);
+  assert.equal(w.localStorage.getItem('ts.devtok.' + uid), null, 'an explicit sign out leaves no device token behind');
+  await A.signUp('two@example.com', 'password123');
+  const uid2 = A.session().uid;
+  w.localStorage.setItem('ts.devtok.' + uid2, 'DT2');
+  A.signOut();
+  assert.equal(w.localStorage.getItem('ts.devtok.' + uid2), 'DT2', 'a session that died keeps the device trust it had');
+});
+
+test('after signing out the app asks for a sign-in again and never re-enters on its own', async () => {
+  const { A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  A.signOut(true);
+  assert.equal(A.session(), null);
+  assert.equal(await A.gateState(), 'login', 'no session means the sign-in screen, not the grace window');
 });

@@ -18,12 +18,14 @@ function boot(opts) {
     addAR: m => Object.assign(AR, m),
     t: s => (opts.lang === 'ar' && AR[s]) || s
   };
-  const calls = { external: [], signedOut: 0, verify: 0, shown: 0 };
+  const calls = { external: [], signedOut: 0, forget: null, gated: 0, verify: 0, shown: 0 };
   w.TabSharkAccount = {
     session: () => (opts.signed ? { email: 'khaled@example.com' } : null),
     deviceId: () => 'abcdef1234567890',
     isVerified: () => !!opts.verified,
-    signOut: () => { calls.signedOut++; },
+    signOut: (forget) => { calls.signedOut++; calls.forget = !!forget; },
+    required: () => !!opts.required,
+    gate: () => { calls.gated++; return Promise.resolve(); },
     sendVerification: () => { calls.verify++; },
     show: () => { calls.shown++; }
   };
@@ -336,4 +338,16 @@ test('keyboard: the page is labelled by its own title, so a screen reader says w
   const title = el.querySelector('h2');
   assert.ok(title && title.textContent.trim(), 'there is a title');
   assert.equal(el.getAttribute('aria-labelledby'), title.id, 'the dialog points at that title');
+});
+
+test('signing out from the account page returns to the sign-in screen', async () => {
+  const { w, calls } = boot({ signed: true, verified: true, required: true });
+  w.TabSharkPages.open('account');
+  w.document.querySelector('[data-xp="signout"]').click();
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal(calls.signedOut, 1);
+  assert.equal(calls.forget, true, 'the page forgets this device, like the account panel');
+  assert.equal(calls.gated, 1, 'the sign-in screen is shown again');
+  assert.equal(w.document.getElementById('xpage'), null);
+  w.close();
 });

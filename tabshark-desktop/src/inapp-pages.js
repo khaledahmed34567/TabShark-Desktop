@@ -399,7 +399,14 @@
       if (a === 'close') { close(); return; }
       if (a === 'features' || a === 'account') { open(a); return; }
       if (a === 'signin') { close(); try { A.show(); } catch (x) { /* none */ } return; }
-      if (a === 'signout') { close(); try { A.signOut(); } catch (x) { /* none */ } return; }
+      /* Signing out from this page must land on the sign-in screen, exactly like the account panel:
+         closing the page and clearing the session alone left the app open with nobody signed in. */
+      if (a === 'signout') {
+        close();
+        try { A.signOut(true); } catch (x) { /* none */ }
+        try { if (A.required && A.required() && A.gate) Promise.resolve(A.gate()).catch(function () { /* the startup path shows it */ }); } catch (x) { /* none */ }
+        return;
+      }
       if (a === 'verify') {
         b.disabled = true;
         try {

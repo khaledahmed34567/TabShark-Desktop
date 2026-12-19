@@ -423,7 +423,9 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   var memNeed = false;
   function needCode(on) { if (on) memNeed = true; else if (on === false) memNeed = false; else if (memNeed) return true; try { if (on) sessionStorage.setItem('ts.needcode', '1'); else if (on === false) sessionStorage.removeItem('ts.needcode'); else return sessionStorage.getItem('ts.needcode') === '1'; } catch (e) { /* none */ } return false; }
   function deviceLabel() { var u = navigator.userAgent || '', b = /Edg\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /Firefox\//.test(u) ? 'Firefox' : /Chrome\//.test(u) ? 'Chrome' : /Safari\//.test(u) ? 'Safari' : 'Browser', o = /Windows/.test(u) ? 'Windows' : /Android/.test(u) ? 'Android' : /iPhone|iPad|iOS/.test(u) ? 'iOS' : /Mac OS/.test(u) ? 'macOS' : /Linux/.test(u) ? 'Linux' : ''; return b + (o ? ' on ' + o : ''); }
-  function signOut() { try { var s0 = session(), a0 = idToken; if (s0 && a0 && Date.now() < idExp && cfg.otpUrl) { window.fetch(cfg.otpUrl.replace(/\/$/, '') + '/auth/signout', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + a0 }, body: JSON.stringify({ deviceId: deviceId(), deviceToken: devTok(), label: deviceLabel() }) }).catch(function () {}); } } catch (e) { /* notice is best effort */ } idToken = ''; idExp = 0; devOk = false; setSession(null); try { localStorage.removeItem(EXKEY); } catch (e) { /* none */ } }
+  /* `forget` is the person pressing Sign out, not a session that died: it also drops this device's
+     trust token from storage, so nothing that identified the session stays behind on the machine. */
+  function signOut(forget) { try { var s0 = session(), a0 = idToken; if (s0 && a0 && Date.now() < idExp && cfg.otpUrl) { window.fetch(cfg.otpUrl.replace(/\/$/, '') + '/auth/signout', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + a0 }, body: JSON.stringify({ deviceId: deviceId(), deviceToken: devTok(), label: deviceLabel() }) }).catch(function () {}); } } catch (e) { /* notice is best effort */ } idToken = ''; idExp = 0; devOk = false; if (forget) { try { if (s0 && s0.uid) { localStorage.removeItem(devTokKey(s0.uid)); localStorage.removeItem(devTokOld(s0.uid)); } } catch (e) { /* none */ } } setSession(null); try { localStorage.removeItem(EXKEY); } catch (e) { /* none */ } }
   async function resetPassword(email) {
     email = String(email || '').trim(); validate(email, '', false);
     await publicCall('/reset/send', { email: email });
@@ -1408,7 +1410,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     var send = el.querySelector('#xa-dsend'), code = el.querySelector('#xa-code'), ok = el.querySelector('#xa-dok');
     var flow = otpFlow(el, { send: send, code: code, ok: ok, key: 'device', sendFn: sendDeviceCode, checkFn: checkDeviceCode, onDone: function () { showAccount(); msg($('xaccount'), t('Device verified.'), true); } });
     setTimeout(function () { if (send.isConnected && !el.querySelector('.xmsg.ok')) flow.ask(); }, 150);
-    el.querySelector('#xa-out').addEventListener('click', function () { flow.stop(); signOut(); showForm(); });
+    el.querySelector('#xa-out').addEventListener('click', function () { flow.stop(); signOut(true); showForm(); });
   }
   var PWDONE = 'Password changed. Sign in again with the new password. On your other devices you may be asked to sign in again too.';
   var PWNOTE = 'Changing your password signs you out on this device. You will sign in again with the new password and a code we email you.';
@@ -1680,7 +1682,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       });
     };
     drawDevices();
-    el.querySelector('#xa-out').addEventListener('click', function () { signOut(); if (required()) { var d = $('xaccount'); if (d) d.remove(); Promise.resolve(gate()).then(function () { if ($('xgate')) msg($('xgate'), t('You are signed out. Your captures stay on this device.'), true); }); } else showForm(); });
+    el.querySelector('#xa-out').addEventListener('click', function () { signOut(true); if (required()) { var d = $('xaccount'); if (d) d.remove(); Promise.resolve(gate()).then(function () { if ($('xgate')) msg($('xgate'), t('You are signed out. Your captures stay on this device.'), true); }); } else showForm(); });
     el.querySelector('#xa-del').addEventListener('click', function () {
       if (!window.confirm(t('Delete your account? This removes the account and the copy in the cloud. Captures on this device stay. This cannot be undone.'))) return;
       run(el, el.querySelector('#xa-del'), deleteAccount).then(function () { if (required()) { var d = $('xaccount'); if (d) d.remove(); Promise.resolve(gate()).then(function () { if ($('xgate')) msg($('xgate'), t('Account deleted. Your captures are still on this device.'), true); }); } else { showForm(); msg($('xaccount'), t('Account deleted.'), true); } }, function (e) { if (e && e.code === 'reauth') { signOut(); showForm(); msg($('xaccount'), t(e.message), false); } });
@@ -1885,7 +1887,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       'Confirm your sign-in', 'To sign in, we email you a 6-digit code to confirm it is you.');
     var send = el.querySelector('#xg-dsend'), code = el.querySelector('#xg-code'), ok = el.querySelector('#xg-dok');
     var flow = otpFlow(el, { send: send, code: code, ok: ok, key: 'gatecode', sendFn: sendDeviceCode, checkFn: checkDeviceCode, onDone: function () { gate(); } });
-    el.querySelector('#xg-out').addEventListener('click', function () { flow.stop(); signOut(); gate(); });
+    el.querySelector('#xg-out').addEventListener('click', function () { flow.stop(); signOut(true); gate(); });
     setTimeout(function () { if (send.isConnected && !el.querySelector('.xmsg.ok')) flow.ask(); }, 150);
   }
   function gateActivate() {
@@ -1896,7 +1898,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       '<div class="xrow"><button class="btn ghost sm" id="xg-send" type="button">' + esc(t('Send code')) + '</button><button class="btn primary" id="xg-ok" type="button">' + esc(t('Confirm code')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div><div class="xmsg" role="status"></div>',
       'Activate your email', 'An account is required to use the app. Packet captures still stay on your device.');
     var flow = otpFlow(el, { send: el.querySelector('#xg-send'), code: el.querySelector('#xg-code'), ok: el.querySelector('#xg-ok'), key: 'verify', sendFn: sendVerifyCode, checkFn: checkVerifyCode, onDone: function () { gate(); } });
-    el.querySelector('#xg-out').addEventListener('click', function () { flow.stop(); signOut(); gate(); });
+    el.querySelector('#xg-out').addEventListener('click', function () { flow.stop(); signOut(true); gate(); });
     setTimeout(function () { var b = el.querySelector('#xg-send'); if (b && b.isConnected && !el.querySelector('.xmsg.ok')) flow.ask(); }, 150);
   }
   function gateOffline() {
@@ -1906,12 +1908,12 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     var off = false; try { off = navigator.onLine === false; } catch (e0) { off = false; }
     var el = gateShell('<p class="xmsg err">' + esc(t(off ? 'Connect to the internet to sign in the first time.' : 'We could not reach the account service. Check your connection, then try again.')) + '</p><div class="xrow"><button class="btn primary" id="xg-retry" type="button">' + esc(t('Continue')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div>');
     el.querySelector('#xg-retry').addEventListener('click', function () { gate(); });
-    el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });
+    el.querySelector('#xg-out').addEventListener('click', function () { signOut(true); gate(); });
   }
   function gateNote(msgText) {
     var el = gateShell('<p class="xmsg err">' + esc(t(msgText)) + '</p><div class="xrow"><button class="btn primary" id="xg-retry" type="button">' + esc(t('Try again')) + '</button><button class="btn ghost sm" id="xg-out" type="button">' + esc(t('Sign out')) + '</button></div>');
     el.querySelector('#xg-retry').addEventListener('click', function () { gate(); });
-    el.querySelector('#xg-out').addEventListener('click', function () { signOut(); gate(); });
+    el.querySelector('#xg-out').addEventListener('click', function () { signOut(true); gate(); });
   }
   async function gate() {
     if (!required()) { gateDone(); return 'ok'; }

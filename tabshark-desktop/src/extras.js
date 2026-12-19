@@ -579,12 +579,20 @@
     if (!App.state.packets.length) return;
     var body = list.length ? '<table class="xtable xprob"><thead><tr><th class="num">No.</th><th>' + t('Kind') + '</th><th>' + t('Info') + '</th></tr></thead><tbody>' +
       list.map(function (r) {
-        return '<tr data-xno="' + r.no + '"><td class="num">' + r.no + '</td><td>' + esc(arw('proto', t(r.kind))) + '</td><td class="mono"' + (lang() === 'ar' ? ' dir="rtl"' : ' dir="ltr"') + '>' + esc(arw('info', r.info)) + '</td></tr>';
+        return '<tr data-xno="' + r.no + '" tabindex="0" role="button" aria-label="' + esc(t('Go to packet') + ' ' + r.no) + '"><td class="num">' + r.no + '</td><td>' + esc(arw('proto', t(r.kind))) + '</td><td class="mono"' + (lang() === 'ar' ? ' dir="rtl"' : ' dir="ltr"') + '>' + esc(arw('info', r.info)) + '</td></tr>';
       }).join('') + '</tbody></table>' : '<p>' + t('No problems found.') + '</p>';
     var el = dialog('xprob', t('Problems list'), body);
     el.addEventListener('click', function (ev) {
       var tr = ev.target.closest('[data-xno]');
       if (tr && jumpTo(+tr.dataset.xno)) el.remove();
+    });
+    /* the rows are the only way to jump from the list, so they answer Enter and Space as well as a click */
+    el.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Enter' && ev.key !== ' ') return;
+      var tr = ev.target.closest && ev.target.closest('[data-xno]');
+      if (!tr) return;
+      ev.preventDefault();
+      if (jumpTo(+tr.dataset.xno)) el.remove();
     });
   }
 

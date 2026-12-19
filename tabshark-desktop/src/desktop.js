@@ -29,6 +29,37 @@
     else if (action === 'help') { var b = document.getElementById('btn-help'); if (b) b.click(); }
   });
 
+  /* The download button is pinned to a release when the app is built, and a pinned link goes stale the moment a
+     newer build ships. Ask GitHub once for the newest release: its installer replaces the pin, and a release with
+     no installer sends the person to the releases page instead of handing them a 404. The pinned link stays as the
+     answer when GitHub cannot be reached, so the button always does something. */
+  (function downloadLink() {
+    var b = document.getElementById('btn-dl-win');
+    if (!b) return;
+    var page = 'https://github.com/khaledahmed34567/TabShark-Desktop/releases/latest';
+    var settled = false;
+    var timer = setTimeout(function () { settled = true; }, 5000);
+    function useFallback() { b.setAttribute('data-download-page', page); }
+    fetch('https://api.github.com/repos/khaledahmed34567/TabShark-Desktop/releases/latest', { headers: { Accept: 'application/vnd.github+json' } })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (rel) {
+        if (settled) return; settled = true; clearTimeout(timer);
+        var assets = (rel && rel.assets) || [], exe = null;
+        for (var i = 0; i < assets.length; i++) { if (/\.exe$/i.test(assets[i].name) && /setup/i.test(assets[i].name)) { exe = assets[i]; break; } }
+        if (exe && exe.browser_download_url) { b.href = exe.browser_download_url; b.setAttribute('download', exe.name); return; }
+        useFallback();
+      })
+      .catch(function () { settled = true; clearTimeout(timer); });
+    /* only when the newest release has no installer: the releases page is the honest destination */
+    b.addEventListener('click', function (e) {
+      var to = b.getAttribute('data-download-page');
+      if (!to) return;
+      e.preventDefault();
+      try { if (bridge.openExternal) { bridge.openExternal(to); return; } } catch (x) { /* fall through */ }
+      window.open(to, '_blank', 'noopener');
+    }, true);
+  })();
+
   /* window title follows the open file */
   var name = document.getElementById('fi-name'), info = document.getElementById('fileinfo');
   function updateTitle() {

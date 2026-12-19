@@ -36,6 +36,11 @@ Var TsFontBody
 !macro customUnInit
 !macroend
 
+; The uninstaller build compiles this same script with the pages left out, so the page
+; functions are only defined for the installer; otherwise makensis warns that they are
+; never referenced, and electron-builder treats a warning as a build failure.
+!ifndef BUILD_UNINSTALLER
+
 Function TsWelcomeCreate
   !insertmacro MUI_HEADER_TEXT "تثبيت تابشارك" "TabShark setup"
 
@@ -78,3 +83,5 @@ FunctionEnd
 !macro customWelcomePage
   Page custom TsWelcomeCreate TsWelcomeLeave
 !macroend
+
+!endif

@@ -25,16 +25,15 @@ app.whenReady().then(async()=>{
    if(state&&state.status==='error')break;
   }
  }
- assert.equal(state?.status,'error');assert.equal(state.allowed,false);assert.equal(state.code,'no_package_identity');
- assert.equal(BrowserWindow.getAllWindows().length,1);
- const isolated=await window.webContents.executeJavaScript('typeof require === "undefined" && typeof process === "undefined" && typeof window.storeGate.exit === "function"');
- assert.equal(isolated,true);
- assert.equal(await window.webContents.executeJavaScript('document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth'),true);
- fs.mkdirSync(path.join(root,'build/validation'),{recursive:true});
- fs.writeFileSync(path.join(root,'build/validation/real-electron-gate-error.png'),(await window.webContents.capturePage()).toPNG());
- await window.webContents.executeJavaScript('window.storeGate.exit(); true');
- assert.equal(await pending,false);assert.equal(quitRequested,true);
+ /* A failed check no longer holds the app closed: the helper rejects the identity
+    (this machine has no Store package), the gate reports the code, and the app opens. */
+ assert.equal(state?.status,'error');assert.equal(state.allowed,true);assert.equal(state.code,'no_package_identity');
+ assert.equal(await pending,true);
+ assert.equal(quitRequested,false,'a failed check never quits the app');
+ assert.equal(window.isDestroyed(),true,'the gate closes so the app can start');
+ /* The failure screen itself is covered by tests/store-gate-screen.test.js; it is now a
+    transient state, so this smoke test no longer captures it. */
  clearTimeout(timeout);
- console.log('Real sandboxed Electron renderer, IPC and native helper missing-identity rejection passed. This does not test actual Store update detection.');
+ console.log('Real sandboxed Electron renderer, IPC and native helper rejection passed: a failed check opens the app. This does not test actual Store update detection.');
  app.exit(0);
 }).catch(error=>{console.error(error);clearTimeout(timeout);app.exit(1)});

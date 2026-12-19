@@ -80,7 +80,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'Not you? Use another email': 'ليس حسابك؟ استخدم بريداً آخر',
     'Send again in': 'إعادة الإرسال خلال',
     'Hide password': 'إخفاء كلمة المرور',
-    'Copy': 'نسخ', 'Copied.': 'تم النسخ.', 'Could not copy. Select the address and copy it yourself.': 'تعذّر النسخ. حدّد العنوان وانسخه بنفسك.',
+    'Copy': 'نسخ', 'Copied.': 'تم النسخ.', 'Copy the code': 'نسخ الرمز', 'Could not copy. Select the address and copy it yourself.': 'تعذّر النسخ. حدّد العنوان وانسخه بنفسك.',
     'The code works for 10 minutes.': 'الرمز صالح لمدة \u206810\u2069 دقائق.',
     'Strength:': 'القوة:',
     'Weak': 'ضعيفة', 'Fair': 'مقبولة', 'Good': 'جيدة', 'Strong': 'قوية',
@@ -311,6 +311,46 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     try { if (window.tabshark && window.tabshark.openExternal) { window.tabshark.openExternal(url); return; } } catch (e) { /* fall through */ }
     try { window.open(url, '_blank', 'noopener'); } catch (e) { /* none */ }
   }
+  /* The sign-in code has to be typed into GitHub, and selection is blocked on purpose, so this
+     button is the only way to move it. Same contract as the copy-email button on the account page. */
+  function copyText(text, btn) {
+    var v = String(text == null ? '' : text);
+    if (!v) return;
+    var done = function () {
+      if (!btn) return;
+      var label = btn.getAttribute('data-label') || btn.textContent;
+      btn.setAttribute('data-label', label);
+      btn.textContent = t('Copied.');
+      btn.classList.add('ok');
+      setTimeout(function () {
+        if (!btn.isConnected) return;
+        btn.textContent = label;
+        btn.classList.remove('ok');
+      }, 1400);
+    };
+    var fb = function () {
+      try {
+        var ta = document.createElement('textarea');
+        ta.value = v;
+        ta.setAttribute('readonly', '');
+        ta.style.cssText = 'position:fixed;top:-1000px;opacity:0;user-select:text';
+        document.body.appendChild(ta);
+        ta.select();
+        var ok = false;
+        try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+        ta.remove();
+        if (ok) done();
+      } catch (e) { /* nothing else to try */ }
+    };
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(v).then(done, fb);
+        return;
+      }
+    } catch (e) { /* fall through to the textarea */ }
+    fb();
+  }
+
   async function githubFlow(el, btn) {
     var box = el.querySelector('#xg-gh-box'), stop = false, timer = null;
     btn.disabled = true;
@@ -318,9 +358,11 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       var st = await githubStart();
       box.hidden = false;
       box.innerHTML = '<p class="xnote">' + esc(t('Open GitHub and enter this code:')) + '</p>' +
-        '<p class="xg-code" dir="ltr"><b>' + esc(st.user_code) + '</b></p>' +
+        '<p class="xg-code" dir="ltr"><b>' + esc(st.user_code) + '</b>' +
+        '<button class="btn ghost sm xcopy" id="xg-gh-copy" type="button" aria-label="' + esc(t('Copy the code')) + '">' + esc(t('Copy')) + '</button></p>' +
         '<div class="xrow"><button class="btn primary" id="xg-gh-open" type="button">' + esc(t('Open GitHub')) + '</button>' +
         '<button class="btn ghost" id="xg-gh-stop" type="button">' + esc(t('Cancel')) + '</button></div>';
+      box.querySelector('#xg-gh-copy').addEventListener('click', function (ev) { copyText(st.user_code, ev.currentTarget); });
       box.querySelector('#xg-gh-open').addEventListener('click', function () { ghOpen(st.verification_uri); });
       box.querySelector('#xg-gh-stop').addEventListener('click', function () { stop = true; box.hidden = true; btn.disabled = false; });
       ghOpen(st.verification_uri);
@@ -1987,7 +2029,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (window.TabSharkI18n && window.TabSharkI18n.switchNow) { window.TabSharkI18n.switchNow(want, apply); return; }
     apply(); try { location.reload(); } catch (e) { /* none */ }
   }
-  window.TabSharkAccount = { switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

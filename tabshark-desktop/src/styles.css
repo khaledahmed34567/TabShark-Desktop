@@ -413,6 +413,13 @@ html.ar .xgate .xg-pw input { padding-inline-end: 10px; padding-inline-start: 64
 .xform input:focus { outline: 0; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(20,184,166,.2); }
 .xform input:-webkit-autofill { -webkit-text-fill-color: #F3F4F6; box-shadow: 0 0 0 100px #141414 inset; }
 #xg-rcode, #xg-code { letter-spacing: .4em; text-align: center; font-size: 22px; font-weight: 700; font-family: ui-monospace, Consolas, monospace; }
+/* The GitHub device code sits beside a copy button: selection is blocked, so the button is the way out.
+   The code keeps its monospace tracking; the button opts out of it. */
+.xg-code { display: flex; align-items: center; justify-content: center; gap: 10px; flex-wrap: wrap; }
+.xg-code b { letter-spacing: .18em; font-family: ui-monospace, Consolas, monospace; font-size: 20px; }
+.xg-code .xcopy { letter-spacing: 0; font-size: 12.5px; min-height: 32px; padding: 0 12px; }
+.xg-code .xcopy.ok { border-color: #2ea043; color: #2ea043; }
+html[dir="rtl"] .xg-code { direction: ltr; }
 .xform .xrow { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 16px 0 6px; }
 .xform .xrow .btn.primary { flex: 1 1 auto; justify-content: center; height: 40px; }
 

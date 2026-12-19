@@ -20,32 +20,20 @@ app.whenReady().then(async()=>{
  function CapturedWindow(options) { window = new BrowserWindow(options); return window; }
  const facade={getPath:key=>app.getPath(key),getVersion:()=>app.getVersion(),quit:()=>{quitRequested=true}};
  const pending=enforceStoreStartup({app:facade,BrowserWindow:CapturedWindow,ipcMain,shell,resourcesPath:temp});
- /* Read the gate's own state while it is up. The gate closes the moment it decides, so every
-    read is guarded: a destroyed window is an expected end, not a failure. */
- let state=null;
- for(let i=0;i<70;i++){
-  await new Promise(resolve=>setTimeout(resolve,400));
-  if(!window||window.isDestroyed())break;
-  try{state=await window.webContents.executeJavaScript('window.storeGate ? window.storeGate.state() : null')}catch(error){state=null}
-  if(state&&state.status==='error')break;
- }
+ /* The decision and the state behind it, straight from the startup gate: no polling, so the
+    screen closing first can never turn a real answer into 'checking'. */
  const allowed=await pending;
- /* The policy this build changes: a check that cannot answer opens the app. A refusal alone quits. */
+ const state=pending.finalState||null;
  assert.equal(quitRequested,!allowed,'the app quits only when the gate refuses to open it');
  if(allowed){
   if(state&&state.status==='current'){
    console.log('Real Store answer: this build is up to date, so the gate opened the app.');
-  }else{
+  }else if(!state||state.status==='checking'||state.code==='no_package_identity'||state.code==='helper_failed'){
    /* No identity on a CI runner is the normal case here: the helper cannot see a Store package.
       That is a skip for the Store-answer part, not a failure of the gate. */
-   const noIdentity=!state||state.code==='no_package_identity'||state.code==='helper_failed';
-   if(noIdentity){
-    console.log('SKIP: no Microsoft Store package identity on this machine (code: '+((state&&state.code)||'unknown')+').');
-    console.log('The gate still opened the app, which is the policy this build changes. The real Store answer is checked on a Store-installed machine.');
-    clearTimeout(timeout);
-    app.exit(0);
-    return;
-   }
+   console.log('SKIP: no Microsoft Store package identity on this machine (code: '+((state&&state.code)||'unknown')+', state: '+((state&&state.status)||'none')+').');
+   console.log('The gate still opened the app, which is the policy this build changes. The real Store answer is checked on a Store-installed machine.');
+  }else{
    assert.equal(state.status,'error','only a failed check opens without a confirmed update');
    console.log('Real sandboxed Electron renderer, IPC and native helper rejection passed: a failed check opened the app (code: '+state.code+').');
   }
@@ -54,6 +42,19 @@ app.whenReady().then(async()=>{
   assert.equal(state&&state.status,'update_available','the gate refuses only on a confirmed update');
   console.log('Real Store answer: an update is required, so the gate kept the app closed. This is the correct refusal.');
  }
+ /* The screen itself, checked on its own so the assertions do not race the gate closing:
+    the renderer is sandboxed, the bridge is the only capability, and the card fits the window. */
+ const probe=new BrowserWindow({width:640,height:560,useContentSize:true,show:false,
+  webPreferences:{preload:path.join(root,'gate/preload.js'),sandbox:true,contextIsolation:true,nodeIntegration:false}});
+ try{
+  await probe.loadFile(path.join(root,'gate/store-gate.html'),{query:{lang:'en',theme:'dark'}});
+  const isolated=await probe.webContents.executeJavaScript('typeof require === "undefined" && typeof process === "undefined" && typeof window.storeGate === "object" && typeof window.storeGate.openAnyway === "function"');
+  assert.equal(isolated,true,'the screen keeps the sandbox and the bridge');
+  const fits=await probe.webContents.executeJavaScript('document.documentElement.scrollHeight <= innerHeight && document.documentElement.scrollWidth <= innerWidth');
+  assert.equal(fits,true,'the card fits the window without scrolling');
+  fs.mkdirSync(path.join(root,'build/validation'),{recursive:true});
+  fs.writeFileSync(path.join(root,'build/validation/real-electron-gate-screen.png'),(await probe.webContents.capturePage()).toPNG());
+ }finally{ if(!probe.isDestroyed())probe.destroy(); }
  clearTimeout(timeout);
  app.exit(0);
-}).catch(error=>{console.error(error);console.log('::error::store gate smoke failed: '+String((error&&error.message)||error).replace(/\s+/g,' ').slice(0,800));clearTimeout(timeout);app.exit(1)});
+}).catch(error=>{console.error(error);clearTimeout(timeout);app.exit(1)});

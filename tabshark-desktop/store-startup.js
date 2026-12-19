@@ -25,7 +25,10 @@ function savedLanguage(userData) {
   } catch (_) { return ''; }
 }
 
-async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, dialog = null, resourcesPath = process.resourcesPath }) {
+/* Not async on purpose: the caller must hold the very promise the gate publishes its
+   final state on. An async wrapper would hand back a different promise, and the state
+   behind the decision would be invisible to whoever awaited it. */
+function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, dialog = null, resourcesPath = process.resourcesPath }) {
   if (!needsStoreGate(process.platform, process.windowsStore, resourcesPath)) return true;
   let errorPolicy = 'block';
   try {
@@ -36,6 +39,7 @@ async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, dialog 
   let gateWindow;
   let finish;
   let settled = false;
+  let lastState = null;
   const done = new Promise(resolve => { finish = resolve; });
   const latchPath = path.join(app.getPath('userData'), 'store-update-required.json');
   const gate = new StoreGate({
@@ -73,10 +77,14 @@ async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, dialog 
     ipcMain.removeListener('store-gate:anyway', anyway);
     ipcMain.removeHandler('store-gate:state');
   };
-  const resolve = allowed => {
+  /* `done` resolves to whether the app may start. The state behind that decision is published on
+     the promise itself, before it resolves and before the window closes, so a caller (and the
+     Electron smoke test) never has to race the screen to learn why the gate decided what it did. */
+  const resolve = (allowed, state) => {
     if (settled) return;
     settled = true;
     cleanup();
+    done.finalState = state || lastState || { status: allowed ? 'current' : 'error', allowed: !!allowed };
     finish(allowed);
     if (!gateWindow.isDestroyed()) gateWindow.destroy();
     if (!allowed) app.quit();
@@ -115,10 +123,11 @@ async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, dialog 
     let state;
     try { state = await gate.check(); } catch (_) { state = { status: 'error', allowed: true, code: 'gate_error' }; }
     if (settled) return;
+    lastState = state;
     // No renderer message can authorize entry. Only the main-process Store
     // query result, combined with the explicit owner-selected policy, can.
     if (state.allowed) {
-      resolve(true);
+      resolve(true, state);
       // The check failed: the app is open, and the question is asked again later.
       if (state.status === 'error') retryInBackground(0);
     }
@@ -148,7 +157,8 @@ async function enforceStoreStartup({ app, BrowserWindow, ipcMain, shell, dialog 
   gateWindow.once('ready-to-show', () => { gateWindow.show(); check(); });
   gateWindow.webContents.once('did-fail-load', () => resolve(false));
   const userData = app.getPath('userData');
-  await gateWindow.loadFile(path.join(GATE_DIR, 'store-gate.html'), { query: { lang: savedLanguage(userData), theme: savedTheme(userData) } });
+  gateWindow.loadFile(path.join(GATE_DIR, 'store-gate.html'), { query: { lang: savedLanguage(userData), theme: savedTheme(userData) } })
+    .catch(() => resolve(false));
   return done;
 }
 module.exports = { needsStoreGate, enforceStoreStartup, savedLanguage, savedTheme };

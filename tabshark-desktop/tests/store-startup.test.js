@@ -87,6 +87,18 @@ test('a Store error opens the app instead of holding it closed', async () => {
   assert.equal(final.quit, 0, 'a failed check never quits the app');
 });
 
+test('the gate publishes the state behind its decision before it closes', async () => {
+  const final = await scenario({ status: 'error', code: 'store_query_failed' }, async ({ pending, window }) => {
+    const allowed = await pending;
+    assert.equal(allowed, true);
+    /* the caller learns why without racing the screen, which closes on the same tick */
+    assert.equal(pending.finalState.status, 'error');
+    assert.equal(pending.finalState.code, 'store_query_failed');
+    assert.equal(window.isDestroyed(), true);
+  });
+  assert.equal(final.quit, 0);
+});
+
 test('a confirmed update still keeps the app closed', async () => {
   const final = await scenario({ status: 'update_available' }, async ({ pending, window }) => {
     assert.equal(window.states.at(-1).state.allowed, false);

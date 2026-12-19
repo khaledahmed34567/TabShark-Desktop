@@ -80,3 +80,18 @@ test('community: join needs the emailed code, discussions list/post/reply/report
   assert.equal(JSON.stringify(calls.filter(c => c[0] === '/community/d/reply')[0][1]), JSON.stringify({ id: 't1', body: 'Thanks' }));
   assert.ok(!/@example\.com/.test(d.getElementById('xcommunity').innerHTML.replace(/am\*\*\*@example\.com/g, '')), 'no email in the dialog');
 });
+
+test('community: the sign-in link opens one tab, not one per press', () => {
+  const w = boot('en');
+  const opened = [];
+  w.open = (url, name) => { opened.push({ url, name }); return { focus() {} }; };
+  const ab = w.document.getElementById('xb-account'); if (ab) ab.remove();
+  const btn = w.document.createElement('button');
+  btn.setAttribute('data-cm-signin', '');
+  w.document.body.appendChild(btn);
+  btn.click(); btn.click();
+  assert.equal(opened.length, 2);
+  assert.equal(opened[0].url, 'https://tabshark.cv/#/auth', 'an absolute address the app window can open');
+  assert.equal(opened[0].name, 'tabshark-auth', 'a named window, so the second press reuses the first tab');
+  assert.equal(opened[1].name, opened[0].name);
+});

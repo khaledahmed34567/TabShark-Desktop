@@ -58,6 +58,7 @@
     'Too many tries today. Try later.': 'محاولات كثيرة اليوم. حاول لاحقاً.',
     'Something went wrong. Try again.': 'حدث خطأ. حاول مرة أخرى.',
     'No internet connection.': 'لا يوجد اتصال بالإنترنت.',
+    'Could not reach the server. Try again.': 'تعذّر الوصول إلى الخادم. حاول مرة أخرى.',
     'Confirm this device again.': 'أكّد هذا الجهاز مرة أخرى.', 'Sign in again.': 'سجّل الدخول مرة أخرى.',
     'The code expired. Tap the button for a new one.': 'انتهى الرمز. اضغط الزر لرمز جديد.'
   };
@@ -131,7 +132,10 @@
     var code = e && e.code;
     if (code === 'off') return t('The bot is not available right now. Try later.');
     if (code === 'rate') return t('Too many tries today. Try later.');
-    if (code === 'net' || code === 'offline') return t('No internet connection.');
+    /* a server that cannot be reached is not the same as a device with no network: saying "no internet"
+       to someone who has internet sends them to fix the wrong thing */
+    if (code === 'offline') return t('No internet connection.');
+    if (code === 'net') return t('Could not reach the server. Try again.');
     if (code === 'nosession' || code === 'auth') return t('Sign in again.');
     if (code === 'device' || code === 'bad') return t('Confirm this device again.');
     return t('Something went wrong. Try again.');

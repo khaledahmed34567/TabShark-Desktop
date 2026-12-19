@@ -130,6 +130,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     'Account deleted.': 'تم حذف الحساب.', 'For security, sign in again, then delete your account.': 'لأسباب أمنية، سجّل الدخول مرة أخرى ثم احذف حسابك.',
     'Only your email, and the saved filters and language you choose to sync, are stored. Packet captures and their contents never leave your device.': 'نخزّن بريدك فقط، والفلاتر المحفوظة واللغة التي تختار مزامنتها. ملفات الالتقاط ومحتواها لا تغادر جهازك أبداً.',
     'No internet connection. The app still works offline.': 'لا يوجد اتصال بالإنترنت. التطبيق يعمل بدون إنترنت.',
+    'This browser is not the device that asked for the code, so that code cannot be used here. Send a new code.': 'هذا المتصفح ليس الجهاز الذي طلب الكود، لذلك لا يمكن استخدام هذا الكود هنا. اطلب كودًا جديدًا.',
     'Something went wrong. Try again.': 'حدث خطأ. حاول مرة أخرى.',
     'The account service is not available right now. Try again in a few minutes; your captures stay on this device.': 'خدمة الحساب غير متاحة الآن. حاول مرة أخرى بعد دقائق، وملفات الالتقاط تبقى على جهازك.',
     'Wrong email or password.': 'البريد أو كلمة المرور غير صحيحة.',
@@ -544,6 +545,29 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   var TS_PATHS = { '/contact': 1, '/email/send': 1, '/reset/send': 1, '/reset/confirm': 1, '/device/send': 1 };
   function TS_SITEKEY() { return (cfg && cfg.turnstileKey) || '0x4AAAAAAG0kfkaKZOjBLIl2'; }
   function tsTarget(path) { return (!desktopClient() && TS_PATHS[path]) ? '/api/ts' + path : cfg.otpUrl.replace(/\/$/, '') + path; }
+  /* The widget has to sit in the panel the person is looking at. A widget inside a hidden container measures
+     zero, so Turnstile never draws, never answers, and the send button waits forever: the panel that asked for
+     the check is therefore chosen by what is on screen, never by the first matching class in the document. */
+  function tsVisible(el) {
+    if (!el) return false;
+    try {
+      if (el.hidden || el.getAttribute('aria-hidden') === 'true') return false;
+      var r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
+      if (r && (r.width || r.height)) return true;
+      var cs = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      return !cs || (cs.display !== 'none' && cs.visibility !== 'hidden');
+    } catch (e) { return true; }
+  }
+  function tsHost() {
+    var panels = ['xgate', 'xaccount'];
+    for (var i = 0; i < panels.length; i++) {
+      var p = document.getElementById(panels[i]);
+      if (tsVisible(p)) return p;
+    }
+    var open = document.querySelectorAll('.xdialog, .xpage, .auth-card, #auth, .card, form');
+    for (var j = 0; j < open.length; j++) { if (tsVisible(open[j])) return open[j]; }
+    return document.body;
+  }
   function tsBoxNew() {
     var el = document.createElement('div');
     el.id = 'x-ts'; el.className = 'cf-turnstile';
@@ -552,7 +576,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     /* A widget dropped into a container that measures zero never draws, so the box is given height before it is
        attached: the widget itself and the element it sits in. */
     try { el.style.minHeight = '65px'; el.style.width = '100%'; } catch (e) { /* none */ }
-    var host = document.querySelector('.auth-card, #auth, .card, form') || document.body;
+    var host = tsHost();
     try { host.style.minHeight = '65px'; } catch (e) { /* none */ }
     host.appendChild(el);
     return el;
@@ -710,7 +734,11 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     return !!r.trusted;
   }
   async function requireDevice() { if (!(await deviceTrusted())) throw fail('Verify this device first.', 'device'); }
-  function sendDeviceCode() { return deviceCall('/device/send', { deviceId: devIdOrFail(), lang: lang() }); }
+  /* The code is stored by the service against the device id that asked for it. Keeping that id here lets the check
+     tell "this code is old" apart from "this browser is no longer the device that asked", which are different
+     things to say and different things for the person to do. */
+  var sentDevice = '';
+  function sendDeviceCode() { var id = devIdOrFail(); return deviceCall('/device/send', { deviceId: id, lang: lang() }).then(function (r) { sentDevice = id; return r; }); }
   /* Arabic and Persian keyboards send their own digits (٠-٩ and ۰-۹). A code typed on one of those is still
      the same six numbers, so they are read as numbers instead of being thrown away. */
   function asciiDigits(v) {
@@ -741,7 +769,14 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   function cdText(sec) { return sec > 0 ? t('Resend in') + ' ' + isoNum(sec) + ' ' + t('s') : t('Resend code'); }
   async function checkDeviceCode(code) {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
-    var d = await deviceCall('/device/check', { deviceId: devIdOrFail(), code: cleanCode(code), label: deviceLabel() });
+    var id = devIdOrFail(), d;
+    try { d = await deviceCall('/device/check', { deviceId: id, code: cleanCode(code), label: deviceLabel() }); }
+    catch (e) {
+      /* the service says "expired" when it has no code for this device, which is also what a changed device id
+         looks like. Saying "the code expired" there sends the person to the wrong fix. */
+      if (e && e.code === 'expired' && sentDevice && sentDevice !== id) throw fail('This browser is not the device that asked for the code, so that code cannot be used here. Send a new code.', 'devicechanged');
+      throw e;
+    }
     needCode(false);
     try { localStorage.setItem(devTokKey(s.uid), d.deviceToken); } catch (e) { /* session only */ }
     try { await touchDevice(true); } catch (e) { /* the list is a convenience; a failure never blocks sign-in */ }

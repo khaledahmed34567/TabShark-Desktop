@@ -13,7 +13,7 @@ const tick = ms => new Promise(r => setTimeout(r, ms));
 const setOnline = (w, on) => { try { Object.defineProperty(w.navigator, 'onLine', { value: !!on, configurable: true }); } catch (e) { /* none */ } };
 
 function fakeFirebase() {
-  const log = []; const users = {}; let ghPolls = 0; let ghMode = 'ok'; const docs = {}; let fb_old = false; let verified = false; let offline = false; let review = false;
+  let lastDev = ''; const log = []; const users = {}; let ghPolls = 0; let ghMode = 'ok'; const docs = {}; let fb_old = false; let verified = false; let offline = false; let review = false;
   const json = (status, body) => ({ ok: status < 400, status, json: async () => body });
   const fetch = async (url, opts = {}) => {
     if (offline) throw new TypeError('network');
@@ -46,8 +46,8 @@ function fakeFirebase() {
       return docs[key] ? json(200, docs[key]) : json(404, { error: { status: 'NOT_FOUND' } });
     }
     if (url.includes('/device/status')) return json(200, { ok: true, trusted: true, review: review });
-    if (url.includes('/device/send')) return json(200, { ok: true, masked: 'm***@example.com' });
-    if (url.includes('/device/check')) return json(200, { ok: true, deviceToken: 'DT1' });
+    if (url.includes('/device/send')) { lastDev = body.deviceId || ''; return json(200, { ok: true, masked: 'm***@example.com' }); }
+    if (url.includes('/device/check')) { if (lastDev && body.deviceId !== lastDev) return json(410, { ok: false, error: 'expired' }); return json(200, { ok: true, deviceToken: 'DT1' }); }
     if (url.includes('/device/revoke')) return json(200, { ok: true });
     if (url.includes('/verify/send')) return json(200, { ok: true, masked: 'm***@example.com' });
     if (url.includes('/verify/code')) { verified = true; return json(200, { ok: true }); }
@@ -1262,4 +1262,70 @@ test('after signing out the app asks for a sign-in again and never re-enters on 
   A.signOut(true);
   assert.equal(A.session(), null);
   assert.equal(await A.gateState(), 'login', 'no session means the sign-in screen, not the grace window');
+});
+
+test('the captcha widget is drawn in the panel the person is looking at, not in a hidden one', async () => {
+  const { w, A } = boot();
+  for (const c of [A.cfg, w.TABSHARK_CLOUD]) { if (!c) continue; c.clientHeader = null; c.tsWaitMs = 60; }
+  /* the page carries a hidden card and form, the way the web shell does: the widget used to be appended to the
+     first one of those it found, where it measures zero, never draws and never answers */
+  const shell = w.document.createElement('div');
+  shell.innerHTML = '<div class="card"><form></form></div>';
+  shell.hidden = true;
+  w.document.body.appendChild(shell);
+  /* the panel the person actually has open, the way the sign-in screen and the account dialog do */
+  const panel = w.document.createElement('div');
+  panel.id = 'xaccount';
+  panel.innerHTML = '<div class="xdialog xaccount"><form></form></div>';
+  w.document.body.appendChild(panel);
+  const hosts = [];
+  w.turnstile = {
+    render: (el) => { hosts.push(el.parentElement); try { el.appendChild(w.document.createElement('iframe')); } catch (e) { /* none */ } },
+    reset: () => {},
+    getResponse: () => 'TOK'
+  };
+  await A.signUp('me@example.com', 'password123');
+  await A.sendDeviceCode();
+  assert.ok(hosts.length >= 1, 'the widget was drawn');
+  assert.ok(hosts[0] && panel.contains(hosts[0]), 'the widget sits inside the open panel');
+  assert.ok(!shell.contains(hosts[0]), 'the widget is never put in the hidden card');
+});
+
+test('a code asked for by another device is not called expired', async () => {
+  const { w, A } = boot();
+  for (const c of [A.cfg, w.TABSHARK_CLOUD]) { if (!c) continue; c.clientHeader = null; c.tsWaitMs = 30; }
+  w.turnstile = { render: (el) => { try { el.appendChild(w.document.createElement('iframe')); } catch (e) { /* none */ } }, reset: () => {}, getResponse: () => 'TOK' };
+  await A.signUp('me@example.com', 'password123');
+  await A.sendDeviceCode();
+  /* this browser is no longer the device that asked for the code */
+  w.localStorage.setItem('ts.device', 'd' + 'a'.repeat(36));
+  await assert.rejects(A.checkDeviceCode('123456'), (e) => e.code === 'devicechanged' && /not the device that asked/.test(e.message));
+});
+
+test('the sign-in screen works end to end: send from the open panel, type the code, and the app opens', async () => {
+  const { w, A, fb } = boot({ gate: true });
+  for (const c of [A.cfg, w.TABSHARK_CLOUD]) { if (!c) continue; c.clientHeader = null; c.tsWaitMs = 60; }
+  let trusted = false;
+  statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted }) }));
+  w.turnstile = { render: (el) => { try { el.appendChild(w.document.createElement('iframe')); } catch (e) { /* none */ } }, reset: () => {}, getResponse: () => 'TOK' };
+  await A.signUp('me@example.com', 'password123');
+  await tick(60);            /* the gate that runs at startup settles first, then this one replaces it */
+  await A.gate();
+  const panel = w.document.getElementById('xgate');
+  assert.ok(panel, 'the sign-in screen is open');
+  const send = panel.querySelector('#xg-dsend');
+  assert.ok(send, 'it offers to send a code');
+  send.click();
+  await tick(80);
+  assert.ok(fb.log.some((r) => String(r.url).includes('/device/send')), 'the code went out from this screen');
+  const box = panel.querySelector('#xg-code');
+  box.value = '123456';
+  panel.querySelector('#xg-dok').click();
+  await tick(150);
+  assert.ok(fb.log.some((r) => String(r.url).includes('/device/check')), 'the code was checked');
+  trusted = true;
+  fb.setVerified(true);
+  await A.gate();
+  assert.equal(await A.gateState(), 'ok');
+  assert.equal(w.document.getElementById('xgate'), null, 'the sign-in screen is gone and the app is open');
 });

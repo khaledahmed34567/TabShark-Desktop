@@ -82,7 +82,7 @@
     var el = document.createElement('div'); el.id = 'xcommunity'; el.className = 'xdlg xdlg-full';
     el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog xaccount xcm-full" role="dialog" aria-modal="true" aria-label="' + esc(t('Community')) + '">' +
       '<button class="x close" type="button" data-xclose aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-      '<img class="xlogo" src="wordmark.png" alt="TabShark" height="28"><h2 class="xtitle">' + esc(t('Community')) + '</h2>' + '<p class="note cm-page-link"><a href="/#/community" target="_blank" rel="noopener">' + esc(t('Open the full community page')) + '</a></p><div id="xcm-body">' + body + '</div><div class="xmsg" id="xcm-msg" role="status"></div></div>';
+      '<img class="xlogo" src="wordmark.png" alt="TabShark" height="28"><h2 class="xtitle">' + esc(t('Community')) + '</h2>' + '<p class="note cm-page-link"><a href="https://tabshark.cv/#/community" target="_blank" rel="noopener">' + esc(t('Open the full community page')) + '</a></p><div id="xcm-body">' + body + '</div><div class="xmsg" id="xcm-msg" role="status"></div></div>';
     document.body.appendChild(el);
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-xclose]')) { el.remove(); return; }
@@ -173,7 +173,10 @@
     if (e.target.closest && e.target.closest('[data-cm-signin]')) {
       document.querySelectorAll('.xdlg').forEach(function (x) { x.remove(); });
       var ab = document.getElementById('xb-account');
-      if (ab) ab.click(); else window.open('/#/auth', '_blank', 'noopener');
+      if (ab) { ab.click(); return; }
+      /* One tab, not one per press: a named window reuses the tab it already opened. The address is absolute
+         because the app window loads from file://, where a relative one cannot be opened at all. */
+      window.open('https://tabshark.cv/#/auth', 'tabshark-auth');
       return;
     }
     if (!e.target.closest || !e.target.closest('[data-community-open]')) return;

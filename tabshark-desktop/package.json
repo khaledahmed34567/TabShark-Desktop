@@ -1,7 +1,7 @@
 {
   "name": "tabshark",
   "productName": "TabShark",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "TabShark desktop: a PCAP dissector that runs entirely on your device.",
   "main": "main.js",
   "author": "Khaled Ahmed Abdel Razek",
@@ -72,6 +72,7 @@
       "installerHeaderIcon": "build/icon.ico",
       "installerHeader": "build/installerHeader.bmp",
       "installerSidebar": "build/installerSidebar.bmp",
+      "include": "build/installer-branding.nsh",
       "uninstallerSidebar": "build/installerSidebar.bmp",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,

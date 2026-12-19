@@ -77,9 +77,19 @@ test('required update stays locked, ignores forged messages and exits fully when
   });
   assert.equal(final.external, 1); assert.equal(final.quit, 1);
 });
-test('closing the gate on a Store error quits, never starts the app', async () => {
+test('a Store error opens the app instead of holding it closed', async () => {
   const final = await scenario({ status: 'error', code: 'store_query_failed' }, async ({ pending, window, wasResolved }) => {
-    assert.equal(wasResolved(), false); assert.equal(window.states.at(-1).state.allowed, false);
+    assert.equal(await pending, true, 'the check failed, so the app opens');
+    assert.equal(wasResolved(), true);
+    assert.equal(window.states.at(-1).state.allowed, true);
+    assert.equal(window.states.at(-1).state.code, 'store_query_failed', 'the code stays available for support');
+  });
+  assert.equal(final.quit, 0, 'a failed check never quits the app');
+});
+
+test('a confirmed update still keeps the app closed', async () => {
+  const final = await scenario({ status: 'update_available' }, async ({ pending, window }) => {
+    assert.equal(window.states.at(-1).state.allowed, false);
     window.destroy(); assert.equal(await pending, false);
   });
   assert.equal(final.quit, 1);

@@ -45,3 +45,25 @@ jobs:
           name: setup-installer
           path: tabshark-desktop/dist/TabShark-Setup-*.exe
           if-no-files-found: error
+
+  release:
+    needs: setup
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: setup-installer
+          path: dist
+      - name: Publish the setup installer as a release asset
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la dist
+          VERSION=$(node -p "require('./tabshark-desktop/package.json').version")
+          TAG="desktop-v$VERSION"
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "TabShark Desktop $VERSION (Windows setup)" --notes "Windows setup installer built from ${{ github.sha }}."
+          gh release upload "$TAG" dist/*.exe --clobber
+          gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size) \(.url)"'

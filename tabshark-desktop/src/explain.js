@@ -38,7 +38,31 @@
     s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, 'email');
     s = s.replace(/\b[0-9a-f]{2}(?:[:-][0-9a-f]{2}){5}\b/gi, function (m) { m = m.toLowerCase(); return devs[m] || (devs[m] = 'Device ' + letter(nd++)); });
     s = s.replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, function (m) { return hosts[m] || (hosts[m] = 'Host ' + letter(nh++)); });
-    s = s.replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])/gi, function (m) { m = m.toLowerCase(); return hosts[m] || (hosts[m] = 'Host ' + letter(nh++)); });
+    s = s.replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){2,7}[0-9a-f]{0,4}(?![\w:])/gi, function (m) {
+      /* a clock time looks like an address to this pattern, and the explanation needs the time */
+      if (/^\d{1,2}:\d{2}(:\d{2})?$/.test(m)) return m;
+      m = m.toLowerCase(); return hosts[m] || (hosts[m] = 'Host ' + letter(nh++));
+    });
+    /* A home directory names a person even when the file name does not: /home/khaled and C:\\Users\\khaled
+       keep the shape of the path and lose the account name. */
+    s = s.replace(/((?:\/home|\/Users)\/)([A-Za-z0-9._-]{2,})/g, '$1person');
+    s = s.replace(/([A-Za-z]:\\Users\\)([A-Za-z0-9._-]{2,})/gi, '$1person');
+    /* A phone number is a person. Only shapes that really are numbers: a port, a packet number, a year or a
+       timestamp has fewer digits and is left alone. */
+    s = s.replace(/\+\d{1,3}[\s.-]?(?:\(?\d{1,4}\)?[\s.-]?){2,}\d{2,4}/g, 'number');
+    s = s.replace(/\b0\d{9,11}\b/g, 'number');
+    s = s.replace(/\b\d{3}[-.]\d{3}[-.]\d{4}\b/g, 'number');
+    s = s.replace(/\(\d{3}\)\s?\d{3}[-.]\d{4}/g, 'number');
+    /* Long digit runs are identifiers: a national id, an SSN written without dashes, a device serial number. */
+    s = s.replace(/\b\d{3}-\d{2}-\d{4}\b/g, 'number');
+    s = s.replace(/\b\d{9,}\b/g, 'number');
+    /* A place is a person's whereabouts: a decimal pair or a degrees-minutes-seconds fix. */
+    s = s.replace(/\b-?\d{1,3}\.\d{4,}\s*,\s*-?\d{1,3}\.\d{4,}\b/g, 'location');
+    s = s.replace(/\b\d{1,3}\u00b0\s?\d{1,2}'\s?[\d.]*"?\s*[NSEW]?/gi, 'location');
+    s = s.replace(/\b\d{1,3}\u00b0\s?\d{1,2}'\s?[\d.]*"?\s*[\u0660-\u0669]?\s*[\u0634\u062c\u0642\u063a]?/g, 'location');
+    /* A name after a word that introduces a person. English and Arabic both. */
+    s = s.replace(/\b(user(?: ?name)?|operator|customer|owner|account holder|subscriber|person|by)\b\s*[:=]?\s+([A-Z][a-z]+(?:\s+[A-Z][a-z]+){0,1})/g, '$1 person');
+    s = s.replace(/(المستخدم|اسم المستخدم|الاسم|بواسطة|المالك|العميل|المشترك)\s*[:=]?\s+([\u0600-\u06FF]+(?:\s+[\u0600-\u06FF]+){0,1})/g, '$1 person');
     /* DOMAIN\\user names a machine and a person in one token. */
     s = s.replace(/\b[A-Za-z0-9][A-Za-z0-9._-]{1,30}\\[A-Za-z0-9._-]{1,30}\b/g, function (m) { var k = m.toLowerCase(); return mach[k] || (mach[k] = 'Machine ' + letter(nm++)); });
     s = s.replace(/\b(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}\b/gi, function (m) { m = m.toLowerCase(); return doms[m] || (doms[m] = 'Domain ' + (++ndm)); });

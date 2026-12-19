@@ -98,3 +98,29 @@ if (IS_APP) {
     const f = setup({ AI: { run: async () => { throw new Error('down'); } } }); assert.equal((await f.call(OK)).s, 502);
   });
 }
+
+test('what leaves the device carries no phone, name, path, serial, id or place', async () => {
+  const { w } = await load('en', false);
+  const A = w.TabSharkInternals.explainInternals.anonymize;
+  const cases = [
+    ['The capture shows a call to +20 102 331 1470 from the same host', /\+20|102 331 1470/],
+    ['Contact number 01023311470 appeared in the HTTP body', /01023311470/],
+    ['caller 555-123-4567 asked for help', /555-123-4567/],
+    ['The operator Ahmed Khaled restarted the router', /Ahmed|Khaled/],
+    ['المستخدم محمد أحمد أعاد تشغيل الجهاز', /محمد|أحمد/],
+    ['opened C:\\Users\\khaled\\Documents\\capture.pcap', /khaled/i],
+    ['read /home/khaled/private/capture.pcap', /khaled/i],
+    ['device serial SN-4A7F-2291 reported a fault', /4A7F|2291/],
+    ['national id 30706181234567 was in the form', /30706181234567/],
+    ['ssn 123-45-6789 appeared in the payload', /123-45-6789/],
+    ['the host is at 31.2001, 29.9187 near the coast', /31\.2001|29\.9187/],
+    ['position 31\u00b012\'00"N 29\u00b055\'07"E', /31\u00b012|29\u00b055/]
+  ];
+  for (const [input, leak] of cases) {
+    const out = A(input);
+    assert.ok(!leak.test(out), 'still on the wire: ' + out);
+  }
+  /* a port, a packet number and a time are not personal, and the explanation needs them */
+  const kept = A('packet 42 to 10.0.0.5:443 at 19:27:36');
+  assert.match(kept, /42/); assert.match(kept, /443/); assert.match(kept, /19:27:36/);
+});

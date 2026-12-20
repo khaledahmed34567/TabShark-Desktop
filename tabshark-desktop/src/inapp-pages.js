@@ -147,8 +147,14 @@
   }
 
   function tgCall(path, body) {
-    if (!A || !A.tg) { var e = new Error('nobridge'); e.code = 'off'; return Promise.reject(e); }
-    return A.tg(path, body || {});
+    /* account.js exports tg as { call, devTok }. Calling A.tg(...) threw a TypeError before any request,
+       which left the link button and every other Telegram control dead. Accept the old function shape too
+       so a future change on either side cannot silently kill the page again. */
+    var off = function () { var e = new Error('nobridge'); e.code = 'off'; return Promise.reject(e); };
+    if (!A || !A.tg) return off();
+    var fn = typeof A.tg === 'function' ? A.tg : (typeof A.tg.call === 'function' ? function (p, b) { return A.tg.call(p, b); } : null);
+    if (!fn) return off();
+    try { return Promise.resolve(fn(path, body || {})); } catch (e) { return Promise.reject(e); }
   }
 
   function paintTg() {

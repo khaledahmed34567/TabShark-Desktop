@@ -163,13 +163,14 @@ function tgBoot(opts) {
   w.TabSharkAccount = {
     session: () => ({ email: 'khaled@example.com', uid: 'u1' }), deviceId: () => 'abcdef1234567890', isVerified: () => true,
     sendVerification: () => {}, signOut: () => {}, show: () => {},
-    tg: (path, body) => {
+    /* the real shape account.js exports: { call, devTok } */
+    tg: { devTok: () => 'devtok', call: (path, body) => {
       calls.push([path, body]);
       if (path === '/tg/status') return Promise.resolve(status);
       if (path === '/tg/code') return Promise.resolve({ code: 'ABCD2345', minutes: 10, bot: 'tabshark_bot' });
       if (path === '/tg/prefs') return Promise.resolve({ otp: !!(body && body.otp) });
       return Promise.resolve({ ok: true });
-    }
+    } }
   };
   w.tabshark = { isDesktop: true, openExternal: u => calls.push(['open', u]), copyText: t => copied.push(t), onMenu: () => {} };
   w.confirm = () => !!opts.confirm;
@@ -250,12 +251,41 @@ test('a bot address from the worker is turned into an absolute t.me link', async
   w.close();
 });
 
+test('the link button reaches the worker through the { call } bridge account.js really exports', async () => {
+  const { w, calls } = tgBoot();
+  w.TabSharkPages.open('account');
+  await flush();
+  const before = calls.length;
+  w.document.querySelector('[data-xp="tg-code"]').click();
+  await flush();
+  const sent = calls.slice(before).find(c => c[0] === '/tg/code');
+  assert.ok(sent, 'the link button sent a request through the bridge: ' + JSON.stringify(calls.slice(before)));
+  assert.equal(w.document.getElementById('xp-tg-codebox').hidden, false, 'the code box opened');
+  assert.equal(w.document.getElementById('xp-tg-code').textContent, 'ABCD2345');
+  w.close();
+});
+
+test('a bridge without a call function reports the failure instead of throwing', async () => {
+  const dom = new JSDOM('<!DOCTYPE html><body></body>', { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true });
+  const w = dom.window;
+  w.TabSharkToolbox = { tools: [], esc: s => String(s), addAR: () => {}, t: s => s };
+  w.TabSharkAccount = { session: () => ({ email: 'a@b.c' }), deviceId: () => 'abcdef1234567890', isVerified: () => true, tg: {}, show: () => {}, signOut: () => {}, sendVerification: () => {} };
+  w.tabshark = { isDesktop: true, openExternal: () => {}, copyText: () => {}, onMenu: () => {} };
+  w.eval(PAGE);
+  w.TabSharkPages.open('account');
+  await flush();
+  assert.doesNotThrow(() => w.document.querySelector('[data-xp="tg-code"]').click());
+  await flush();
+  assert.match(w.document.getElementById('xp-tg-note').textContent, /not available right now/);
+  dom.window.close();
+});
+
 test('a worker that is not deployed says so quietly instead of failing the page', async () => {
   const dom = new JSDOM('<!DOCTYPE html><body></body>', { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true });
   const w = dom.window;
   w.TabSharkToolbox = { tools: [], esc: s => String(s), addAR: () => {}, t: s => s };
   const err = new Error('off'); err.code = 'off';
-  w.TabSharkAccount = { session: () => ({ email: 'a@b.c' }), deviceId: () => 'abcdef1234567890', isVerified: () => true, tg: () => Promise.reject(err), show: () => {}, signOut: () => {}, sendVerification: () => {} };
+  w.TabSharkAccount = { session: () => ({ email: 'a@b.c' }), deviceId: () => 'abcdef1234567890', isVerified: () => true, tg: { call: () => Promise.reject(err), devTok: () => 'devtok' }, show: () => {}, signOut: () => {}, sendVerification: () => {} };
   w.tabshark = { isDesktop: true, openExternal: () => {}, copyText: () => {}, onMenu: () => {} };
   w.eval(PAGE);
   w.TabSharkPages.open('account');

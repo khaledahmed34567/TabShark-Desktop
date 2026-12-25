@@ -28,11 +28,13 @@
       var c = JSON.parse(raw);
       if (!c || !c.plan || !(Date.now() - Number(c.at) < CACHE_MS)) return false;
       adopt(c.plan, c.name, c.paidUntil, c.at, 'cache');
+      if (c.caps) state.caps = c.caps;
+      if (c.blocks) state.blocks = c.blocks;
       return true;
     } catch (e) { return false; }
   }
   function saveCache() {
-    try { localStorage.setItem(KEY, JSON.stringify({ plan: state.plan, name: state.name, paidUntil: state.paidUntil, at: state.at })); } catch (e) { /* private mode */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ plan: state.plan, name: state.name, paidUntil: state.paidUntil, at: state.at, caps: state.caps, blocks: state.blocks })); } catch (e) { /* private mode */ }
   }
   function adopt(plan, name, paidUntil, at, source) {
     state.known = true;
@@ -58,6 +60,8 @@
         inflight = null;
         if (!j || j.ok === false) { state.error = 'unavailable'; return state; }
         adopt(j.plan, j.plan_name, j.paid_until, Date.now(), 'api');
+        state.caps = j.capabilities || null;
+        state.blocks = j.blocks || null;
         state.limits = j.limits || null;
         state.student = j.student_pass || null;
         saveCache();
@@ -96,6 +100,17 @@
 
   /* What a tool shows when it cannot run. Three honest cases, never a guess. */
   function panel(id) {
+    var cap = TOOL_CAP[id] || "";
+    if (capOpen(cap)) return '';
+    if (cap && state.known && state.entitled) {
+      var need = cap === "compare"
+        ? label('Compare is on the Pro plan', 'المقارنة على باقة برو')
+        : label('Lab mode comes with the student pass', 'المعمل بيجي مع باقة الطالب');
+      var why = cap === "compare"
+        ? label('Pro lifts the ceilings too: every analysis block, 100 AI notes a day, and no daily request cap.', 'برو بترفع الحدود كمان: كل بلوكات التحليل، و١٠٠ ملاحظة AI في اليوم، ومن غير حد يومي للطلبات.')
+        : label('The student pass is Student Plus for four months, granted after the university card check, at no charge.', 'باقة الطالب هي ستودنت بلس لأربع شهور، بتتفعل بعد التحقق من كارنيه الجامعة، وببلاش.');
+      return box('<b>' + need + '</b><br>' + label('Your account is on ', 'حسابك على ') + '<b>' + esc(state.name) + '</b>. ' + why + buttons(true), id);
+    }
     if (allows()) return '';
     if (!state.known) {
       var head = state.error
@@ -113,10 +128,19 @@
       + buttons(true), id);
   }
 
+  /* Which capability a tool needs, by tool id. Anything not listed needs the general paid plan. */
+  var TOOL_CAP = { comparecaps: "compare", guidedwalk: "lab" };
+  function capOf(tool) { return tool && TOOL_CAP[tool.id] ? TOOL_CAP[tool.id] : ""; }
+  function capOpen(cap) {
+    if (!cap) return allows();
+    if (!state.known || !state.entitled) return false;
+    if (!state.caps) return true; /* an older API answer: do not take a paid feature away on a guess */
+    return !!state.caps[cap];
+  }
   function wrap(tool) {
     if (!tool || tool.__planGated || typeof tool.out !== 'function') return tool;
     var orig = tool.out;
-    tool.out = function (v) { return allows() ? orig(v) : panel(tool.id); };
+    tool.out = function (v) { return capOpen(capOf(tool)) ? orig(v) : panel(tool.id); };
     tool.__planGated = true;
     return tool;
   }

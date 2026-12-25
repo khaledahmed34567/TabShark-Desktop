@@ -22,6 +22,7 @@
     'PDF report': 'تقرير PDF',
     'Close': 'إغلاق',
     'Plan': 'الباقة', 'until': 'لحد', 'Checking your plan…': 'بنتأكد من باقتك…', 'See the plans': 'شوف الباقات',
+    'What the plan opens': 'اللي الباقة بتفتحه', 'blocks': 'بلوك', 'AI notes a day': 'ملاحظة AI في اليوم', 'compare': 'المقارنة', 'lab': 'المعمل',
     'Your usage': 'استهلاكك', 'Keys used': 'المفاتيح المستخدمة', 'Requests, last 24 hours': 'طلبات آخر ٢٤ ساعة', 'Requests, last 30 days': 'طلبات آخر ٣٠ يوم', 'Data analysed': 'بيانات اتحللت', 'requests': 'طلب',
     'How to use': 'طريقة الاستخدام',
     'Drop a capture to start': 'أفلت ملف التقاط للبدء',

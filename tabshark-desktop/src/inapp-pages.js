@@ -304,7 +304,18 @@
     var label = '<dt>' + esc(t('Plan')) + '</dt>';
     if (!name) return label + '<dd>' + esc(t('Checking your plan…')) + '</dd>';
     var until = planDay(untilIso);
-    return label + '<dd><b>' + esc(name) + '</b>' + (until ? ' · ' + esc(t('until')) + ' <span dir="ltr">' + esc(until) + '</span>' : '') + '</dd>';
+    var caps = j && j.capabilities ? j.capabilities : null;
+    var extra = '';
+    if (caps) {
+      var blocks = j.blocks ? j.blocks.length : 0, total = j.blocks_total || 10;
+      extra = '<dt>' + esc(t('What the plan opens')) + '</dt><dd>'
+        + esc(String(blocks)) + '/' + esc(String(total)) + ' ' + esc(t('blocks'))
+        + ' · ' + esc(String(caps.ai_per_day || 0)) + ' ' + esc(t('AI notes a day'))
+        + ' · ' + esc(t('compare')) + ' ' + (caps.compare ? '✓' : '—')
+        + ' · ' + esc(t('lab')) + ' ' + (caps.lab ? '✓' : '—')
+        + '</dd>';
+    }
+    return label + '<dd><b>' + esc(name) + '</b>' + (until ? ' · ' + esc(t('until')) + ' <span dir="ltr">' + esc(until) + '</span>' : '') + '</dd>' + extra;
   }
   /* The same numbers the website's dashboard shows, from the same endpoint the gate reads: keys used,
      requests in the last day and month, and how much was analysed. Nothing is counted here. */

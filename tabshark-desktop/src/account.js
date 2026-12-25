@@ -277,6 +277,9 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     try { var em = String(d.email || email || '').trim(); if (em) localStorage.setItem('tabshark.email', em); } catch (e) { /* none */ }
     /* Signed in: get the Firebase identity for the API in the background; a failure only leaves the old path. */
     if (fbOn()) { fbExchange().catch(function () { /* keep the account-service token */ }); }
+    /* The plan is read at boot, before anyone is signed in, so it is read again here once the account
+       and its Firebase identity are in place - otherwise the gate keeps saying it could not check. */
+    try { if (window.TabSharkPlan && window.TabSharkPlan.refresh) setTimeout(function () { window.TabSharkPlan.refresh(true); }, 1500); } catch (e) { /* none */ }
   }
   function lastEmail() { try { return localStorage.getItem('tabshark.email') || ''; } catch (e) { return ''; } }
 
@@ -802,6 +805,20 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     return '';
   }
   function cdText(sec) { return sec > 0 ? t('Resend in') + ' ' + isoNum(sec) + ' ' + t('s') : t('Resend code'); }
+  /* One welcome mail per account. The account service owns it - /mail/welcome is idempotent and remembers
+     that it sent one - so this is only a nudge, never a second mail. It goes out the moment the device is
+     trusted, which is the first point at which the account is really in use. */
+  function welcomeOnce() {
+    try {
+      var s0 = session(); if (!s0 || !s0.uid) return;
+      var k = 'ts.welcomed.' + s0.uid;
+      if (localStorage.getItem(k)) return;
+      deviceCall('/mail/welcome', { deviceId: deviceId(), deviceToken: devTok() }).then(function () {
+        try { localStorage.setItem(k, '1'); } catch (e) { /* session only */ }
+      }, function () { /* best effort: the next trusted open tries again */ });
+    } catch (e) { /* none */ }
+  }
+
   async function checkDeviceCode(code) {
     var s = session(); if (!s) throw fail('Sign in', 'nosession');
     var id = devIdOrFail(), d;
@@ -815,6 +832,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     needCode(false);
     try { localStorage.setItem(devTokKey(s.uid), d.deviceToken); } catch (e) { /* session only */ }
     try { await touchDevice(true); } catch (e) { /* the list is a convenience; a failure never blocks sign-in */ }
+    welcomeOnce();
     return true;
   }
   function docUrl(uid) { return FS + encodeURIComponent(cfg.projectId) + '/databases/(default)/documents/users/' + encodeURIComponent(uid); }

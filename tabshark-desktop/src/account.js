@@ -2066,7 +2066,20 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (window.TabSharkI18n && window.TabSharkI18n.switchNow) { window.TabSharkI18n.switchNow(want, apply); return; }
     apply(); try { location.reload(); } catch (e) { /* none */ }
   }
-  window.TabSharkAccount = { switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  /* The app's plan comes from the API, and the token never leaves this closure: the page asks for the
+     answer, not for the credential, so no other script on the page can read it or replay it. */
+  async function entitlements() {
+    var tk;
+    try { tk = await token(); } catch (e) { return null; } /* signed out: no plan to read */
+    if (!tk) return null;
+    var res;
+    try { res = await window.fetch('https://api-v1.tabshark.cv/v1/entitlements', { headers: { Authorization: 'Bearer ' + tk }, cache: 'no-store' }); }
+    catch (e) { throw fail('Could not read your plan right now. Check your connection.', 'unreachable'); }
+    if (res.status === 401) { idToken = ''; idExp = 0; throw fail('Sign in again to see your plan.', 'unauthorized'); }
+    if (!res.ok) throw fail('Could not read your plan right now.', String(res.status));
+    return res.json();
+  }
+  window.TabSharkAccount = { entitlements: entitlements, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

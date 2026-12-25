@@ -86,14 +86,22 @@
     } catch (e) { /* fall through */ }
     window.open(url, '_blank', 'noopener');
   }
-  function upgrade() { openUrl('https://tabshark.cv/pricing'); }
+  /* Each plan family has its own page, and a locked feature must send a person to the family that
+     actually offers it: the student pass is not on the app-plans page, so "See the plans" under the
+     lab lock would be a dead end there. */
+  var FAMILY_URL = {
+    app: 'https://tabshark.cv/pricing',
+    student: 'https://api-v1.tabshark.cv/students'
+  };
+  function upgrade(family) { openUrl(family === 'lab' ? FAMILY_URL.student : FAMILY_URL.app); }
 
   function box(inner, id) {
     return '<div class="xnote" data-ts-tool="' + esc(id || '') + '" style="padding:16px 18px;border:1px solid #E3DCD0;border-radius:12px;background:#FAF7F2;line-height:1.8">' + inner + '</div>';
   }
-  function buttons(withUpgrade) {
+  function buttons(withUpgrade, cap) {
+    var text = cap === 'lab' ? label('See the student pass', 'شوف باقة الطالب') : label('See the plans', 'شوف الباقات');
     return '<div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">'
-      + (withUpgrade ? '<button type="button" class="btn" data-ts-upgrade="1">' + label('See the plans', 'شوف الباقات') + '</button>' : '')
+      + (withUpgrade ? '<button type="button" class="btn" data-ts-upgrade="' + esc(cap || '1') + '">' + text + '</button>' : '')
       + '<button type="button" class="btn ghost" data-ts-plan-refresh="1">' + label('Check again', 'اتأكد تاني') + '</button>'
       + '</div>';
   }
@@ -109,7 +117,7 @@
       var why = cap === "compare"
         ? label('Pro lifts the ceilings too: every analysis block, 100 AI notes a day, and no daily request cap.', 'برو بترفع الحدود كمان: كل بلوكات التحليل، و١٠٠ ملاحظة AI في اليوم، ومن غير حد يومي للطلبات.')
         : label('The student pass is Student Plus for four months, granted after the university card check, at no charge.', 'باقة الطالب هي ستودنت بلس لأربع شهور، بتتفعل بعد التحقق من كارنيه الجامعة، وببلاش.');
-      return box('<b>' + need + '</b><br>' + label('Your account is on ', 'حسابك على ') + '<b>' + esc(state.name) + '</b>. ' + why + buttons(true), id);
+      return box('<b>' + need + '</b><br>' + label('Your account is on ', 'حسابك على ') + '<b>' + esc(state.name) + '</b>. ' + why + buttons(true, cap), id);
     }
     if (allows()) return '';
     if (!state.known) {
@@ -183,7 +191,8 @@
   document.addEventListener('click', function (e) {
     var t = e.target;
     if (!t || !t.closest) return;
-    if (t.closest('[data-ts-upgrade]')) { e.preventDefault(); upgrade(); return; }
+    var up = t.closest('[data-ts-upgrade]');
+    if (up) { e.preventDefault(); upgrade(up.getAttribute('data-ts-upgrade')); return; }
     if (t.closest('[data-ts-plan-refresh]')) {
       e.preventDefault();
       var host = t.closest('.xtbout');

@@ -358,11 +358,24 @@
       '<div id="xp-usage-wrap"></div>' +
       '<dl class="xpage-kv"><dt>' + esc(t('This device')) + '</dt><dd dir="ltr">' + esc(st.device || '-') + '</dd></dl>' +
       '<div class="xrow">' +
+      toolButtons() +
       (st.verified === false ? '<button class="btn" type="button" data-xp="verify">' + esc(t('Send verification email')) + '</button>' : '') +
       '<button class="btn ghost" type="button" data-xp="settings">' + esc(t('Sync and account settings')) + '</button>' +
       '<button class="btn ghost" type="button" data-xp="signout">' + esc(t('Sign out')) + '</button></div>' +
       '<p class="xnote"><button class="mini" type="button" data-xp="devices">' + esc(t('Manage devices on the website')) + '</button></p>' +
       tgHTML();
+  }
+
+  /* The tools a plan opens, offered where the plan is shown: Pro's compare and the student pass's
+     lab are one click from the account page instead of buried in the toolbox list. */
+  function toolButtons() {
+    var P = window.TabSharkPlan, st = P && P.state ? P.state : null;
+    var caps = st && st.caps ? st.caps : null;
+    if (!caps) return '';
+    var out = '';
+    if (caps.compare) out += '<button class="btn ghost" type="button" data-xp-tool="comparecaps">' + esc(t('Compare two captures')) + '</button>';
+    if (caps.lab) out += '<button class="btn ghost" type="button" data-xp-tool="guidedwalk">' + esc(t('Read a capture step by step')) + '</button>';
+    return out;
   }
 
   function supportHTML() {
@@ -465,11 +478,19 @@
     /* The handlers go on before anything is drawn: a throw inside render(), askVerified() or tgLoad()
        used to leave the page on screen with no click handler at all, so every button looked dead. */
     el.addEventListener('click', function (e) {
-      var b = e.target.closest ? e.target.closest('[data-xp]') : null;
+      var b = e.target.closest ? e.target.closest('[data-xp],[data-xp-tool]') : null;
       if (e.target === el) { close(); return; }
       if (!b) return;
       var a = b.getAttribute('data-xp');
+      if (!a && b.hasAttribute('data-xp-tool')) { close(); try { if (window.TabSharkToolbox && window.TabSharkToolbox.open) window.TabSharkToolbox.open(b.getAttribute('data-xp-tool')); } catch (x) { /* none */ } return; }
       if (a === 'close') { close(); return; }
+      /* a tool button on the account page: close the page, then open the tool in the toolbox */
+      if (b.hasAttribute && b.hasAttribute('data-xp-tool')) {
+        var toolId = b.getAttribute('data-xp-tool');
+        close();
+        try { if (window.TabSharkToolbox && window.TabSharkToolbox.open) window.TabSharkToolbox.open(toolId); } catch (x) { /* none */ }
+        return;
+      }
       if (a === 'features' || a === 'account') { open(a); return; }
       if (a === 'signin') { close(); try { A.show(); } catch (x) { /* none */ } return; }
       /* Signing out from this page must land on the sign-in screen, exactly like the account panel:

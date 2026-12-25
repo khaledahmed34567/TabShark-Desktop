@@ -82,7 +82,7 @@
     } catch (e) { /* fall through */ }
     window.open(url, '_blank', 'noopener');
   }
-  function upgrade() { openUrl('https://apis.tabshark.cv/pricing'); }
+  function upgrade() { openUrl('https://tabshark.cv/pricing'); }
 
   function box(inner, id) {
     return '<div class="xnote" data-ts-tool="' + esc(id || '') + '" style="padding:16px 18px;border:1px solid #E3DCD0;border-radius:12px;background:#FAF7F2;line-height:1.8">' + inner + '</div>';

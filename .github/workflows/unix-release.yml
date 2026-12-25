@@ -110,11 +110,18 @@ jobs:
           [ -n "$(ls -A out)" ] || { echo "::error::no build artifacts at all, nothing to publish"; exit 1; }
           (cd out && sha256sum * > SHA256SUMS.txt)
           NOTES="Unsigned, unnotarized builds. Linux: AppImage and deb. macOS: dmg (Gatekeeper will refuse it until you right-click Open or allow it in System Settings)."
-          if ! ls out/*.dmg >/dev/null 2>&1; then
-            NOTES="$NOTES NOTE: the macOS build is not available for ${VERSION}: no macOS runner was available. The last macOS build is 1.1.39 (release desktop-v1.1.39)."
+          HAS_MAC=0
+          if ls out/*.dmg >/dev/null 2>&1; then HAS_MAC=1; fi
+          if [ "$HAS_MAC" = "0" ]; then
+            NOTES="$NOTES NOTE: the macOS build is not in ${VERSION} because no macOS runner was available. The site's download page follows the latest release, so ${VERSION} is published without being marked latest: macOS keeps the previous release until a macOS build lands."
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
-          else
+            # Never let a release without the dmg become latest: the site's /downloads.json reads only
+            # the latest release, so that would take the macOS download off the page for everyone.
+            [ "$HAS_MAC" = "1" ] || gh release edit "$TAG" --latest=false
+          elif [ "$HAS_MAC" = "1" ]; then
             gh release create "$TAG" out/* --target "${GITHUB_SHA}" --title "TabShark ${VERSION} (macOS and Linux)" --notes "$NOTES"
+          else
+            gh release create "$TAG" out/* --target "${GITHUB_SHA}" --title "TabShark ${VERSION} (macOS and Linux)" --notes "$NOTES" --latest=false
           fi

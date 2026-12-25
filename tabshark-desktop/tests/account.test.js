@@ -536,7 +536,9 @@ test('a slow captcha is waited out in two windows, and three device-code sends i
     getResponse: () => { polls += 1; return polls >= 3 ? 'TOK' : ''; }
   };
   await A.signUp('me@example.com', 'password123');
-  for (let i = 0; i < 3; i++) await A.sendDeviceCode();
+  /* the three-minute send limit is a separate rule with its own test below; this test is about the
+     captcha window, so the stamp is cleared between sends as if three minutes had passed */
+  for (let i = 0; i < 3; i++) { w.localStorage.removeItem('ts.codewait.device'); await A.sendDeviceCode(); }
   const sends = fb.log.filter(r => String(r.url).includes('/device/send'));
   assert.equal(sends.length, 3, 'three sends in a row, none dropped');
   for (const r of sends) assert.equal(r.body.turnstile, 'TOK', 'every send carried a captcha token');
@@ -556,11 +558,27 @@ test('two sends from one widget never post the same captcha token twice', async 
     getResponse: () => (drawn ? 'TOK' + drawn : '')
   };
   await A.signUp('me@example.com', 'password123');
-  await A.sendDeviceCode(); await A.sendDeviceCode();
+  await A.sendDeviceCode(); w.localStorage.removeItem('ts.codewait.device'); await A.sendDeviceCode();
   const sends = fb.log.filter(r => String(r.url).includes('/device/send'));
   assert.equal(sends.length, 2, 'two sends went out');
   assert.ok(sends[0].body.turnstile, 'the first carried a token');
   assert.notEqual(sends[0].body.turnstile, sends[1].body.turnstile, 'the second send carried a fresh token, not the spent one');
+});
+
+/* Stopgap on this side of the wire: the service owns the real limit, but one copy of the app must not
+   ask twice inside three minutes either. Nothing is sent on the refused call. */
+test('a second code inside three minutes is refused by the app, and the service is never called', async () => {
+  const { w, fb, A } = boot();
+  await A.signUp('me@example.com', 'password123');
+  const before = fb.log.filter(r => String(r.url).includes('/device/send')).length;
+  await A.sendDeviceCode();
+  const afterFirst = fb.log.filter(r => String(r.url).includes('/device/send')).length;
+  assert.equal(afterFirst, before + 1, 'the first send went out');
+  await assert.rejects(A.sendDeviceCode(), (e) => e.code === 'rate' && /Wait \d+ seconds/.test(e.message), 'the second is refused with the wait');
+  assert.equal(fb.log.filter(r => String(r.url).includes('/device/send')).length, afterFirst, 'the refused call never reached the service');
+  w.localStorage.removeItem('ts.codewait.device');
+  await A.sendDeviceCode();
+  assert.equal(fb.log.filter(r => String(r.url).includes('/device/send')).length, afterFirst + 1, 'after the wait it goes out again');
 });
 
 test('a widget that never drew is replaced, and only then does the human-check message appear', async () => {

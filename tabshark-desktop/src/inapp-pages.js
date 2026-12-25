@@ -280,6 +280,56 @@
       '<label class="xcheck"><input type="checkbox" id="xp-tg-news" data-xp="tg-news"><span><b>' + esc(t('TabShark news')) + '</b><i>' + esc(t('New releases and features, by email and in the bot.')) + '</i></span></label>';
   }
 
+  /* The plan, in plain words, with the day it runs to - the question the account page is opened
+     for. It reads the same plan state the gate reads, so the two can never disagree. */
+  function planDay(iso) {
+    if (!iso) return '';
+    var d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    try { return d.toLocaleDateString(document.documentElement.lang === 'ar' ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); }
+    catch (e) { return String(iso).slice(0, 10); }
+  }
+  function num(n) { try { return Number(n || 0).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-EG' : 'en-GB'); } catch (e) { return String(n || 0); } }
+  function size(n) {
+    var b = Number(n) || 0;
+    if (b >= 1073741824) return (b / 1073741824).toFixed(1) + ' GB';
+    if (b >= 1048576) return (b / 1048576).toFixed(b >= 10485760 ? 0 : 1) + ' MB';
+    if (b >= 1024) return Math.round(b / 1024) + ' KB';
+    return b + ' B';
+  }
+  function planCells(j) {
+    var P = window.TabSharkPlan, ps = P && P.state ? P.state : null;
+    var name = (j && j.plan_name) || (ps && ps.known ? ps.name : '');
+    var untilIso = (j && j.paid_until) || (ps && ps.paidUntil) || '';
+    var label = '<dt>' + esc(t('Plan')) + '</dt>';
+    if (!name) return label + '<dd>' + esc(t('Checking your plan…')) + '</dd>';
+    var until = planDay(untilIso);
+    return label + '<dd><b>' + esc(name) + '</b>' + (until ? ' · ' + esc(t('until')) + ' <span dir="ltr">' + esc(until) + '</span>' : '') + '</dd>';
+  }
+  /* The same numbers the website's dashboard shows, from the same endpoint the gate reads: keys used,
+     requests in the last day and month, and how much was analysed. Nothing is counted here. */
+  function usageCells(j) {
+    if (!j || !j.usage) return '';
+    var u = j.usage;
+    var rows = '<dt>' + esc(t('Keys used')) + '</dt><dd dir="ltr">' + esc(String(j.keys_used || 0)) + ' / ' + esc(String(j.keys_allowed || 0)) + '</dd>' +
+      '<dt>' + esc(t('Requests, last 24 hours')) + '</dt><dd dir="ltr">' + esc(num(u.requests_24h)) + '</dd>' +
+      '<dt>' + esc(t('Requests, last 30 days')) + '</dt><dd dir="ltr">' + esc(num(u.requests_30d)) + '</dd>' +
+      '<dt>' + esc(t('Data analysed')) + '</dt><dd dir="ltr">' + esc(size(u.bytes_total)) + '</dd>';
+    return '<h3 class="xpage-h3" style="margin:18px 0 6px">' + esc(t('Your usage')) + '</h3><dl class="xpage-kv" id="xp-usage">' + rows + '</dl>';
+  }
+  function refreshPlanRow() {
+    try {
+      var A = window.TabSharkAccount;
+      if (!A || typeof A.entitlements !== 'function') return;
+      A.entitlements().then(function (j) {
+        var el = document.getElementById('xp-plan');
+        if (el) el.innerHTML = planCells(j);
+        var u = document.getElementById('xp-usage-wrap');
+        if (u && j && j.usage) u.innerHTML = usageCells(j);
+      }, function () { /* the row keeps what it had */ });
+    } catch (e) { /* none */ }
+  }
+
   function accountHTML(st) {
     st = st || state();
     var head = '<h2 id="xp-title">' + esc(t('Account')) + '</h2>';
@@ -293,6 +343,8 @@
       : '<span class="xpage-badge ' + (st.verified ? 'ok' : 'warn') + '">' + esc(t(st.verified ? 'Verified email' : 'Email not verified yet')) + '</span>';
     return head +
       '<div class="xpage-me"><b dir="ltr">' + esc(st.email) + '</b>' + badge + '</div>' +
+      '<dl class="xpage-kv" id="xp-plan">' + planCells() + '</dl>' +
+      '<div id="xp-usage-wrap"></div>' +
       '<dl class="xpage-kv"><dt>' + esc(t('This device')) + '</dt><dd dir="ltr">' + esc(st.device || '-') + '</dd></dl>' +
       '<div class="xrow">' +
       (st.verified === false ? '<button class="btn" type="button" data-xp="verify">' + esc(t('Send verification email')) + '</button>' : '') +
@@ -439,7 +491,7 @@
       if (b) tgWire(b.getAttribute('data-xp'), b);
     });
     try { render(); } catch (e) { /* the page still closes */ }
-    if (cur.kind === 'account' && state().signed) { try { askVerified(); } catch (e) { /* none */ } try { tgLoad(); } catch (e) { /* none */ } }
+    if (cur.kind === 'account' && state().signed) { try { askVerified(); } catch (e) { /* none */ } try { tgLoad(); } catch (e) { /* none */ } refreshPlanRow(); }
     /* A click can be swallowed before it reaches this page (another layer on top, a drag region).
        The close button also listens on pointerdown so the page always has a way out. */
     el.addEventListener('pointerdown', function (e) {

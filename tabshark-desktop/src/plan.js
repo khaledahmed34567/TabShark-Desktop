@@ -141,7 +141,14 @@
     if (!head) return;
     var tag = el.querySelector('.xtbplan');
     if (!tag) { tag = document.createElement('span'); tag.className = 'xtbplan'; head.parentNode.insertBefore(tag, head.nextSibling); }
-    tag.textContent = state.known ? label('Plan: ', 'الباقة: ') + state.name : label('Checking plan…', 'بنتأكد من الباقة…');
+    var until = '';
+    if (state.known && state.paidUntil) {
+      var d = new Date(state.paidUntil);
+      if (!isNaN(d.getTime())) {
+        try { until = ' · ' + label('until ', 'لحد ') + d.toLocaleDateString(isAr() ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { until = ' · ' + String(state.paidUntil).slice(0, 10); }
+      }
+    }
+    tag.textContent = state.known ? label('Plan: ', 'الباقة: ') + state.name + until : label('Checking plan…', 'بنتأكد من الباقة…');
     tag.style.cssText = 'display:inline-block;margin-inline-start:10px;padding:3px 10px;border-radius:999px;font-size:12px;background:#EFE9DE;color:#3B3428';
   }
   function watchToolbox() {

@@ -10,6 +10,15 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   var IDT = AUTH + '/v1/accounts:';
   var STS = AUTH + '/v1/token';
   var FS = AUTH + '/v1/projects/';
+  /* ---- Real Firebase identity for the API ------------------------------------------------------
+     The API verifies Firebase ID tokens, and the account service here is the account's own store, so it
+     mints a custom token for the signed-in account and the app trades it at Firebase for an ID token.
+     uid is unchanged, so plans still match. Set fbIdentity:false in the cloud config and the app goes
+     back to the account service's own token exactly as before; nothing else changes with the flag. */
+  var FB_API = 'https://identitytoolkit.googleapis.com/v1/accounts:';
+  var FB_STS = 'https://securetoken.googleapis.com/v1/token';
+  var fbTok = '', fbExp = 0;
+  function fbOn() { return !(cfg && cfg.fbIdentity === false); }
 
   /* The desktop app is a native client: it loads its page over file://, where Turnstile has nothing to
      render into. The service accepts a client header instead of a token on the paths it lists. */
@@ -266,6 +275,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     setSession({ uid: d.localId, email: d.email || email, refreshToken: d.refreshToken });
     /* Remember the address, never the password, so the next sign-in on this device only asks for the password. */
     try { var em = String(d.email || email || '').trim(); if (em) localStorage.setItem('tabshark.email', em); } catch (e) { /* none */ }
+    /* Signed in: get the Firebase identity for the API in the background; a failure only leaves the old path. */
+    if (fbOn()) { fbExchange().catch(function () { /* keep the account-service token */ }); }
   }
   function lastEmail() { try { return localStorage.getItem('tabshark.email') || ''; } catch (e) { return ''; } }
 
@@ -438,7 +449,26 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   /* Verification and reset mails are sent by the TabShark Worker in the TabShark design (never Firebase's plain default mail). */
   /* Activation is a 6-digit code by email, never a link: POST /verify/send mails it, POST /verify/code
      confirms it. Both carry the desktop client header when the app is the caller. */
-  function sendVerifyCode() { return deviceCall('/verify/send', { lang: lang() }); }
+  /* STOPGAP, not a control. The account service owns the real limit: one code per address every three
+     minutes, plus the cap and lock behind it. This only stops one copy of the app from asking twice
+     inside three minutes; anyone calling the endpoint directly is not covered by it, which is why it
+     says a code just went out rather than claiming to be a limit. */
+  var CODE_WAIT_MS = 180 * 1000;
+  function codeWaitLeft(kind) {
+    try { var last = Number(localStorage.getItem('ts.codewait.' + kind) || 0); if (last && Date.now() - last < CODE_WAIT_MS) return Math.ceil((CODE_WAIT_MS - (Date.now() - last)) / 1000); } catch (e) { /* none */ }
+    return 0;
+  }
+  function codeStamp(kind) { try { localStorage.setItem('ts.codewait.' + kind, String(Date.now())); } catch (e) { /* none */ } }
+  function codeTooSoon(kind) {
+    var w = codeWaitLeft(kind);
+    if (!w) return null;
+    return fail('A code went out a moment ago. Wait ' + w + ' seconds before asking for another.', 'rate');
+  }
+  function sendVerifyCode() {
+    var soon = codeTooSoon('verify');
+    if (soon) return Promise.reject(soon);
+    return deviceCall('/verify/send', { lang: lang() }).then(function (r) { codeStamp('verify'); return r; });
+  }
   async function checkVerifyCode(code) {
     var c = cleanCode(code);
     if (c.length !== 6) throw fail('Enter the 6-digit code from the email.', 'wrong');
@@ -738,7 +768,12 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
      tell "this code is old" apart from "this browser is no longer the device that asked", which are different
      things to say and different things for the person to do. */
   var sentDevice = '';
-  function sendDeviceCode() { var id = devIdOrFail(); return deviceCall('/device/send', { deviceId: id, lang: lang() }).then(function (r) { sentDevice = id; return r; }); }
+  function sendDeviceCode() {
+    var soon = codeTooSoon('device');
+    if (soon) return Promise.reject(soon);
+    var id = devIdOrFail();
+    return deviceCall('/device/send', { deviceId: id, lang: lang() }).then(function (r) { sentDevice = id; codeStamp('device'); return r; });
+  }
   /* Arabic and Persian keyboards send their own digits (٠-٩ and ۰-۹). A code typed on one of those is still
      the same six numbers, so they are read as numbers instead of being thrown away. */
   function asciiDigits(v) {
@@ -2066,11 +2101,48 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (window.TabSharkI18n && window.TabSharkI18n.switchNow) { window.TabSharkI18n.switchNow(want, apply); return; }
     apply(); try { location.reload(); } catch (e) { /* none */ }
   }
+  /* The Firebase ID token, refreshed from the stored Firebase refresh token. Empty when there is none
+     yet, when the flag is off, or when Firebase refuses - the caller then falls back to the old token. */
+  function fbRemember(rt) { try { var s0 = session(); if (s0 && rt) { s0.fb = rt; setSession(s0); } } catch (e) { /* none */ } }
+  async function fbIdToken() {
+    if (!fbOn()) return '';
+    var s0 = session(); if (!s0 || !s0.fb) return '';
+    if (fbTok && Date.now() < fbExp) return fbTok;
+    try {
+      var res = await window.fetch(FB_STS + '?key=' + encodeURIComponent(cfg.apiKey), { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(s0.fb) });
+      if (!res.ok) return '';
+      var d = await res.json();
+      if (!d || !d.id_token) return '';
+      fbTok = d.id_token; fbExp = Date.now() + (Number(d.expires_in) || 3600) * 1000 - 60000;
+      if (d.refresh_token) fbRemember(d.refresh_token);
+      return fbTok;
+    } catch (e) { return ''; }
+  }
+  /* Ask the account service for a custom token, trade it at Firebase, keep the Firebase refresh token. */
+  async function fbExchange() {
+    if (!fbOn()) return '';
+    var s0 = session(); if (!s0) return '';
+    try {
+      var t0 = await token();
+      if (!t0) return '';
+      var r = await window.fetch(AUTH + '/fb/token', { method: 'POST', headers: withClientHeader({ 'Content-Type': 'application/json', Authorization: 'Bearer ' + t0 }), body: JSON.stringify({ deviceId: deviceId(), lang: lang() }) });
+      if (!r.ok) return '';
+      var d = await r.json();
+      if (!d || !d.token) return '';
+      var x = await window.fetch(FB_API + 'signInWithCustomToken?key=' + encodeURIComponent(cfg.apiKey), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: d.token, returnSecureToken: true }) });
+      if (!x.ok) return '';
+      var xd = await x.json();
+      if (!xd || !xd.idToken) return '';
+      fbTok = xd.idToken; fbExp = Date.now() + (Number(xd.expiresIn) || 3600) * 1000 - 60000;
+      fbRemember(xd.refreshToken);
+      return fbTok;
+    } catch (e) { return ''; }
+  }
   /* The app's plan comes from the API, and the token never leaves this closure: the page asks for the
      answer, not for the credential, so no other script on the page can read it or replay it. */
   async function entitlements() {
     var tk;
-    try { tk = await token(); } catch (e) { return null; } /* signed out: no plan to read */
+    try { tk = (await fbIdToken()) || (await fbExchange()) || (await token()); } catch (e) { return null; } /* signed out: no plan to read */
     if (!tk) return null;
     var res;
     try { res = await window.fetch('https://api-v1.tabshark.cv/v1/entitlements', { headers: { Authorization: 'Bearer ' + tk }, cache: 'no-store' }); }
@@ -2079,7 +2151,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!res.ok) throw fail('Could not read your plan right now.', String(res.status));
     return res.json();
   }
-  window.TabSharkAccount = { entitlements: entitlements, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { entitlements: entitlements, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

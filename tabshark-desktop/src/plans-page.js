@@ -10,41 +10,53 @@
   function plans() {
     var n = TB.tools.length;
     return [
-      { id: 'free', name: L('Free', 'المجاني'), sub: L('Open a capture and read it packet by packet.', 'افتح الملف واقرأه حزمة حزمة.'), items: [
-        [L('Packet list, protocol tree and raw bytes', 'قائمة الحزم وشجرة البروتوكول والبايتات الخام')],
-        [L('Display filters and search', 'الفلاتر والبحث')],
-        [L('Capture summary: name, size, packets, duration', 'ملخص الملف: الاسم والحجم وعدد الحزم والمدة')]] },
-      { id: 'basic', name: 'Plus', sub: L('Every analysis tool, for daily work.', 'كل أدوات التحليل للشغل اليومي.'), items: [
-        [L('The whole toolbox: ' + n + ' tools', 'صندوق الأدوات كامل: ' + n + ' أداة')],
-        [L('Evidence file with a SHA-256 fingerprint', 'ملف أدلة ببصمة SHA-256'), 1],
+      { id: 'free', name: L('Free', 'المجاني'), sub: L('See what a file is before you analyse it.', 'اعرف الملف ده إيه قبل ما تحلله.'), items: [
+        [L('One capture a day, up to 5 MB', 'التقاط واحد في اليوم، لحد 5 ميجا')],
+        [L('File details: name, size, packets, duration', 'بيانات الملف: الاسم والحجم وعدد الحزم والمدة')]] },
+      { id: 'basic', name: 'Plus', need: 'basic', sub: L('The analyzer and the toolbox, for daily work.', 'المحلل وصندوق الأدوات للشغل اليومي.'), items: [
+        [L('Packet list, protocol tree, filters and search', 'قائمة الحزم وشجرة البروتوكول والفلاتر والبحث')],
+        [L('The toolbox: ' + n + ' tools', 'صندوق الأدوات: ' + n + ' أداة')],
+        [L('Saved filters, time format, go to packet and marks', 'الفلاتر المحفوظة وشكل الوقت والذهاب لحزمة والعلامات')],
+        [L('Security report and PDF with a verification code', 'تقرير الأمان وPDF بكود تحقق'), 1],
         [L('The TabShark API', 'واجهة TabShark البرمجية (API)')]] },
-      { id: 'pro', top: true, name: 'Pro', sub: L('For people who check captures again and again.', 'للي بيراجع ملفات التقاط باستمرار.'), items: [
+      { id: 'pro', top: true, name: 'Pro', need: 'pro', sub: L('For people who check captures again and again.', 'للي بيراجع ملفات التقاط باستمرار.'), items: [
         [L('Everything in Plus', 'كل اللي في Plus')],
-        [L('Watch rules that check every capture you open', 'قواعد مراقبة بتفحص كل ملف تفتحه'), 1],
+        [L('Statistics, problems list and insights', 'الإحصائيات وقائمة المشاكل والتحليلات')],
+        [L('Follow stream, CSV export and save as pcap', 'تتبع الجلسة وتصدير CSV والحفظ كملف pcap')],
+        [L('Watch rules that check every capture you open', 'قواعد مراقبة بتفحص كل ملف تفتحه')],
         [L('Compare two captures', 'مقارنة ملفين')],
-        [L('Every analysis block and 100 AI notes a day', 'كل بلوكات التحليل و100 ملاحظة AI في اليوم')],
-        [L('No daily request cap', 'من غير حد يومي للطلبات')]] },
+        [L('The TabShark library', 'مكتبة تابشارك'), 1]] },
       { id: 'student', family: 'lab', name: L('Student', 'الطالب'), sub: L('Four months at no charge after the university card check.', 'أربع شهور ببلاش بعد التحقق من كارنيه الجامعة.'), items: [
-        [L('The whole toolbox: ' + n + ' tools', 'صندوق الأدوات كامل: ' + n + ' أداة')],
-        [L('Packet quiz made from your own capture', 'اختبار على الحزم من ملفك أنت'), 1],
+        [L('Everything in Plus', 'كل اللي في Plus')],
+        [L('Packet quiz made from your own capture', 'اختبار على الحزم من ملفك أنت')],
         [L('Lab: read a capture step by step', 'المعمل: اقرأ الملف خطوة بخطوة')],
-        [L('Evidence file with a SHA-256 fingerprint', 'ملف أدلة ببصمة SHA-256'), 1]] }
+        [L('The TabShark library', 'مكتبة تابشارك'), 1]] },
+      { id: 'teacher', name: L('Teacher', 'المعلم'), need: 'teacher', sub: L('Pro for teachers, after a work ID check.', 'برو للمعلمين، بعد التحقق من بطاقة العمل.'), items: [
+        [L('Everything in Pro', 'كل اللي في Pro')],
+        [L('Exam in four versions, and marking the answers', 'امتحان بأربع نماذج، وتصحيح الإجابات'), 1],
+        [L('Lesson plan from a capture', 'خطة درس من ملف التقاط'), 1],
+        [L('Class-safe copy, and one file for each topic', 'نسخة آمنة للفصل، وملف لكل موضوع'), 1]] },
+      { id: 'company', name: L('Company', 'الشركات'), need: 'company5', sub: L('For a team of 5, 10 or 25.', 'لفريق من 5 أو 10 أو 25.'), items: [
+        [L('The whole analyzer, as in Pro', 'المحلل كامل زي Pro')],
+        [L('Ten captures at once, and a device inventory', 'عشر ملفات مرة واحدة، وجرد الأجهزة'), 1],
+        [L('Policy check and SIEM export', 'فحص السياسة وتصدير لـSIEM'), 1],
+        [L('Usage by key', 'الاستهلاك لكل مفتاح'), 1]] }
     ];
   }
   function currentId() {
     var P = window.TabSharkPlan, id = P && P.state && P.state.known ? P.plan() : '';
-    return /^student/.test(id) ? 'student' : id;
+    return /^student/.test(id) ? 'student' : /^company/.test(id) ? 'company' : id;
   }
   function html() {
     var cur = currentId();
     return '<h2 id="xp-title">' + esc(L('Plans', 'الباقات')) + '</h2><p class="pl-lead">' + esc(cur
-      ? L('Your plan is marked. The new tools below are already in this version.', 'باقتك متعلّم عليها. الأدوات الجديدة تحت موجودة في الإصدار ده.')
+      ? L('Your plan is marked. The same plan works here and on the site.', 'باقتك متعلّم عليها. نفس الباقات بتشتغل هنا وعلى الموقع.')
       : L('Your plan could not be read yet, so none is marked.', 'لسه ما قدرناش نقرأ باقتك، فمفيش باقة متعلّم عليها.')) + '</p>' +
       '<div class="pl-grid">' + plans().map(function (p) {
         return '<section class="pl-card' + (p.top ? ' top' : '') + '" data-plan="' + p.id + '"><h3>' + esc(p.name) + '</h3><p>' + esc(p.sub) + '</p><ul>' +
           p.items.map(function (i) { return '<li>' + TICK + '<span>' + esc(i[0]) + '</span>' + (i[1] ? '<span class="pl-new">' + esc(L('New', 'جديد')) + '</span>' : '') + '</li>'; }).join('') + '</ul>' +
           (p.id === cur ? '<div class="pl-now">' + esc(L('Your plan', 'باقتك الحالية')) + '</div>'
-            : p.id === 'free' ? '' : '<button class="btn' + (p.top ? '' : ' ghost') + '" type="button" data-pl-go="' + (p.family || 'app') + '">' +
+            : p.id === 'free' ? '' : '<button class="btn' + (p.top ? '' : ' ghost') + '" type="button" data-pl-go="' + (p.family || p.need) + '">' +
               esc(p.family ? L('See the student pass', 'شوف باقة الطالب') : L('See the price', 'شوف السعر')) + '</button>') + '</section>';
       }).join('') + '</div><p class="pl-foot">' + esc(L('Prices and payment are on tabshark.cv, in your browser. Your captures stay on this device on every plan.', 'الأسعار والدفع على tabshark.cv في المتصفح. ملفاتك بتفضل على جهازك في كل الباقات.')) + '</p>';
   }

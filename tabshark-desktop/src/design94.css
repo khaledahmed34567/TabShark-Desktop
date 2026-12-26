@@ -65,3 +65,43 @@ html.ar .xtbmain > :not(.xtbout) { direction: rtl; }
   .xtbout .xtable { width: max-content; min-width: 100%; }
   .xtbout .xtable td:last-child:has(button) .btn { white-space: nowrap; }
 }
+
+/* The plan panel on the start screen (gate.js): the plan, its limits, and what each plan opens */
+.tsplan{border-radius:20px;overflow:hidden;border:1px solid var(--border);background:var(--surface)}
+.tsplan .tp-head{display:flex;flex-wrap:wrap;gap:16px 30px;align-items:center;justify-content:space-between;padding:22px 24px;color:#fff;background:#0B1020 radial-gradient(rgba(255,255,255,.09) 1px,transparent 1px) 0 0/16px 16px}
+.tsplan small{color:#8FB0FF;font-size:13px}.tsplan h2{margin:2px 0;font:700 30px/1.35 "Khalaya","RB","Segoe UI",sans-serif;font-synthesis:none;color:#fff}.tsplan .tp-head p{margin:0;color:#DCE6FA;font-size:15px}
+.tsplan dl{display:flex;flex-wrap:wrap;gap:10px;margin:0}.tsplan dl div{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14);border-radius:12px;padding:9px 14px;min-width:96px}
+.tsplan dt{color:#C6D4EE;font-size:12.5px}.tsplan dd{margin:0;font-size:20px;font-weight:700;color:#fff;text-align:start}
+.tsplan .tp-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px;padding:18px}
+.tsplan .tp-col{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:14px;padding:16px}
+.tsplan .tp-col.free{border-color:#2F9E5B}
+.tsplan h3{margin:0 0 10px;font-size:16px;color:var(--text)}
+.tsplan ul{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:4px}
+.tsplan li,#empty .tsplan li a{display:flex;gap:9px;align-items:flex-start;color:var(--text-2);font-size:14px;line-height:1.6;text-decoration:none}
+.tsplan li a{flex:1;padding:4px 0}.tsplan li a:hover{color:var(--accent)}.tsplan li.on{color:var(--text);padding:4px 0}
+.tsplan svg{flex:0 0 16px;width:16px;height:16px;margin-top:4px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.tsplan li.on svg{color:#2F9E5B}
+#empty .tsplan .tp-go{margin-top:auto;text-align:center;background:#2563EB;color:#fff;border-radius:11px;padding:11px 14px;font-weight:700;font-size:14px;text-decoration:none}
+@media (max-width:820px){.tsplan .tp-grid{grid-template-columns:1fr}}
+
+/* The sign-in screen of the analyzer, drawn as the site's own sign-in: a dark poster with a white form */
+.xgate,html[data-theme="light"] .xgate{background:#FAF7F2}
+html[data-theme="dark"] .xgate{background:#1B1929}
+.xgate .xg-wrap{width:min(1040px,100%);grid-template-columns:1fr minmax(0,460px);gap:0;padding:26px;border-radius:26px;background:#0B1020 radial-gradient(rgba(255,255,255,.09) 1px,transparent 1px) 0 0/16px 16px;box-shadow:0 26px 70px rgba(11,16,32,.35)}
+.xgate .xg-brand{padding:20px 34px;color:#fff}
+html .xgate .xg-brand .xlogo,html[data-theme="light"] .xgate .xg-brand .xlogo{filter:brightness(0) invert(1)}
+.xgate .xg-radar circle{stroke:rgba(143,176,255,.32)}.xgate .xg-radar .xg-sweep{fill:rgba(46,107,255,.32)}.xgate .xg-radar .xg-blip,.xgate .xg-radar .b2{fill:#6FA0FF}
+.xgate .xg-points li,.xgate .xg-points li:nth-child(n){border-color:#2E6BFF}.xgate .xg-points b{color:#fff}.xgate .xg-points span{color:#C6D4EE}
+html .xgate .xg-card{background:#fff;color:#111A2E;border:0;border-radius:18px;padding:28px;box-shadow:none;--text:#111A2E;--text-2:#5A6A8C;--border:#CBD6EA;--surface:#fff;--elevated:#F4F7FD;--bg:#EEF3FD;--accent:#2563EB;--accent-2:#2563EB}
+.xgate .xg-card .xtitle{color:#111A2E;font-size:27px;line-height:1.4}
+.xgate .xg-card input:not([type=checkbox]){background:#fff;border:1px solid #CBD6EA;border-radius:11px;color:#111A2E;min-height:46px;font-size:16px}
+.xgate .xg-card input:focus{border-color:#2563EB;box-shadow:0 0 0 3px rgba(37,99,235,.16);outline:0}
+.xgate .xg-card .btn{border-radius:11px;min-height:44px}.xgate .xg-card .btn.primary{background:#2563EB;border-color:#2563EB;color:#fff}
+.xgate .xg-card .xg-tabs{background:#EEF3FD;border:0;border-radius:12px}.xgate .xg-card .xg-tab{border-radius:9px;min-height:38px}.xgate .xg-card .xg-tab.on{background:#fff;color:#111A2E;box-shadow:0 1px 4px rgba(11,16,32,.14)}
+.xgate .xg-card a{color:#2563EB}.xgate .xg-card .xmsg,.xgate .xg-card [role="status"]{color:#1F6B3F}.xgate .xg-card .xmsg.bad,.xgate .xg-card .xmsg.err,.xgate .xg-card [role="alert"]{color:#B3261E}
+@media (max-width:860px){.xgate .xg-wrap{grid-template-columns:1fr;padding:14px}}
+/* The start screen: one poster to drop a file on, then the plan, then the help */
+#empty .drop-target{border-radius:20px;background:#0B1020 radial-gradient(rgba(255,255,255,.09) 1px,transparent 1px) 0 0/16px 16px;border:2px dashed rgba(143,176,255,.55);color:#fff}
+#empty .drop-target h1{color:#fff;font-family:"Khalaya","RB","Segoe UI",sans-serif;font-synthesis:none}#empty .drop-target p,#empty .drop-target p b{color:#DCE6FA}#empty .drop-target .ic.xl{color:#6FA0FF}
+#empty .drop-target .btn:not(.primary){background:transparent;border-color:rgba(255,255,255,.35);color:#fff}
+#empty .info section{border-radius:16px}#empty .info h2,#empty .detail>h2{font-family:"Khalaya","RB","Segoe UI",sans-serif;font-synthesis:none;font-size:22px}
+#empty .detail details{border-radius:14px}

@@ -12,12 +12,13 @@
   /* Opening a file from the system, the native dialog or the menu follows the same rule as the buttons in
      the window: no account, no capture. The file waits here and opens by itself after the sign-in. */
   var held = null, heldTimer = 0;
-  function gated(then) { return app.requireAccount ? app.requireAccount(then) : then(); }
+  function gated(then, what) { return app.requireAccount ? app.requireAccount(then, what) : then(); }
   function openHeld() {
     if (!held) { clearInterval(heldTimer); heldTimer = 0; return; }
     if (app.signedIn && !app.signedIn()) return;
     var p = held; held = null; clearInterval(heldTimer); heldTimer = 0;
-    app.loadBuffer(toArrayBuffer(p.data), p.name);
+    var buf = toArrayBuffer(p.data);
+    gated(function () { return app.loadBuffer(buf, p.name); }, { size: buf.byteLength, name: p.name, buf: buf });
   }
   bridge.onFileOpened(function (p) {
     held = p;
@@ -39,9 +40,24 @@
 
   /* application menu */
   bridge.onMenu(function (action) {
-    if (action === 'sample') gated(app.loadSample);
+    if (action === 'sample') gated(app.loadSample, { sample: true });
     else if (action === 'close') app.closeCapture();
     else if (action === 'help') { var b = document.getElementById('btn-help'); if (b) b.click(); }
+  });
+
+  /* A tabshark:// link from the site. main.js has already checked it against the short list of words it
+     knows, so this only does what the word says: show a page, open a tool, or read the plan again. */
+  if (bridge.onLink) bridge.onLink(function (l) {
+    var P = window.TabSharkPlan, T = window.TabSharkToolbox, pages = window.TabSharkPages;
+    if (!l || (app.signedIn && !app.signedIn())) return; /* the sign-in screen is already in front */
+    if (l.go === 'refresh' && P) {
+      P.refresh(true).then(function () {
+        var ar = document.documentElement.lang === 'ar', n = P.display(), I = window.TabSharkInternals;
+        if (n && !P.state.error && I && I.toast) I.toast((ar ? 'باقتك دلوقتي: ' : 'Your plan now: ') + n);
+        if (pages) pages.open('account');
+      });
+    } else if ((l.go === 'account' || l.go === 'plans') && pages) pages.open(l.go);
+    else if (l.go === 'tool' && T && T.open && T.tools.some(function (x) { return x.id === l.id; })) T.open(l.id);
   });
 
   /* The download button is pinned to a release when the app is built, and a pinned link goes stale the moment a

@@ -733,6 +733,26 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
 
   /* Telegram bot: the same Worker routes the web account page uses (tabshark.cv/app/account).
      Every call carries the trusted device pair (deviceId + deviceToken) the Worker requires. */
+  /* The worker puts the real wait in the 429 body: 30 s between sends, 8 an hour per address, and six sends per
+     three hours before the cap. The app used to throw all of that away and say "wait a minute", so a capped
+     person waited a minute, tried again, was told the same thing and concluded the site was broken. */
+  function rateWait(w) {
+    var s = Number(w); if (!isFinite(s) || s <= 0) s = 60;
+    var mins = Math.ceil(s / 60);
+    if (lang() === 'ar') {
+      /* Arabic counts agree with the noun: one, two, three to ten, and eleven and up each take a different form. */
+      var sec = function (n) { return n === 1 ? 'ثانية واحدة' : n === 2 ? 'ثانيتين' : (n >= 3 && n <= 10) ? n + ' ثوانٍ' : n + ' ثانية'; };
+      var min = function (n) { return n === 1 ? 'دقيقة واحدة' : n === 2 ? 'دقيقتين' : (n >= 3 && n <= 10) ? n + ' دقائق' : n + ' دقيقة'; };
+      if (s <= 90) return 'انتظر ' + sec(Math.max(1, Math.round(s))) + ' قبل إرسال رمز آخر.';
+      if (s <= 3600) return 'انتظر ' + min(mins) + ' قبل إرسال رمز آخر.';
+      var a = new Date(Date.now() + s * 1000);
+      return 'وصلت إلى الحد الأقصى للرموز. يمكنك المحاولة مرة أخرى بعد ' + ('0' + a.getHours()).slice(-2) + ':' + ('0' + a.getMinutes()).slice(-2) + '.';
+    }
+    if (s <= 90) return 'Wait ' + Math.max(1, Math.round(s)) + ' seconds before sending another code.';
+    if (s <= 3600) return 'Wait ' + mins + ' minutes before sending another code.';
+    var b = new Date(Date.now() + s * 1000);
+    return 'You have hit the code limit. You can try again after ' + ('0' + b.getHours()).slice(-2) + ':' + ('0' + b.getMinutes()).slice(-2) + '.';
+  }
   async function deviceCall(path, body) {
     var res, data = {};
     body = Object.assign({}, devBody(), await tsBody(path, body) || {});
@@ -743,6 +763,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     try { data = await res.json(); } catch (e) { /* empty */ }
     if (!res.ok || !data.ok) {
       if (res.status >= 500) throw fail('The account service is not available right now. Try again in a few minutes; your captures stay on this device.', 'down');
+      if (data.error === 'rate' && data.wait) throw fail(rateWait(data.wait), 'rate');
       if (data.error === 'wrong') throw fail(wrongCode(data.left), 'wrong');
       /* the device gate: this device has to confirm again, which is a screen, not a failure */
       if (res.status === 403 && data.error === 'device') throw fail('Confirm this device again.', 'device');
@@ -2158,18 +2179,44 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   }
   /* The app's plan comes from the API, and the token never leaves this closure: the page asks for the
      answer, not for the credential, so no other script on the page can read it or replay it. */
+  var PLAN_API = 'https://api-v1.tabshark.cv';
+  async function planToken() { return (await fbIdToken()) || (await fbExchange()) || (await token()); }
+  /* proof that the emailed code was typed on this device for this account; the site's page sends the same */
+  function devicePair(h) {
+    try { var id = deviceId(), k = devTok(); if (id && k) { h['x-ts-device-id'] = id; h['x-ts-device-token'] = k; } } catch (e) { /* the token speaks for itself */ }
+    return h;
+  }
+  /* The app's other calls to the plans service. The answer comes back whatever it says; null means nobody
+     answered (offline, a slow network, or a token that could not be renewed). */
+  async function planCall(path, body) {
+    try {
+      var tk = await planToken(); if (!tk) return null;
+      var o = { headers: devicePair({ Authorization: 'Bearer ' + tk }), cache: 'no-store' }, stop = window.AbortController ? new window.AbortController() : null;
+      if (body) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
+      if (stop) { o.signal = stop.signal; setTimeout(function () { stop.abort(); }, 8000); }
+      var r = await window.fetch(PLAN_API + path, o), j = await r.json();
+      if (r.status === 401 || r.status >= 500) return null;
+      return j;
+    } catch (e) { return null; }
+  }
+  /* counts one capture off today: it is told the size of the file and nothing else about it */
+  function countCapture(size) { return planCall('/v1/app/capture', { size: size }); }
+  /* signs the hash of a report's numbers; the numbers and the capture stay here */
+  function sealDigest(d) { return planCall('/v1/app/seal', { digest: d }); }
+  /* the account page's view of the site: plan, today's captures, the invite link */
+  function appHome() { return planCall('/v1/app/home'); }
   async function entitlements() {
     var tk;
-    try { tk = (await fbIdToken()) || (await fbExchange()) || (await token()); } catch (e) { return null; } /* signed out: no plan to read */
+    try { tk = await planToken(); } catch (e) { return null; } /* signed out: no plan to read */
     if (!tk) return null;
     var res;
-    try { res = await window.fetch('https://api-v1.tabshark.cv/v1/entitlements', { headers: { Authorization: 'Bearer ' + tk }, cache: 'no-store' }); }
+    try { res = await window.fetch(PLAN_API + '/v1/entitlements', { headers: devicePair({ Authorization: 'Bearer ' + tk }), cache: 'no-store' }); }
     catch (e) { throw fail('Could not read your plan right now. Check your connection.', 'unreachable'); }
     if (res.status === 401) { idToken = ''; idExp = 0; throw fail('Sign in again to see your plan.', 'unauthorized'); }
     if (!res.ok) throw fail('Could not read your plan right now.', String(res.status));
     return res.json();
   }
-  window.TabSharkAccount = { entitlements: entitlements, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { entitlements: entitlements, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

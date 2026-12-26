@@ -66,7 +66,7 @@ test('the compare lock offers Pro, and the button opens the app-plans page', asy
   assert.ok(/data-ts-upgrade="compare"/.test(html), 'the button carries the family');
   assert.ok(/See the plans/.test(html), 'the ordinary plans wording');
   r.click('compare');
-  assert.deepStrictEqual(r.opened, [APP_PLANS]);
+  assert.deepStrictEqual(r.opened, [APP_PLANS + '?need=pro&from=app']);
 });
 
 test('a free account still goes to the app plans, where the app plans are', async () => {

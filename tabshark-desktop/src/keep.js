@@ -57,7 +57,9 @@
     catch (e) { /* the browser refused the write: the open capture is untouched, and the person is told why */ return { ok: false, error: isQuota(e) ? 'quota' : 'write' }; }
     return { ok: true, id: id };
   }
-  var openSaved = function (id) { return tx('saved', 'readonly', function (s) { return s.get(id); }).then(function (r) { if (!whole(r)) return false; return Ap.loadBuffer(r.raw, r.name).then(function () { return r.name || true; }); }); };
+  var openSaved = function (id) { return tx('saved', 'readonly', function (s) { return s.get(id); }).then(function (r) { if (!whole(r)) return false; return admit(function () { return Ap.loadBuffer(r.raw, r.name); }, { again: true }).then(function (ok) { return ok === undefined ? null : r.name || true; }); }); };
+  /* a saved capture was counted the day it was first opened: opening it again needs the plan, not a new count */
+  function admit(then, what) { return Promise.resolve(Ap.requireAccount ? Ap.requireAccount(then, what) : then()); }
   var del = function (id) { return tx('saved', 'readwrite', function (s) { return s.delete(id); }); };
   /* openCapture tells a caller whether there is anything to lose. Without it, a failed stash and "nothing was
      open" look the same, and a language switch cannot tell when it is about to close someone's capture. */
@@ -244,7 +246,7 @@
   }
   async function receive(id, key) {
     var a = A(); var r = await a.workerCall('/xfer/get', { id: id });
-    var f = await unseal(r.d, key); await Ap.loadBuffer(f.raw, f.name); return f.name;
+    var f = await unseal(r.d, key), ok = await admit(function () { return Ap.loadBuffer(f.raw, f.name); }, { size: f.raw.byteLength, name: f.name, buf: f.raw }); return ok === undefined ? null : f.name;
   }
   window.TabSharkKeep.sendOther = sendOther; window.TabSharkKeep.seal = seal; window.TabSharkKeep.unseal = unseal;
   var HM = /^#\/x\/([A-Za-z0-9_-]{22,40})~([A-Za-z0-9_-]{20,64})$/.exec(location.hash || '');
@@ -255,7 +257,7 @@
       if (++tries > 1200) return clearInterval(iv);
       if (!a || !a.session || !a.session() || gate) return;
       clearInterval(iv);
-      receive(HM[1], HM[2]).then(function () { App.toast(TB ? TB.t('File received.') : 'File received.'); try { refreshBtn(); announce(); } catch (e) { /* none */ } }, function () { App.toast(TB ? TB.t('This link has expired or was already used.') : 'This link has expired or was already used.', true); });
+      receive(HM[1], HM[2]).then(function (n) { if (n) App.toast(TB ? TB.t('File received.') : 'File received.'); try { refreshBtn(); announce(); } catch (e) { /* none */ } }, function () { App.toast(TB ? TB.t('This link has expired or was already used.') : 'This link has expired or was already used.', true); });
     }, 500);
   }
   restore().catch(function () { /* none */ });
@@ -322,7 +324,7 @@
       if (a === 'save') { var r = await save(); say(r.ok ? t(r.dup ? 'Already saved.' : 'Saved.') : t(r.error === 'big' ? 'This capture is too large to save (over 100 MB).' : r.error === 'quota' ? 'There is no room left on this device. Delete a saved capture, then save again.' : r.error === 'many' ? 'You have 10 saved captures, the limit. Delete one first.' : r.error === 'space' ? 'Your saved captures already take 200 MB, the limit. Delete one first.' : 'Could not save on this device.'), r.ok); }
       else if (a === 'send') { b.disabled = true; try { var r2 = await sendOther(); say(r2.ok ? t('We emailed you a link. It works once, for 10 minutes. Open it on your other device and sign in with the same account.') : t(r2.error === 'signin' ? 'Sign in first.' : r2.error === 'big' ? 'This capture is too large to send (over 14 MB).' : 'Could not send. Try again later.'), r2.ok); } catch (x) { say(t(x && x.code === 'rate' ? 'You can send up to 5 files a day.' : 'Could not send. Try again later.'), false); } b.disabled = false; return; }
       else if (a === 'del') await del(id);
-      else if (a === 'open') { var got = await openSaved(id); if (!got) { say(t('This saved capture is incomplete. Delete it and save the file again.'), false); return; } document.querySelectorAll('.xdlg, .dialog').forEach(function (x) { if (x.classList.contains('xdlg')) x.remove(); }); landOnCapture(); try { App.toast(t('Opened') + (typeof got === 'string' ? ': ' + got : '')); } catch (e) { /* none */ } refreshBtn(); return; }
+      else if (a === 'open') { var got = await openSaved(id); if (got === null) return; /* the plan card has the answer */ if (!got) { say(t('This saved capture is incomplete. Delete it and save the file again.'), false); return; } document.querySelectorAll('.xdlg, .dialog').forEach(function (x) { if (x.classList.contains('xdlg')) x.remove(); }); landOnCapture(); try { App.toast(t('Opened') + (typeof got === 'string' ? ': ' + got : '')); } catch (e) { /* none */ } refreshBtn(); return; }
       refreshBtn(); announce();
       var h = document.getElementById('xkp-list'); if (h) h.innerHTML = await listHtml();
     } catch (x) { say(t('Could not save on this device.'), false); }

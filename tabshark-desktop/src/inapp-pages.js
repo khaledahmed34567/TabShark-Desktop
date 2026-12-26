@@ -19,7 +19,7 @@
     'One free account, app and web': 'حساب مجاني واحد للتطبيق والويب', 'The Windows app and the web analyzer use the same free account.': 'تطبيق ويندوز والمحلل على الويب يستخدمان نفس الحساب المجاني.',
     'Arabic and English': 'العربية والإنجليزية', 'A full interface in both languages, including right-to-left.': 'واجهة كاملة باللغتين مع دعم الكتابة من اليمين إلى اليسار.',
     'Safe sign-in on every device': 'دخول آمن على كل جهاز', 'A new device must confirm a short code sent to your email.': 'الجهاز الجديد يؤكد رمزاً قصيراً يُرسل إلى بريدك.',
-    'Works offline': 'يعمل بلا إنترنت', 'Reading and analysing a capture needs no connection.': 'قراءة الالتقاط وتحليله لا يحتاج اتصالاً.',
+    'Works offline': 'يعمل بلا إنترنت', 'Reading and analysing a capture needs no connection. Your plan is checked online once a day.': 'قراءة الالتقاط وتحليله لا يحتاج اتصالاً. باقتك تُراجع عبر الإنترنت مرة في اليوم.',
     'Tools in this build': 'أداة في هذا الإصدار', 'Every table exports CSV and jumps to the packet it came from.': 'كل جدول يصدّر CSV وينتقل إلى الحزمة التي جاء منها.',
     'Sync and account settings': 'المزامنة وإعدادات الحساب',
     'Support': 'الدعم', 'Write to us': 'راسلنا',
@@ -345,6 +345,39 @@
       '<dt>' + esc(t('Data analysed')) + '</dt><dd dir="ltr">' + esc(size(u.bytes_total)) + '</dd>';
     return '<h3 class="xpage-h3" style="margin:18px 0 6px">' + esc(t('Your usage')) + '</h3><dl class="xpage-kv" id="xp-usage">' + rows + '</dl>';
   }
+  /* ---- the account as the site sees it: today's captures, the invite, and doors to what the plan opens ---- */
+  function L(en, ar) { return document.documentElement.lang === 'ar' ? ar : en; }
+  var home = null, homeFor = '';
+  function homeHTML(h) {
+    if (!h || !h.ok) return '';
+    var c = h.captures || {}, v = h.invite, o = h.opens || {};
+    var links = [[SITE + 'profile', L('Your profile on the site', 'ملفك الشخصي على الموقع')]];
+    if (o.library) links.push([SITE + 'library', L('TabShark library', 'مكتبة تابشارك')]);
+    if (o.teacher) links.push(['https://api-v1.tabshark.cv/teacher-tools', L('Teacher tools', 'أدوات المعلم')]);
+    if (o.company) links.push(['https://api-v1.tabshark.cv/company-tools', L('Company tools', 'أدوات الشركات')]);
+    if (o.api) links.push(['https://apis.tabshark.cv/account', L('API dashboard', 'لوحة الواجهة API')]);
+    links.push([SITE + 'verify/report', L('Check a report', 'تحقق من تقرير')]);
+    return '<div class="xhome"><div><small>' + esc(L('Captures left today', 'باقي النهارده')) + '</small><b dir="ltr">' + esc(num(c.left)) + ' / ' + esc(num(c.limit)) + '</b></div>'
+      + '<div><small>' + esc(L('Largest file', 'أكبر ملف')) + '</small><b dir="ltr">' + esc(String(c.mb || 0)) + ' MB</b></div>'
+      + (h.until ? '<div><small>' + esc(h.renews ? L('Renews on', 'بتتجدد يوم') : L('Ends on', 'بتنتهي يوم')) + '</small><b>' + esc(planDay(h.until)) + '</b></div>' : '') + '</div>'
+      + (v && v.url ? '<div class="xinv"><div><b>' + esc(L('Invite three people', 'ادعي تلات أشخاص')) + '</b>'
+        + esc(L('Each one gets your plan for 7 days, free, once.', 'كل واحد بياخد نفس باقتك 7 أيام ببلاش، مرة واحدة.')) + ' ' + esc(L('Places left:', 'الأماكن الفاضية:')) + ' <span dir="ltr">' + esc(String(v.left)) + ' / 3</span>'
+        + '<code dir="ltr">' + esc(v.url) + '</code></div><div style="flex:0 0 auto;display:flex;gap:8px;flex-wrap:wrap">'
+        + '<button class="btn" type="button" data-xp-copy="' + esc(v.url) + '">' + esc(L('Copy the link', 'انسخ اللينك')) + '</button>'
+        + '<button class="btn ghost" type="button" data-xp-url="' + SITE + 'profile#pf-invite">' + esc(L('Invite card', 'بطاقة الدعوة')) + '</button></div></div>' : '')
+      + '<div class="xlinks">' + links.map(function (x) { return '<button class="btn ghost sm" type="button" data-xp-url="' + esc(x[0]) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div>';
+  }
+  function loadHome() {
+    var A = window.TabSharkAccount, who = state().email;
+    if (!A || !A.appHome) return;
+    if (homeFor !== who) home = null;
+    A.appHome().then(function (h) {
+      if (!h || !h.ok || state().email !== who) return;
+      home = h; homeFor = who;
+      if (window.TabSharkGate && h.captures) window.TabSharkGate.saw(h.captures.left);
+      var el = document.getElementById('xp-home'); if (el) el.innerHTML = homeHTML(h);
+    }, function () { /* the page works without it */ });
+  }
   function refreshPlanRow() {
     try {
       var A = window.TabSharkAccount;
@@ -372,6 +405,7 @@
     return head +
       '<div class="xpage-me"><b dir="ltr">' + esc(st.email) + '</b>' + badge + '</div>' +
       '<dl class="xpage-kv" id="xp-plan">' + planCells() + '</dl>' +
+      '<div id="xp-home">' + (homeFor === st.email ? homeHTML(home) : '') + '</div>' +
       '<div id="xp-usage-wrap"></div>' +
       '<dl class="xpage-kv"><dt>' + esc(t('This device')) + '</dt><dd dir="ltr">' + esc(st.device || '-') + '</dd></dl>' +
       '<div class="xrow">' +
@@ -434,7 +468,7 @@
       ['One free account, app and web', 'The Windows app and the web analyzer use the same free account.'],
       ['Arabic and English', 'A full interface in both languages, including right-to-left.'],
       ['Safe sign-in on every device', 'A new device must confirm a short code sent to your email.'],
-      ['Works offline', 'Reading and analysing a capture needs no connection.'],
+      ['Works offline', 'Reading and analysing a capture needs no connection. Your plan is checked online once a day.'],
       ['Tools in this build', n + ' - ' + t('Every table exports CSV and jumps to the packet it came from.')]
     ];
     return '<h2 id="xp-title">' + esc(t('Features')) + '</h2><ul class="xpage-cards">' +
@@ -499,6 +533,12 @@
     /* The handlers go on before anything is drawn: a throw inside render(), askVerified() or tgLoad()
        used to leave the page on screen with no click handler at all, so every button looked dead. */
     el.addEventListener('click', function (e) {
+      var go = e.target.closest ? e.target.closest('[data-xp-url],[data-xp-copy]') : null;
+      if (go) {
+        if (go.hasAttribute('data-xp-url')) return ext(go.getAttribute('data-xp-url'));
+        if (copy(go.getAttribute('data-xp-copy'))) { go.textContent = L('Copied', 'اتنسخ'); setTimeout(function () { go.textContent = L('Copy the link', 'انسخ اللينك'); }, 1600); }
+        return;
+      }
       var b = e.target.closest ? e.target.closest('[data-xp],[data-xp-tool]') : null;
       if (e.target === el) { close(); return; }
       if (!b) return;
@@ -544,7 +584,7 @@
       if (b) tgWire(b.getAttribute('data-xp'), b);
     });
     try { render(); } catch (e) { /* the page still closes */ }
-    if (cur.kind === 'account' && state().signed) { try { askVerified(); } catch (e) { /* none */ } try { tgLoad(); } catch (e) { /* none */ } refreshPlanRow(); }
+    if (cur.kind === 'account' && state().signed) { try { askVerified(); } catch (e) { /* none */ } try { tgLoad(); } catch (e) { /* none */ } refreshPlanRow(); loadHome(); }
     /* A click can be swallowed before it reaches this page (another layer on top, a drag region).
        The close button also listens on pointerdown so the page always has a way out. */
     el.addEventListener('pointerdown', function (e) {

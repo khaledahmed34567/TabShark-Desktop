@@ -6,7 +6,7 @@
 
 TabShark opens packet capture files (`.pcap` and `.pcapng`) and shows what is inside: every packet, every protocol layer, every field, and the raw bytes behind it.
 
-It runs entirely on your device, in the browser or as a desktop app. Nothing is uploaded, and there is no server and no external API.
+Captures are read on your device, in the browser or as a desktop app, and are never uploaded. An account decides which tools open.
 
 ## What it does
 

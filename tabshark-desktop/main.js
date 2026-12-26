@@ -49,6 +49,22 @@ function pathFromArgv(argv) {
   return args.find((a) => !a.startsWith('-') && CAPTURE_RE.test(a)) || null;
 }
 
+/* tabshark:// links from the site. A link can name one of these words and nothing else: it never carries a
+   file, an address or a command, and whatever does not match is dropped here. */
+const LINK_RE = /^tabshark:\/\/(open|account|plans|refresh|tool\/([a-z][a-z0-9]{1,30}))\/?$/i;
+let pendingLink = null;
+function linkFrom(text) {
+  const m = LINK_RE.exec(String(text || ''));
+  if (!m) return null;
+  return m[2] ? { go: 'tool', id: m[2].toLowerCase() } : { go: m[1].toLowerCase() };
+}
+function linkFromArgv(argv) { return argv.map(linkFrom).find(Boolean) || null; }
+function sendLink(link) {
+  if (!link) return;
+  if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
+  if (win && pageReady) win.webContents.send('link', link); else pendingLink = link;
+}
+
 async function sendFile(filePath) {
   if (!win || !pageReady) { pendingPath = filePath; return; }
   try {
@@ -137,6 +153,7 @@ function createWindow() {
     pageReady = true;
     markSeen();
     if (pendingPath) { const p = pendingPath; pendingPath = null; sendFile(p); }
+    if (pendingLink) { const l = pendingLink; pendingLink = null; sendLink(l); }
   });
   /* the page is local and self-contained: never navigate away, open web links in the browser */
   win.webContents.setWindowOpenHandler(({ url }) => {
@@ -187,10 +204,14 @@ if (!app.requestSingleInstanceLock()) {
     if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
     const p = pathFromArgv(argv);
     if (p) sendFile(p);
+    sendLink(linkFromArgv(argv));
   });
 
   /* macOS file association: can fire before the app is ready */
   app.on('open-file', (e, p) => { e.preventDefault(); if (win && pageReady) sendFile(p); else pendingPath = p; });
+
+  /* macOS hands a tabshark:// link over here; Windows and Linux put it on the command line */
+  app.on('open-url', (e, url) => { e.preventDefault(); sendLink(linkFrom(url)); });
 
   ipcMain.handle('open-dialog', () => openDialog());
   /* the page tells us which language the user picked, so the menu and the update screen match */
@@ -214,6 +235,9 @@ if (!app.requestSingleInstanceLock()) {
     }
     loadLang();
     pendingPath = pendingPath || pathFromArgv(process.argv);
+    pendingLink = pendingLink || linkFromArgv(process.argv);
+    /* the installed app answers the site's "Open in the app" button; the Store and macOS packages declare it themselves */
+    if (app.isPackaged && process.platform === 'win32' && !process.windowsStore) { try { app.setAsDefaultProtocolClient('tabshark'); } catch (_) { /* the button is a shortcut, not a need */ } }
     buildMenu();
     createSplash();
     createWindow();

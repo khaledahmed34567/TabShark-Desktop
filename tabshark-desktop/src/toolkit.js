@@ -298,10 +298,12 @@
   }
   function open(startId) {
     var old = $('xtoolbox'); if (old) old.remove();
+    /* a button that names a tool opens a dialog that wears that tool's name, without the recent list on top */
+    var startTool = startId ? TOOLS.filter(function (x) { return x.id === startId; })[0] : null, headName = startTool ? t(startTool.n) : t('Toolbox');
     var el = document.createElement('div'); el.id = 'xtoolbox'; el.className = 'xdlg';
-    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog xtoolbox" role="dialog" aria-modal="true" aria-label="' + esc(t('Toolbox')) + '">' +
+    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog xtoolbox" role="dialog" aria-modal="true" aria-label="' + esc(headName) + '">' +
       '<button class="x close" type="button" data-xclose aria-label="Close"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>' +
-      '<h2 class="xtitle">' + esc(t('Toolbox')) + '</h2><div class="xtb"><nav class="xtbnav"><input type="search" class="xtbsearch" placeholder="' + esc(t('Search tools')) + '" aria-label="' + esc(t('Search tools')) + '"><div class="xtblist"></div></nav><section class="xtbmain" aria-live="polite"></section></div></div>';
+      '<h2 class="xtitle">' + esc(headName) + '</h2><div class="xtb"><nav class="xtbnav"><input type="search" class="xtbsearch" placeholder="' + esc(t('Search tools')) + '" aria-label="' + esc(t('Search tools')) + '"><div class="xtblist"></div></nav><section class="xtbmain" aria-live="polite"></section></div></div>';
     document.body.appendChild(el);
     var list = el.querySelector('.xtblist'), main = el.querySelector('.xtbmain'), search = el.querySelector('.xtbsearch'), cur = null;
     /* the dialog is usable from the keyboard alone: it takes focus when it opens, Escape
@@ -362,7 +364,7 @@
     function renderList() {
       var q = search.value.trim().toLowerCase();
       var show = TOOLS.filter(function (x) { return !q || x.n.toLowerCase().indexOf(q) >= 0 || t(x.n).toLowerCase().indexOf(q) >= 0; });
-      var html = q ? '' : recentHtml();
+      var html = q || startTool ? '' : recentHtml();
       GROUPS.forEach(function (g) {
         var items = show.filter(function (x) { return x.g === g[0]; }); if (!items.length) return;
         html += '<h4>' + esc(t(g[1])) + '</h4>' + items.map(function (x) { return '<button type="button" class="xtbitem' + (cur === x.id ? ' on' : '') + '" data-tool="' + x.id + '">' + esc(t(x.n)) + '</button>'; }).join('');

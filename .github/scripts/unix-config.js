@@ -11,9 +11,9 @@ for (const a of pkg.build.fileAssociations || []) {
   for (const ext of [].concat(a.ext)) cfg.fileAssociations.push({ ...a, ext });
 }
 delete cfg.win; delete cfg.nsis; delete cfg.appx;
-cfg.extraMetadata = { homepage: 'https://tabshark.qd.je' };
+cfg.extraMetadata = { homepage: 'https://tabshark.cv' };
 cfg.artifactName = 'TabShark-${version}-${os}-${arch}.${ext}';
-cfg.linux = { ...cfg.linux, maintainer: 'TabShark <contact@tabshark.qd.je>', synopsis: 'Packet capture viewer' };
+cfg.linux = { ...cfg.linux, maintainer: 'TabShark <contact@tabshark.cv>', synopsis: 'Packet capture viewer' };
 cfg.mac = { ...cfg.mac, identity: null };
 fs.writeFileSync(path.join(dir, 'electron-builder.unix.json'), JSON.stringify(cfg, null, 2));
 console.log('version', pkg.version);

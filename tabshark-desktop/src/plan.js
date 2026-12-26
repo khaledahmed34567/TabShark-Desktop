@@ -29,9 +29,11 @@
      previous plan stays on screen or keeps a tool open. */
   function forget() {
     state.known = false; state.entitled = false; state.plan = ''; state.name = ''; state.paidUntil = null;
-    state.caps = null; state.blocks = null; state.limits = null; state.student = null; state.at = 0; state.source = ''; state.owner = '';
+    state.open = null; state.caps = null; state.blocks = null; state.limits = null; state.student = null; state.at = 0; state.source = ''; state.owner = '';
   }
-  function checkOwner() { if (state.known && state.owner && state.owner !== uid()) forget(); }
+  function checkOwner() {
+    if (state.known && ((state.owner && state.owner !== uid()) || Date.now() - state.at >= CACHE_MS)) forget();
+  }
 
   function loadCache() {
     try {
@@ -39,19 +41,20 @@
       var c = JSON.parse(raw);
       if (!c || !c.plan || !(Date.now() - Number(c.at) < CACHE_MS)) return false;
       if (c.uid && c.uid !== uid()) return false; /* somebody else's plan on a shared device */
+      state.caps = c.caps || null; state.open = Array.isArray(c.open) ? c.open : null; state.renews = !!c.renews;
       adopt(c.plan, c.name, c.paidUntil, c.at, 'cache');
-      if (c.caps) state.caps = c.caps;
       if (c.blocks) state.blocks = c.blocks;
       return true;
     } catch (e) { return false; }
   }
   function saveCache() {
-    try { localStorage.setItem(KEY, JSON.stringify({ uid: uid(), plan: state.plan, name: state.name, paidUntil: state.paidUntil, at: state.at, caps: state.caps, blocks: state.blocks })); } catch (e) { /* private mode */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ uid: uid(), plan: state.plan, name: state.name, paidUntil: state.paidUntil, at: state.at, renews: state.renews, open: state.open, caps: state.caps, blocks: state.blocks })); } catch (e) { /* private mode */ }
   }
   function adopt(plan, name, paidUntil, at, source) {
     state.known = true;
     state.plan = plan || 'free';
-    state.entitled = state.plan !== 'free';
+    /* a plan that is only an API key has no app side: in the app it counts as Free */
+    state.entitled = state.plan !== 'free' && !(state.caps && state.caps.captures_per_day === 0);
     /* one source of truth: an account that is not entitled is Free, whatever name came with it */
     state.name = state.entitled ? (name || state.plan) : 'Free';
     state.paidUntil = paidUntil || null;
@@ -75,8 +78,8 @@
         inflight = null;
         if (asked !== uid()) { state.error = 'unavailable'; return state; } /* the answer belongs to whoever asked */
         if (!j || j.ok === false) { state.error = 'unavailable'; return state; }
+        state.caps = j.capabilities || null; state.open = openList(j); state.renews = !!j.renews;
         adopt(j.plan, j.plan_name, j.paid_until, Date.now(), 'api');
-        state.caps = j.capabilities || null;
         state.blocks = j.blocks || null;
         state.limits = j.limits || null;
         state.student = j.student_pass || null;
@@ -96,11 +99,17 @@
   /* one event for everything that draws the plan: the top-bar badge and the plans page */
   function announce() { try { document.dispatchEvent(new window.CustomEvent('tabshark:plan')); } catch (e) { /* no events here */ } }
   function allows() { checkOwner(); return state.known && state.entitled; }
+  /* The tools and buttons the server says are open. Anything it does not name stays locked. */
+  function openList(j) {
+    var a = j.limits && j.limits.app; if (!a) return null;
+    return [].concat(a.tools || [], a.features || [], a.bar || []).filter(function (x) { return x && x.open === true; }).map(function (x) { return String(x.id); });
+  }
+  function opens(id) { return allows() && !!state.open && state.open.indexOf(id) >= 0; }
   function planName() { return state.known ? state.name : ''; }
   /* The plan names the API sends are English. The site keeps Pro and Plus in Latin inside Arabic
      pages, so only the names that are Arabic phrases there are translated here: Free and the
      student pass, which is the one a student reads about in Arabic. */
-  var AR_NAME = { free: 'المجاني', student5: 'باقة الطالب', student15: 'باقة الطالب ١٢' };
+  var AR_NAME = { free: 'المجاني', student5: 'باقة الطالب', student15: 'باقة الطالب ١٢', teacher: 'باقة المعلم', company5: 'شركة 5', company10: 'شركة 10', company25: 'شركة 25' };
   function displayName() {
     var n = planName();
     if (!isAr()) return n;
@@ -121,7 +130,11 @@
     app: 'https://tabshark.cv/pricing',
     student: 'https://api-v1.tabshark.cv/students'
   };
-  function upgrade(family) { openUrl(familyOf(family) === 'lab' ? FAMILY_URL.student : FAMILY_URL.app); }
+  function upgrade(family) {
+    if (familyOf(family) === 'lab') return openUrl(FAMILY_URL.student);
+    /* the plans page opens on the plan that was asked about */
+    openUrl(FAMILY_URL.app + (family === 'compare' || family === 'rules' ? '?need=pro&from=app' : /^(basic|pro|teacher|company5)$/.test(family || '') ? '?need=' + family + '&from=app' : ''));
+  }
 
   function box(inner, id) {
     return '<div class="xnote" data-ts-tool="' + esc(id || '') + '" style="padding:16px 18px;border:1px solid var(--border);border-radius:12px;background:var(--elevated);color:var(--text);line-height:1.8">' + inner + '</div>';
@@ -247,5 +260,5 @@
 
   function boot() { loadCache(); installGate(); watchToolbox(); refresh().then(function () { chip(); announce(); }); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.TabSharkPlan = { refresh: refresh, allows: allows, name: planName, display: displayName, plan: function () { return state.plan; }, upgrade: upgrade, can: capOpen, state: state, panel: panel };
+  window.TabSharkPlan = { refresh: refresh, allows: allows, opens: opens, openUrl: openUrl, name: planName, display: displayName, plan: function () { return state.plan; }, upgrade: upgrade, can: capOpen, state: state, panel: panel };
 })();

@@ -113,6 +113,7 @@
     el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog" role="dialog" aria-modal="true" aria-label="' + esc(L.title) + '"><button class="x close" type="button" data-xclose aria-label="' + esc(L.close) + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 class="xtitle">' + esc(L.title) + '</h2><div style="max-height:72vh;overflow:auto">' + tbl + share + '</div></div>';
     el.addEventListener('click', function (e) { if (e.target.closest('[data-xclose]')) el.remove(); });
     document.body.appendChild(el);
+    if (App.sealInto) App.sealInto(el.querySelector('.xdialog > div'), list.length);
     var on = el.querySelector('#sh-oname'); if (on) { try { on.value = localStorage.getItem('tabshark.ownername') || ''; } catch (e) { /* ok */ } }
     rcMount(el);
     var mk = el.querySelector('#sh-make'); if (mk) { mk.addEventListener('click', function () { create(el); }); refresh(el); }

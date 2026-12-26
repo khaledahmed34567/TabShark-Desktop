@@ -26,6 +26,11 @@
 !macro customUnInit
 !macroend
 
+; the app registers tabshark:// for this user when it starts; removing the app removes that too
+!macro customUnInstall
+  DeleteRegKey HKCU "Software\Classes\tabshark"
+!macroend
+
 ; The uninstaller build compiles this same script with the pages left out, so the page
 ; functions are only defined for the installer; otherwise makensis warns that they are
 ; never referenced, and electron-builder treats a warning as a build failure.

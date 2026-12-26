@@ -16,12 +16,12 @@
       conversations: 'Conversations', problems: 'Problems', share: 'Share', protocol: 'Protocol', time: 'Traffic over time', top: 'Top conversations', conv: 'Conversation', names: 'Names seen',
       dns: 'DNS names', http: 'HTTP hosts', sni: 'TLS server names', none: 'No problems found.', retrans: 'Retransmissions', resets: 'Resets', other: 'Malformed or other',
       plist: 'Packet list', pprob: 'Packets with problems', no: 'No.', t: 'Time', src: 'Source', dst: 'Destination', len: 'Length', info: 'Info', page: 'Page', of: 'of',
-      foot: 'Created on this device by TabShark. Nothing was uploaded.', first: 'Showing the first', outof: 'of', pk: 'packets', nonames: 'No names found.', busy: 'Creating the PDF report...', saved: 'Report saved:', empty: 'Open a capture first.', sec: 's', summary: 'Summary' },
+      foot: 'Created on this device by TabShark. The capture was not uploaded.', scan: 'Scan to verify', nocode: 'No verification code: it was made offline.', first: 'Showing the first', outof: 'of', pk: 'packets', maxpre: 'max ', maxsuf: ' packets', nonames: 'No names found.', busy: 'Creating the PDF report...', saved: 'Report saved:', errp: 'Could not build the report: ', empty: 'Open a capture first.', sec: 's', summary: 'Summary' },
     ar: { report: 'تقرير الالتقاط', sub: 'تقرير تحليل الحزم', file: 'الملف', made: 'تاريخ الإنشاء', overview: 'نظرة عامة', packets: 'الحزم', bytes: 'البيانات', duration: 'المدة', protocols: 'البروتوكولات',
       conversations: 'المحادثات', problems: 'المشاكل', share: 'النسبة', protocol: 'البروتوكول', time: 'حركة المرور عبر الوقت', top: 'أكثر المحادثات نشاطًا', conv: 'المحادثة', names: 'الأسماء الظاهرة',
       dns: 'أسماء DNS', http: 'مضيفات HTTP', sni: 'أسماء خوادم TLS', none: 'لم يتم العثور على مشاكل.', retrans: 'إعادة إرسال', resets: 'إعادة ضبط', other: 'تالفة أو غيرها',
       plist: 'قائمة الحزم', pprob: 'الحزم التي بها مشاكل', no: 'رقم', t: 'الوقت', src: 'المصدر', dst: 'الوجهة', len: 'الطول', info: 'التفاصيل', page: 'صفحة', of: 'من',
-      foot: 'أُنشئ على هذا الجهاز بواسطة TabShark. لم يتم رفع أي شيء.', first: 'عرض أول', outof: 'من', pk: 'حزمة', nonames: 'لا توجد أسماء.', busy: 'جارٍ إنشاء تقرير PDF...', saved: 'تم حفظ التقرير:', empty: 'افتح ملف التقاط أولًا.', sec: 'ث', summary: 'الملخص' }
+      foot: 'أُنشئ على هذا الجهاز بواسطة TabShark. لم يتم رفع ملف الالتقاط.', scan: 'امسح للتحقق', nocode: 'من غير كود تحقق: اتعمل من غير اتصال.', first: 'عرض أول', outof: 'من', pk: 'حزمة', maxpre: 'أقصى عدد في الثانية: ', maxsuf: '', nonames: 'لا توجد أسماء.', busy: 'جارٍ إنشاء تقرير PDF...', saved: 'تم حفظ التقرير:', errp: 'تعذّر إنشاء التقرير: ', empty: 'افتح ملف التقاط أولًا.', sec: 'ث', summary: 'الملخص' }
   };
 
   Object.assign(S.en, { findings: 'Findings and recommendations', fsub: 'What the analysis found, why it matters and what to do', crit: 'Critical', high: 'High', med: 'Medium', low: 'Low', info: 'Info',
@@ -71,14 +71,21 @@
   /* text inside the box x..x+w (left to right layout coordinates, mirrored on Arabic pages). align: start | end | center */
   Pen.prototype.text = function (s, x, y, w, o) {
     o = o || {}; var c = this.c; s = String(s == null ? '' : s);
-    c.font = (o.weight || 400) + ' ' + (o.size || 24) + 'px ' + (o.font || UI); c.fillStyle = o.color || C.text; c.textBaseline = o.base || 'alphabetic';
+    var size = o.size || 24;
+    c.font = (o.weight || 400) + ' ' + size + 'px ' + (o.font || UI); c.fillStyle = o.color || C.text; c.textBaseline = o.base || 'alphabetic';
     c.direction = o.ltr ? 'ltr' : (o.rtl || hasAr(s)) ? 'rtl' : 'ltr';
     if (o.fit !== false && w) s = this.fit(s, w);
     if (c.direction === 'rtl') s = isolate(s);
     var bx = this.x(x, w || 0), al = o.align || 'start';
-    if (al === 'center') { c.textAlign = 'center'; c.fillText(s, bx + w / 2, y); return; }
+    if (al === 'center') { c.textAlign = 'center'; c.fillText(s, bx + w / 2, y); this._note(s, bx + w / 2, y, 'center', size); return; }
     var left = o.ltr ? true : (al === 'start') !== this.rtl;
     c.textAlign = left ? 'left' : 'right'; c.fillText(s, left ? bx : bx + w, y);
+    this._note(s, left ? bx : bx + w, y, left ? 'left' : 'right', size);
+  };
+  Pen.prototype._note = function (s, px, y, al, size) {
+    if (!this.runs) return;
+    var wpx = 0; try { wpx = this.c.measureText(s).width; } catch (e) { wpx = 0; }
+    this.runs.push({ t: s, x: px, y: y, w: wpx, al: al, size: size });
   };
   Pen.prototype.measure = function (s, o) { var c = this.c; c.font = ((o && o.weight) || 400) + ' ' + ((o && o.size) || 24) + 'px ' + ((o && o.font) || UI); return c.measureText(String(s)).width; };
 
@@ -120,7 +127,8 @@
     var g = c.createLinearGradient(0, 0, W, 0); g.addColorStop(0, C.acc); g.addColorStop(1, C.acc2); c.fillStyle = g; c.fillRect(p.x(M, 280), 760, 280, 8);
     p.text(L.sub, M, 740, 900, { size: 26, color: C.acc, weight: 500 });
     p.text(L.report, M, 860, W - 2 * M, p.rtl ? { size: 96, font: COVER, weight: 400 } : { size: 92, font: DISP, weight: 700 });
-    p.text(m.name, M, 940, W - 2 * M, { size: 34, color: C.text2, font: UI });
+    p.text(m.name, M, 940, W - 2 * M - (m.seal ? 290 : 0), { size: 34, color: C.text2, font: UI });
+    if (m.seal) sealBox(p, m.seal, L);
     var cards = [[L.packets, m.s.packets.toLocaleString('en-US'), C.acc], [L.bytes, fmtBytes(m.s.bytes), C.acc2], [L.duration, m.s.duration.toFixed(2) + ' ' + L.sec, '#7C3AED']];
     var cw = (W - 2 * M - 2 * 28) / 3;
     cards.forEach(function (k, i) {
@@ -142,7 +150,14 @@
       p.rect(M + lx, 1580, 18, 18, famColor(r.proto), 5); p.text(r.proto + '  ' + (r.packets / tot * 100).toFixed(0) + '%', M + lx + 28, 1597, 150, { size: 21, color: C.text });
       lx += 190;
     });
-    p.text(L.foot, M, 1670, W - 2 * M, { size: 24, color: C.text2 });
+    p.text(L.foot + (m.seal ? '' : ' ' + L.nocode), M, 1670, W - 2 * M, { size: 24, color: C.text2 });
+  }
+  /* the verification code: whole pixels per module, so it still scans after the page is compressed */
+  function sealBox(p, s, L) {
+    var c = p.c, n = s.qr.length + 8, k = Math.max(3, Math.floor(236 / n)), q = n * k, w = Math.max(q + 20, 256), x = W - M - w, y = 694, bx = p.x(x, w) + (w - q) / 2;
+    p.rect(x, y, w, q + 84, C.surf, 18, C.border);
+    c.fillStyle = '#0B1020'; s.qr.forEach(function (r, i) { r.forEach(function (d, j) { if (d) c.fillRect(bx + (j + 4) * k, y + 6 + (i + 4) * k, k, k); }); });
+    p.text(L.scan, x, y + q + 34, w, { size: 22, weight: 700, align: 'center' }); p.text(s.code, x, y + q + 66, w, { size: 21, font: MONO, color: C.acc, align: 'center', ltr: true });
   }
   function head(p, n, total, title) {
     var c = p.c, L = p.L; bgBase(p); glow(c, p.rtl ? 160 : W - 160, 40, 560, 'rgba(37,99,235,A)', 0.1);
@@ -151,7 +166,7 @@
     var g = c.createLinearGradient(0, 0, W, 0); g.addColorStop(0, C.acc); g.addColorStop(1, C.acc2); c.fillStyle = g; c.fillRect(p.x(M, W - 2 * M), 118, W - 2 * M, 3);
     p.text(title, M, 206, W - 2 * M, { size: 54, font: DISP, weight: 700 });
     p.rect(M, H - 100, W - 2 * M, 2, C.border);
-    p.text(p.L.foot, M, H - 56, W - 2 * M - 200, { size: 20, color: C.text2, align: 'start' });
+    p.text((p.seal ? p.seal.code + ' \u00b7 ' : '') + p.L.foot, M, H - 56, W - 2 * M - 200, { size: 20, color: C.text2, align: 'start' });
     p.text(p.L.page + ' ' + n + ' ' + p.L.of + ' ' + total, M, H - 56, W - 2 * M, { size: 22, color: C.text2, align: 'end' });
   }
   function card(p, x, y, w, h, label, value, color) {
@@ -197,7 +212,7 @@
       c.fillStyle = g; c.beginPath(); if (c.roundRect) c.roundRect(gx, by + bh - h + 10, w, h, 5); else c.rect(gx, by + bh - h + 10, w, h); c.fill();
     });
     p.text('0 ' + L.sec, M + 18, by + bh + 32, 300, { size: 20, color: C.text2 }); p.text(s.duration.toFixed(3) + ' ' + L.sec, M + 18, by + bh + 32, bw - 36, { size: 20, color: C.text2, align: 'end' });
-    p.text('max ' + mx + ' ' + L.pk, M + 18, by + 34, 400, { size: 20, color: C.text2 });
+    p.text(L.maxpre + mx + L.maxsuf, M + 18, by + 34, 400, { size: 20, color: C.text2 });
   }
 
   function table(p, y, cols, rows, o) {
@@ -284,25 +299,90 @@
     if (/^[\x20-\x7e]*$/.test(s)) return '(' + s.replace(/([()\\])/g, '\\$1') + ')';
     var h = 'FEFF'; for (var i = 0; i < s.length; i++) h += ('000' + s.charCodeAt(i).toString(16)).slice(-4); return '<' + h.toUpperCase() + '>';
   }
-  /* jpegs: [{data: Uint8Array, w, h}] -> Uint8Array. Page size A4 (595 x 842 pt). */
-  function buildPdf(jpegs, title) {
+  var PDFFONT = null;                 /* { data:Uint8Array, gid:Object, ascent, descent, bbox, cap } */
+  async function loadPdfFont() {
+    if (PDFFONT) return PDFFONT;
+    var meta = window.TabSharkPdfText; if (!meta) return null; /* pdf-text.js */
+    var raw = atob(meta.ttf), u8 = new Uint8Array(raw.length); for (var i = 0; i < raw.length; i++) u8[i] = raw.charCodeAt(i);
+    PDFFONT = { data: u8, gid: meta.gid, ascent: meta.ascent, descent: meta.descent, bbox: meta.bbox, cap: meta.cap };
+    return PDFFONT;
+  }
+  
+  /* --- strings: same cleaning as p31, but nothing is dropped now --- */
+  function pdfClean(s) {
+    return String(s).replace(/[\u2066\u2069\u200e\u200f]/g, '').replace(/\u2192/g, '->').replace(/\u2190/g, '<-').replace(/\u2026/g, '...');
+  }
+  function utf16hex(s) { var h = ''; for (var i = 0; i < s.length; i++) h += ('000' + s.charCodeAt(i).toString(16)).slice(-4); return h.toUpperCase(); }
+  
+  /* --- ToUnicode CMap for the glyphs this report actually used --- */
+  function toUnicodeCMap(used) {         /* used: {gid: char} */
+    var keys = Object.keys(used).map(Number).sort(function (a, b) { return a - b; }), out = [
+      '/CIDInit /ProcSet findresource begin', '12 dict begin', 'begincmap',
+      '/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def', '/CMapName /Adobe-Identity-UCS def',
+      '/CMapType 2 def', '1 begincodespacerange', '<0000> <FFFF>', 'endcodespacerange'];
+    for (var i = 0; i < keys.length; i += 100) {
+      var chunk = keys.slice(i, i + 100); out.push(chunk.length + ' beginbfchar');
+      chunk.forEach(function (k) { out.push('<' + ('000' + k.toString(16)).slice(-4).toUpperCase() + '> <' + utf16hex(used[k]) + '>'); });
+      out.push('endbfchar');
+    }
+    out.push('endcmap', 'CMapName currentdict /CMap defineresource pop', 'end', 'end');
+    return out.join('\n');
+  }
+  
+  async function deflate(u8) {           /* /FlateDecode; falls back to raw bytes on old browsers */
+    if (typeof CompressionStream !== 'function') return null;
+    var cs = new CompressionStream('deflate'), w = cs.writable.getWriter();
+    w.write(u8); w.close();
+    return new Uint8Array(await new Response(cs.readable).arrayBuffer());
+  }
+  
+  /* pages: [{data,w,h,texts:[{t,x,y,w,al,size}]}] -> Uint8Array. A4 595 x 842 pt.
+     Backward compatible: no font, or no texts, gives the p31 output. */
+  async function buildPdf(pages, title, font) {
     var parts = [], len = 0, offs = [];
     var push = function (x) { var b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
     var obj = function (id, body) { offs[id] = len; push(id + ' 0 obj\n'); push(body); push('\nendobj\n'); };
-    var n = jpegs.length, kids = [];
+    var n = pages.length, kids = [];
     push('%PDF-1.4\n%\xE2\xE3\xCF\xD3\n');
     for (var i = 0; i < n; i++) kids.push((4 + i * 3) + ' 0 R');
+    var F = 4 + n * 3, D = F + 1, FD = F + 2, FF = F + 3, TU = F + 4, total = font ? F + 5 : F;
     obj(1, '<< /Type /Catalog /Pages 2 0 R >>');
     obj(2, '<< /Type /Pages /Count ' + n + ' /Kids [' + kids.join(' ') + '] >>');
     obj(3, '<< /Title ' + pdfString(title) + ' /Producer (TabShark) /Creator (TabShark) >>');
-    jpegs.forEach(function (j, i) {
-      var pg = 4 + i * 3, ct = pg + 1, im = pg + 2, content = 'q 595 0 0 842 0 0 cm /Im0 Do Q';
-      obj(pg, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 ' + im + ' 0 R >> >> /Contents ' + ct + ' 0 R >>');
+    var used = {};
+    pages.forEach(function (j, i) {
+      var pg = 4 + i * 3, ct = pg + 1, im = pg + 2, content = 'q 595 0 0 842 0 0 cm /Im0 Do Q\n';
+      var sx = 595 / j.w, sy = 842 / j.h, runs = '';
+      (j.texts || []).forEach(function (r) {
+        var t = pdfClean(r.t); if (!t.trim()) return;
+        var left = r.al === 'right' ? r.x - r.w : (r.al === 'center' ? r.x - r.w / 2 : r.x);
+        var hex = '';
+        for (var k = 0; k < t.length; k++) {
+          var g = font ? font.gid[t.charAt(k)] : undefined;
+          if (g === undefined) { if (!font) return; g = 0; }
+          used[g] = t.charAt(k); hex += ('000' + g.toString(16)).slice(-4).toUpperCase();
+        }
+        runs += '/F1 ' + (r.size * sy).toFixed(2) + ' Tf 1 0 0 1 ' + (left * sx).toFixed(2) + ' ' + (842 - r.y * sy).toFixed(2) + ' Tm <' + hex + '> Tj\n';
+      });
+      if (runs) content += 'BT 3 Tr\n' + runs + 'ET\n';
+      obj(pg, '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im0 ' + im + ' 0 R >>' + (font ? ' /Font << /F1 ' + F + ' 0 R >>' : '') + ' >> /Contents ' + ct + ' 0 R >>');
       obj(ct, '<< /Length ' + content.length + ' >>\nstream\n' + content + '\nendstream');
       offs[im] = len; push(im + ' 0 obj\n<< /Type /XObject /Subtype /Image /Width ' + j.w + ' /Height ' + j.h + ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + j.data.length + ' >>\nstream\n'); push(j.data); push('\nendstream\nendobj\n');
     });
-    var total = 4 + n * 3, xref = len; push('xref\n0 ' + total + '\n0000000000 65535 f \n');
-    for (var k = 1; k < total; k++) push(('0000000000' + offs[k]).slice(-10) + ' 00000 n \n');
+    var ff = null, ffdict = '';
+    if (font) {
+      ff = await deflate(font.data);
+      ffdict = ff ? '/Filter /FlateDecode /Length1 ' + font.data.length : '/Length1 ' + font.data.length;
+      obj(F, '<< /Type /Font /Subtype /Type0 /BaseFont /TabSharkText /Encoding /Identity-H /DescendantFonts [' + D + ' 0 R] /ToUnicode ' + TU + ' 0 R >>');
+      obj(D, '<< /Type /Font /Subtype /CIDFontType2 /BaseFont /TabSharkText /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /FontDescriptor ' + FD + ' 0 R /DW 600 /CIDToGIDMap /Identity >>');
+      obj(FD, '<< /Type /FontDescriptor /FontName /TabSharkText /Flags 4 /FontBBox [' + font.bbox.join(' ') + '] /ItalicAngle 0 /Ascent ' + font.ascent + ' /Descent ' + font.descent + ' /CapHeight ' + font.cap + ' /StemV 80 /FontFile2 ' + FF + ' 0 R >>');
+      offs[FF] = len; push(FF + ' 0 obj\n<< /Length ' + (ff ? ff.length : font.data.length) + ' ' + ffdict + ' >>\nstream\n');
+      push(ff || font.data); push('\nendstream\nendobj\n');
+      var cm = enc.encode(toUnicodeCMap(used));
+      offs[TU] = len; push(TU + ' 0 obj\n<< /Length ' + cm.length + ' >>\nstream\n'); push(cm); push('\nendstream\nendobj\n');
+    }
+    var xref = len; push('xref\n0 ' + total + '\n0000000000 65535 f \n');
+    for (var k = 1; k < total; k++) push(('0000000000' + (offs[k] || 0)).slice(-10) + ' 00000 n \n');
     push('trailer\n<< /Size ' + total + ' /Root 1 0 R /Info 3 0 R >>\nstartxref\n' + xref + '\n%%EOF\n');
     var out = new Uint8Array(len), o = 0; parts.forEach(function (b) { out.set(b, o); o += b.length; }); return out;
   }
@@ -310,7 +390,7 @@
   /* --------------------------------- build --------------------------------- */
   function toJpeg(canvas) {
     return new Promise(function (res, rej) {
-      canvas.toBlob(function (b) { if (!b) { rej(new Error('canvas')); return; } b.arrayBuffer().then(function (ab) { res(new Uint8Array(ab)); }, rej); }, 'image/jpeg', 0.92);
+      canvas.toBlob(function (b) { if (!b) { rej(new Error('canvas')); return; } b.arrayBuffer().then(function (ab) { res(new Uint8Array(ab)); }, rej); }, 'image/jpeg', 0.75);
     });
   }
   function loadFonts() {
@@ -319,6 +399,7 @@
     return Promise.all(['300 24px "RB"', '400 24px "RB"', '500 24px "RB"', '700 24px "RB"', '400 60px "Khalaya"', '700 60px "RB"', '400 24px "Azer"', '700 60px "Azal Display"'].map(function (f) { return document.fonts.load(f, sample).catch(function () { return []; }); }));
   }
   async function build(m) {
+    if (App.sealReport) m.seal = await App.sealReport(m);
     var L = S[m.lang], rtl = m.lang === 'ar';
     await loadFonts(); await loadLogo();
     var pages = [], mk = function (fn) { pages.push(fn); }, PER = 33;
@@ -343,11 +424,13 @@
     var jpegs = [];
     for (var i = 0; i < pages.length; i++) {
       var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-      var ctx = cv.getContext('2d'); pages[i](new Pen(ctx, rtl, L), i + 1);
-      jpegs.push({ data: await toJpeg(cv), w: W, h: H }); cv.width = 0;
+      var ctx = cv.getContext('2d'), pen = new Pen(ctx, rtl, L); pen.runs = []; pen.seal = m.seal;
+      pages[i](pen, i + 1);
+      jpegs.push({ data: await toJpeg(cv), w: W, h: H, texts: pen.runs }); cv.width = 0;
       await new Promise(function (r) { setTimeout(r, 0); });
     }
-    return buildPdf(jpegs, L.report + ': ' + m.name);
+    var pf = null; try { pf = await loadPdfFont(); } catch (e) { pf = null; }
+    return buildPdf(jpegs, L.report + ': ' + m.name, pf);
   }
 
   function baseName() { return (App.state.name || 'capture').replace(/\.[^.]+$/, '').replace(/[^\w.\- ]+/g, '_'); }
@@ -362,7 +445,7 @@
       var url = URL.createObjectURL(new Blob([pdf], { type: 'application/pdf' })), a = document.createElement('a');
       a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
       App.toast(L.saved + ' ' + name);
-    } catch (e) { App.toast(String(e && e.message || e), true); } finally { busy = false; }
+    } catch (e) { App.toast((L.errp || '') + String(e && e.message || e), true); } finally { busy = false; }
   }
   App.report = run; App.buildReport = function (lg) { return build(model(App.state, lg || lang())); };
   App.reportInternals = { buildPdf: buildPdf, model: model, S: S };

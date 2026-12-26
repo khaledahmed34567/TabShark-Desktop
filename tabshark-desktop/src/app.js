@@ -2668,8 +2668,9 @@
   /* The gate sits on the controls a person presses, not on the functions the rest of the app and the
      tests call: opening a capture or building the sample from the window needs an account, while a
      tool reloading a capture it already owns does not. */
-  function requireAccount(then) {
-    if (signedIn()) return then();
+  /* `what` says what is about to be opened, so gate.js can check it against the plan first. */
+  function requireAccount(then, what) {
+    if (signedIn()) { const G = window.TabSharkGate; return G && what ? G.admit(then, what) : then(); }
     askForAccount();
     return undefined;
   }
@@ -3303,8 +3304,10 @@
     return null;
   }
   async function ensureSample() {
-    if (!state.cap || state.cap.packets.length !== 27 || !/sample/i.test(state.name)) await loadSample();
+    if (!state.cap || state.cap.packets.length !== 27 || !/sample/i.test(state.name)) await requireAccount(loadSample, { sample: true });
+    if (!state.cap) return false;
     if (state.filterText) setFilter('');
+    return true;
   }
   function gotoPacket(no) {
     const vi = state.view.findIndex((i) => state.packets[i].no === no);
@@ -3320,10 +3323,10 @@
     if (!b) return;
     const a = b.dataset.act;
     if (a === 'open') { closeModal(); $('file').click(); return; }
-    if (a === 'sample') { closeModal(); requireAccount(loadSample); return; }
+    if (a === 'sample') { closeModal(); requireAccount(loadSample, { sample: true }); return; }
     closeModal();
-    if (a === 'filter') { await ensureSample(); setFilter(b.dataset.f); $('filter').focus(); return; }
-    await ensureSample();
+    if (a === 'filter') { if (!(await ensureSample())) return; setFilter(b.dataset.f); $('filter').focus(); return; }
+    if (!(await ensureSample())) return;
     if (a === 'show-syn') gotoNode(5, (n) => /^Transmission/.test(n.label));
     else if (a === 'show-dns') gotoNode(4, (n) => /^Domain Name/.test(n.label));
     else if (a === 'show-tls') gotoNode(25, (n) => /Record Layer/.test(n.label));
@@ -3335,10 +3338,10 @@
   /* ============================ wiring and events ========================= */
   $('btn-open').addEventListener('click', () => $('file').click());
   $('empty-open').addEventListener('click', (e) => { e.stopPropagation(); $('file').click(); });
-  $('btn-sample').addEventListener('click', () => requireAccount(loadSample));
-  $('empty-sample').addEventListener('click', (e) => { e.stopPropagation(); requireAccount(loadSample); });
+  $('btn-sample').addEventListener('click', () => requireAccount(loadSample, { sample: true }));
+  $('empty-sample').addEventListener('click', (e) => { e.stopPropagation(); requireAccount(loadSample, { sample: true }); });
   $('btn-clear').addEventListener('click', closeCapture);
-  $('file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; requireAccount(() => loadFile(f)); });
+  $('file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) requireAccount(() => loadFile(f), { file: f }); });
   $('drop-target').addEventListener('click', () => $('file').click());
   $('drop-target').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
 
@@ -3352,7 +3355,7 @@
     e.preventDefault(); dragDepth = 0;
     $('dropveil').hidden = true; $('drop-target').classList.remove('over');
     const dropped = e.dataTransfer.files[0];
-    requireAccount(() => loadFile(dropped));
+    if (dropped) requireAccount(() => loadFile(dropped), { file: dropped });
   });
 
   /* Every shortcut the app offers, in one table: the guide is drawn from it and the tests press each key

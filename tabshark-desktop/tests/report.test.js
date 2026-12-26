@@ -29,14 +29,24 @@ const asText = u8 => Buffer.from(u8).toString('latin1');
 test('PDF writer: valid structure, one A4 page per image, xref offsets are exact, title is stored (also Arabic)', async () => {
   const net = []; const { w } = boot('en', net); const { buildPdf } = w.TabSharkInternals.reportInternals;
   const jpg = { data: new Uint8Array([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]), w: 10, h: 20 };
-  const pdf = buildPdf([jpg, jpg, jpg], 'Capture report: x.pcap'), txt = asText(pdf);
+  const pdf = await buildPdf([jpg, jpg, jpg], 'Capture report: x.pcap'), txt = asText(pdf);
   assert.ok(txt.startsWith('%PDF-1.4')); assert.ok(txt.trimEnd().endsWith('%%EOF')); assert.match(txt, /\/Count 3 /); assert.equal((txt.match(/\/MediaBox \[0 0 595 842\]/g) || []).length, 3);
   const xr = +txt.match(/startxref\n(\d+)/)[1]; assert.equal(txt.slice(xr, xr + 4), 'xref');
   const entries = [...txt.slice(xr).matchAll(/(\d{10}) 00000 n /g)].map(m => +m[1]);
   entries.forEach((o, i) => assert.ok(new RegExp('^' + (i + 1) + ' 0 obj').test(txt.slice(o, o + 12)), 'object ' + (i + 1)));
-  assert.match(buildPdfTitle(w, 'تقرير الالتقاط: x'), /\/Title <FEFF/);
+  assert.match(await buildPdfTitle(w, 'تقرير الالتقاط: x'), /\/Title <FEFF/);
 });
-function buildPdfTitle(w, t) { return asText(w.TabSharkInternals.reportInternals.buildPdf([{ data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), w: 1, h: 1 }], t)); }
+async function buildPdfTitle(w, t) { return asText(await w.TabSharkInternals.reportInternals.buildPdf([{ data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]), w: 1, h: 1 }], t)); }
+
+test('PDF writer: the words are stored as text in a real font object, and the offsets still match', async () => {
+  const net = []; const { w } = boot('en', net); w.eval(read('pdf-text.js'));
+  w.document.getElementById('btn-sample').click(); await tick(300);
+  const txt = asText(await w.TabSharkInternals.buildReport('en'));
+  assert.match(txt, /\/BaseFont \/TabSharkText/); assert.match(txt, /BT 3 Tr/); assert.match(txt, /beginbfchar/);
+  const xr = +txt.match(/startxref\n(\d+)/)[1], entries = [...txt.slice(xr).matchAll(/(\d{10}) 00000 n /g)].map((m) => +m[1]);
+  entries.forEach((o, i) => assert.ok(new RegExp('^' + (i + 1) + ' 0 obj').test(txt.slice(o, o + 12)), 'object ' + (i + 1)));
+  assert.deepEqual(net, []);
+});
 
 for (const lang of ['en', 'ar']) {
   test('report from the sample capture, ' + lang + ': cover + overview + details + packet pages, right language and direction, no network', async () => {

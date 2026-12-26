@@ -95,9 +95,9 @@ html[data-theme="light"] {
 /* ---- plans page ---- */
 .xpage[data-kind="plans"] > .xpage-card { width: min(1120px, 100%); max-height: 90vh; }
 .pl-lead { color: var(--text-2); margin: -6px 0 18px; font-size: 14px; }
-.pl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.pl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .pl-card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 20px 18px 18px; background: var(--bg); border: 1px solid var(--border); border-radius: 16px; }
-html .pl-card h3 { margin: 0; font-family: var(--ui); font-weight: 700; font-size: 20px; }
+html .pl-card h3 { margin: 0; font-family: "Khalaya", var(--ui); font-synthesis: none; font-weight: 700; font-size: 20px; }
 .pl-card > p { margin: 0; color: var(--text-2); font-size: 13px; min-height: 40px; }
 .pl-card ul { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 9px; font-size: 13.5px; }
 .pl-card li { display: flex; gap: 9px; align-items: flex-start; line-height: 1.5; }
@@ -172,3 +172,28 @@ html[data-theme="light"] .tv, html[data-theme="light"] code { color: #8F5600; }
 html.ar .wr-main > b { text-align: right; }
 html[data-theme="light"] .xmsg.err { color: #B3261E; } html[data-theme="light"] .xver.warn { color: #8F5600; }
 html[data-theme="light"] .xmsg.ok, html[data-theme="light"] .xver.ok { color: #0B6E4F; }
+
+/* ---- the start screen: the site's own poster, then the plan, then the help ---- */
+#empty { background: none; }
+#empty .drop-target { border-radius: 20px; box-shadow: none; }
+#empty .drop-target::before { display: none; }
+#empty .drop-target:hover, #empty .drop-target.over { border-color: #8FB0FF; }
+#empty .drop-target > .ic.xl { background: rgba(46, 107, 255, .16); }
+#empty .drop-target .btn.primary { background: #2563EB; border-color: #2563EB; color: #fff; }
+.tsplan { margin-block: 18px; text-align: start; }
+html.ar .tsplan, html.ar #ts-gate .g-card { direction: rtl; }
+
+/* ---- account page: what the site knows about this account ---- */
+.xhome { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 4px 0 14px; }
+.xhome > div { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--elevated); }
+.xhome small { display: block; color: var(--text-2); font-size: 12.5px; }
+.xhome b { font-size: 20px; font-variant-numeric: tabular-nums; }
+.xinv { display: flex; gap: 12px 18px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 18px; margin: 0 0 14px; border-radius: 16px; color: #DCE6FA; background: #0B1020 radial-gradient(rgba(255, 255, 255, .09) 1px, transparent 1px) 0 0/16px 16px; }
+.xinv > div { flex: 1 1 300px; min-width: 0; }
+.xinv b { display: block; color: #fff; font: 400 24px/1.4 "Khalaya", var(--ui); font-synthesis: none; }
+html .xpage .xinv code { display: block; margin-top: 6px; overflow-wrap: anywhere; font: 12.5px/1.6 var(--mono); color: #8FB0FF; background: none; padding: 0; text-align: start; }
+.xpage .xinv .btn { background: #2563EB; border-color: #2563EB; color: #fff; }
+.xpage .xinv .btn.ghost { background: transparent; border-color: rgba(255, 255, 255, .35); }
+html.ar .xpage .xinv code { text-align: right; }
+.xlinks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.xpage > .xpage-card h2 { font-family: "Khalaya", var(--ui); font-synthesis: none; font-size: 26px; font-weight: 400; }

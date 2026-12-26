@@ -8,7 +8,8 @@ It is the same application as the web version, packaged with Electron, plus:
 - **File association**: double-click a `.pcap`, `.pcapng` or `.cap` file and TabShark opens it.
 - **One window**: opening another capture while TabShark is running reuses the window.
 - **Application menu** with Open, Load sample, Close, Zoom, Full screen and Help.
-- Works offline. No network access is requested.
+- Captures are read on the device and never uploaded. The app talks to `tabshark.cv` only for the account: sign-in, the plan, the count of captures a day (it sends the file size) and the signature on a report (it sends a hash).
+- **The same plans as the site**, and links between the two (see below). Without a connection the last plan read stays valid for 24 hours.
 
 ## Requirements
 
@@ -53,9 +54,19 @@ src/           The application page
   styles.css   Styling
   app.js       Capture reader, dissector, filter engine, UI
   desktop.js   Connects the page to the native shell
+  gate.js      The plan in front of every file, button and tool
+  seal.js      The verification code on reports (qr.js draws it)
 build/         Icons
 samples/       Two test captures (pcap and pcapng, same 27 packets)
 ```
+
+### The plan, and the link with the site
+
+- The server decides. `src/plan.js` reads `/v1/entitlements`; anything it does not name as open stays locked, and an unknown plan opens nothing.
+- Free: one capture a day up to 5 MB, and the file's name, size, packet count and duration only. The sample needs a plan too.
+- Every capture is counted by `/v1/app/capture` on the account, so the site and the app share one daily count. What was opened offline is kept in `ts.app.pending` and counted at the next connection.
+- The account page reads `/v1/app/home`: what is left today, the renewal date, the invite link, and the site pages the plan opens.
+- `tabshark://open`, `tabshark://account`, `tabshark://plans`, `tabshark://refresh` (read the plan again) and `tabshark://tool/<id>` open the app from the site. `LINK_RE` in `main.js` is the whole list; anything else is ignored.
 
 ### What each plan adds inside the app
 
@@ -67,7 +78,7 @@ samples/       Two test captures (pcap and pcapng, same 27 packets)
 ## Security
 
 - The page runs with `contextIsolation` and `sandbox` on, and `nodeIntegration` off.
-- A Content Security Policy blocks all network connections and remote scripts.
+- A Content Security Policy blocks remote scripts, and allows connections only to the account service.
 - The window never navigates away from the local page. `https` links open in your default browser.
 - Captures are read by the main process and handed to the page as bytes. Files over 1.5 GB are refused, because the page loads the whole capture into memory.
 

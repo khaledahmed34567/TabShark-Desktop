@@ -18,7 +18,7 @@
   function style() {
     if (document.getElementById('xth-style')) return;
     var st = document.createElement('style'); st.id = 'xth-style';
-    st.textContent = '#xtheme .xth-alt{display:inline-block;opacity:.85;font-weight:400;margin-inline-start:.4em}#xtheme .xth-lang{margin-top:14px;display:flex;justify-content:center}#xtheme .xth-langbtn{background:none;border:1px solid currentColor;border-radius:8px;color:inherit;font:inherit;padding:6px 12px;cursor:pointer;opacity:.9}';
+    st.textContent = '#xtheme .xth-alt{display:inline-block;opacity:.85;font-weight:400;margin-inline-start:.4em}#xtheme .xth-box h2 .xth-alt,#xtheme .xth-box p .xth-alt{display:block;margin:.35em 0 0;margin-inline-start:0}#xtheme .xth-lang{margin-top:14px;display:flex;justify-content:center}#xtheme .xth-langbtn{background:none;border:1px solid currentColor;border-radius:8px;color:inherit;font:inherit;padding:6px 12px;cursor:pointer;opacity:.9}';
     document.head.appendChild(st);
   }
   function chooser() {

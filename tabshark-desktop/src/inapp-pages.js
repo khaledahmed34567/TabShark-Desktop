@@ -290,6 +290,10 @@
     catch (e) { return String(iso).slice(0, 10); }
   }
   function num(n) { try { return Number(n || 0).toLocaleString(document.documentElement.lang === 'ar' ? 'ar-EG' : 'en-GB'); } catch (e) { return String(n || 0); } }
+  /* One fragment, one text node. The Arabic layer swaps a text node only when the whole node is a
+     known phrase, so a label glued to a number ("200 captures a day") would stay English. Each piece
+     gets its own span and the numbers stay in Latin order. */
+  function seg(txt, ltr) { return '<span' + (ltr ? ' dir="ltr"' : '') + '>' + esc(txt) + '</span>'; }
   function size(n) {
     var b = Number(n) || 0;
     if (b >= 1073741824) return (b / 1073741824).toFixed(1) + ' GB';
@@ -300,22 +304,34 @@
   function planCells(j) {
     var P = window.TabSharkPlan, ps = P && P.state ? P.state : null;
     var name = (j && j.plan_name) || (ps && ps.known ? ps.name : '');
+    if (P && P.display && document.documentElement.lang === 'ar') name = P.display();
     var untilIso = (j && j.paid_until) || (ps && ps.paidUntil) || '';
     var label = '<dt>' + esc(t('Plan')) + '</dt>';
     if (!name) return label + '<dd>' + esc(t('Checking your plan…')) + '</dd>';
     var until = planDay(untilIso);
-    var caps = j && j.capabilities ? j.capabilities : null;
+    /* The first paint has no entitlement answer in hand, and a later re-render can arrive after the
+       refresh filled the row. Both must show the same thing, so the plan state is the fallback: it
+       carries the same capabilities and blocks the refresh just read. */
+    var caps = (j && j.capabilities) ? j.capabilities : (ps && ps.caps ? ps.caps : null);
     var extra = '';
     if (caps) {
-      var blocks = j.blocks ? j.blocks.length : 0, total = j.blocks_total || 10;
+      var blocks = (j && j.blocks) ? j.blocks.length : (ps && ps.blocks ? ps.blocks.length : 0), total = (j && j.blocks_total) || 10;
       extra = '<dt>' + esc(t('What the plan opens')) + '</dt><dd>'
-        + esc(String(blocks)) + '/' + esc(String(total)) + ' ' + esc(t('blocks'))
-        + ' · ' + esc(String(caps.ai_per_day || 0)) + ' ' + esc(t('AI notes a day'))
-        + ' · ' + esc(t('compare')) + ' ' + (caps.compare ? '✓' : '—')
-        + ' · ' + esc(t('lab')) + ' ' + (caps.lab ? '✓' : '—')
+        + seg(String(blocks) + '/' + String(total), true) + ' ' + seg(t('blocks'))
+        + ' · ' + seg(String(caps.ai_per_day || 0), true) + ' ' + seg(t('AI notes a day'))
+        + ' · ' + seg(t('compare')) + ' ' + seg(caps.compare ? '✓' : '—', true)
+        + ' · ' + seg(t('lab')) + ' ' + seg(caps.lab ? '✓' : '—', true)
         + '</dd>';
+      /* The ceilings the plan actually enforces, from the same entitlement answer: a paid person
+         should be able to see what they bought without opening the website. */
+      var ceil = [];
+      if (caps.captures_per_day) ceil.push(seg(String(caps.captures_per_day), true) + ' ' + seg(t('captures a day')));
+      if (caps.mb_per_capture) ceil.push(seg(String(caps.mb_per_capture), true) + ' MB ' + seg(t('per capture')));
+      if (caps.devices) ceil.push(seg(String(caps.devices), true) + ' ' + seg(t('devices')));
+      if (caps.keys) ceil.push(seg(String(caps.keys), true) + ' ' + seg(t('keys')));
+      if (ceil.length) extra += '<dt>' + esc(t('Your ceilings')) + '</dt><dd>' + ceil.join(' · ') + '</dd>';
     }
-    return label + '<dd><b>' + esc(name) + '</b>' + (until ? ' · ' + esc(t('until')) + ' <span dir="ltr">' + esc(until) + '</span>' : '') + '</dd>' + extra;
+    return label + '<dd><b>' + esc(name) + '</b>' + (until ? ' · ' + seg(t('until')) + ' <span dir="ltr">' + esc(until) + '</span>' : '') + '</dd>' + extra;
   }
   /* The same numbers the website's dashboard shows, from the same endpoint the gate reads: keys used,
      requests in the last day and month, and how much was analysed. Nothing is counted here. */

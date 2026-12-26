@@ -83,6 +83,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: store-build
+          # Never let the Store package become the repo's latest release: the site's /downloads.json
+          # follows the latest release and the appx is not a desktop download.
+          make_latest: 'false'
           name: Store build (latest green main)
           body: The unsigned .appx from the latest green build of main. Partner Center signs it on submission.
           files: tabshark-desktop/dist/*.appx

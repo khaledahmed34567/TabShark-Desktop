@@ -78,6 +78,15 @@
 
   function allows() { return state.known && state.entitled; }
   function planName() { return state.known ? state.name : ''; }
+  /* The plan names the API sends are English. The site keeps Pro and Plus in Latin inside Arabic
+     pages, so only the names that are Arabic phrases there are translated here: Free and the
+     student pass, which is the one a student reads about in Arabic. */
+  var AR_NAME = { free: 'المجاني', student5: 'باقة الطالب', student15: 'باقة الطالب ١٢' };
+  function displayName() {
+    var n = planName();
+    if (!isAr()) return n;
+    return AR_NAME[state.plan] || n;
+  }
 
   function openUrl(url) {
     try {
@@ -180,7 +189,7 @@
         try { until = ' · ' + label('until ', 'لحد ') + d.toLocaleDateString(isAr() ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { until = ' · ' + String(state.paidUntil).slice(0, 10); }
       }
     }
-    tag.textContent = state.known ? label('Plan: ', 'الباقة: ') + state.name + until : label('Checking plan…', 'بنتأكد من الباقة…');
+    tag.textContent = state.known ? label('Plan: ', 'الباقة: ') + displayName() + until : label('Checking plan…', 'بنتأكد من الباقة…');
     tag.style.cssText = 'display:inline-block;margin-inline-start:10px;padding:3px 10px;border-radius:999px;font-size:12px;background:#EFE9DE;color:#3B3428';
   }
   function watchToolbox() {
@@ -211,5 +220,5 @@
 
   function boot() { loadCache(); installGate(); watchToolbox(); refresh().then(function () { chip(); }); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.TabSharkPlan = { refresh: refresh, allows: allows, name: planName, plan: function () { return state.plan; }, upgrade: upgrade, state: state, panel: panel };
+  window.TabSharkPlan = { refresh: refresh, allows: allows, name: planName, display: displayName, plan: function () { return state.plan; }, upgrade: upgrade, state: state, panel: panel };
 })();

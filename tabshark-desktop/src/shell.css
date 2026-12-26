@@ -172,3 +172,6 @@ html[data-theme="light"] .tv, html[data-theme="light"] code { color: #8F5600; }
 html.ar .wr-main > b { text-align: right; }
 html[data-theme="light"] .xmsg.err { color: #B3261E; } html[data-theme="light"] .xver.warn { color: #8F5600; }
 html[data-theme="light"] .xmsg.ok, html[data-theme="light"] .xver.ok { color: #0B6E4F; }
+
+/* the open tab in Insights: its label was the page text colour on the accent, unreadable in the light theme */
+html .btn.ghost.xtab[aria-selected="true"] { color: var(--on-accent); }

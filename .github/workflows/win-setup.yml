@@ -64,7 +64,10 @@ jobs:
           ls -la dist
           VERSION=$(node -p "require('./tabshark-desktop/package.json').version")
           TAG="desktop-v$VERSION"
-          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "TabShark Desktop $VERSION (Windows setup)" --notes "Windows setup installer built from ${{ github.sha }}."
+          # --latest=false: this job builds only the Windows installer, and a release that lacks the
+          # Linux and macOS assets must never become latest (the site's /downloads.json follows it).
+          # The macOS and Linux job promotes the release once the dmg is attached.
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "TabShark Desktop $VERSION (Windows setup)" --notes "Windows setup installer built from ${{ github.sha }}." --latest=false
           gh release upload "$TAG" dist/*.exe --clobber
           gh release view "$TAG" --json assets --jq '.assets[] | "\(.name) \(.size) \(.url)"'
 

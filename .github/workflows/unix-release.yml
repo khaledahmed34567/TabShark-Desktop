@@ -117,9 +117,9 @@ jobs:
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" out/* --clobber
-            # Never let a release without the dmg become latest: the site's /downloads.json reads only
-            # the latest release, so that would take the macOS download off the page for everyone.
-            [ "$HAS_MAC" = "1" ] || gh release edit "$TAG" --latest=false
+            # The latest release is the one the site's /downloads.json serves, so it is only ever the
+            # release that has every platform: promote once the dmg is here, demote if it is not.
+            if [ "$HAS_MAC" = "1" ]; then gh release edit "$TAG" --latest; else gh release edit "$TAG" --latest=false; fi
           elif [ "$HAS_MAC" = "1" ]; then
             gh release create "$TAG" out/* --target "${GITHUB_SHA}" --title "TabShark ${VERSION} (macOS and Linux)" --notes "$NOTES"
           else

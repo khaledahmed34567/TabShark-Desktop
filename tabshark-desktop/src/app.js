@@ -2549,7 +2549,6 @@
 
   async function loadFile(file) {
     if (!file) return;
-    if (!signedIn()) { askForAccount(); return; }
     try {
       const buf = await file.arrayBuffer();
       await loadBuffer(buf, file.name);
@@ -2665,10 +2664,15 @@
     $('st-field').textContent = '';
   }
 
-  const loadSample = () => {
-    if (!signedIn()) return askForAccount();
-    return loadBuffer(TS.generateSample(), 'TabShark sample capture.pcap');
-  };
+  const loadSample = () => loadBuffer(TS.generateSample(), 'TabShark sample capture.pcap');
+  /* The gate sits on the controls a person presses, not on the functions the rest of the app and the
+     tests call: opening a capture or building the sample from the window needs an account, while a
+     tool reloading a capture it already owns does not. */
+  function requireAccount(then) {
+    if (signedIn()) return then();
+    askForAccount();
+    return undefined;
+  }
 
   /* ============================ display filter ============================ */
   const portOf = (p, which) => (p.m.l4 === 'tcp' || p.m.l4 === 'udp') ? (which === 's' ? p.m.sp : which === 'd' ? p.m.dp : [p.m.sp, p.m.dp]) : undefined;
@@ -3316,7 +3320,7 @@
     if (!b) return;
     const a = b.dataset.act;
     if (a === 'open') { closeModal(); $('file').click(); return; }
-    if (a === 'sample') { closeModal(); await loadSample(); return; }
+    if (a === 'sample') { closeModal(); requireAccount(loadSample); return; }
     closeModal();
     if (a === 'filter') { await ensureSample(); setFilter(b.dataset.f); $('filter').focus(); return; }
     await ensureSample();
@@ -3331,10 +3335,10 @@
   /* ============================ wiring and events ========================= */
   $('btn-open').addEventListener('click', () => $('file').click());
   $('empty-open').addEventListener('click', (e) => { e.stopPropagation(); $('file').click(); });
-  $('btn-sample').addEventListener('click', loadSample);
-  $('empty-sample').addEventListener('click', (e) => { e.stopPropagation(); loadSample(); });
+  $('btn-sample').addEventListener('click', () => requireAccount(loadSample));
+  $('empty-sample').addEventListener('click', (e) => { e.stopPropagation(); requireAccount(loadSample); });
   $('btn-clear').addEventListener('click', closeCapture);
-  $('file').addEventListener('change', (e) => { loadFile(e.target.files[0]); e.target.value = ''; });
+  $('file').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; requireAccount(() => loadFile(f)); });
   $('drop-target').addEventListener('click', () => $('file').click());
   $('drop-target').addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('file').click(); } });
 
@@ -3347,7 +3351,8 @@
     if (!hasFiles(e)) return;
     e.preventDefault(); dragDepth = 0;
     $('dropveil').hidden = true; $('drop-target').classList.remove('over');
-    loadFile(e.dataTransfer.files[0]);
+    const dropped = e.dataTransfer.files[0];
+    requireAccount(() => loadFile(dropped));
   });
 
   /* Every shortcut the app offers, in one table: the guide is drawn from it and the tests press each key

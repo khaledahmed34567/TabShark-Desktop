@@ -65,3 +65,23 @@ test('tree items with children say whether they are open', async () => {
   withState.forEach((r) => assert.ok(['true', 'false'].includes(r.getAttribute('aria-expanded'))));
   items.forEach((r) => assert.ok(r.getAttribute('aria-label'), 'every item has a label'));
 });
+
+test('a signed-out window opens nothing at all', async () => {
+  const html = read('index.html').replace(/<script src="[^"]+"><\/script>/g, '');
+  const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, beforeParse(w) {
+    w.TextEncoder = TextEncoder; w.ResizeObserver = class { observe() {} disconnect() {} };
+    w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
+    w.HTMLElement.prototype.scrollIntoView = function () {};
+    w.fetch = () => Promise.reject(new Error('blocked')); w.XMLHttpRequest = function () {};
+  } });
+  const w = dom.window;
+  w.TabSharkAccount = { session: () => null };
+  for (const f of ['app.js', 'i18n.js']) w.eval(read(f));
+  /* The gate is on the control, so this presses the control the way a person would. */
+  const btn = w.document.getElementById('btn-sample');
+  assert.ok(btn, 'the sample button exists');
+  btn.dispatchEvent(new w.Event('click'));
+  await tick(300);
+  assert.equal(w.TabSharkInternals.state.packets.length, 0, 'nothing was parsed');
+  assert.equal(w.document.querySelectorAll('#vrows .row').length, 0, 'no rows appeared');
+});

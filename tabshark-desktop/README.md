@@ -57,6 +57,13 @@ build/         Icons
 samples/       Two test captures (pcap and pcapng, same 27 packets)
 ```
 
+### What each plan adds inside the app
+
+- Any paid plan: **Evidence sheet** (`src/pack-evidence.js`): file SHA-256, case details, marked and noted packets, saved as HTML or JSON.
+- Pro: **Watch rules** (`src/pack-watch-rules.js`): saved filters checked every time a capture is opened. Follows the `compare` capability unless the service sends `rules`.
+- Student: **Packet quiz** (`src/pack-lab-quiz.js`): questions made from the open capture. Follows the `lab` capability unless the service sends `quiz`.
+- `src/plans-page.js` compares the plans, `src/plan.js` decides what is open, and `src/shell.js` with `src/shell.css` order and style the window.
+
 ## Security
 
 - The page runs with `contextIsolation` and `sandbox` on, and `nodeIntegration` off.

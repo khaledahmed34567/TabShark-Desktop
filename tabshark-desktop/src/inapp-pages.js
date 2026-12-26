@@ -63,6 +63,7 @@
     'The code expired. Tap the button for a new one.': 'انتهى الرمز. اضغط الزر لرمز جديد.'
   };
   if (TB.addAR) TB.addAR(AR);
+  if (TB.addAR) TB.addAR({ 'Compare the plans': 'قارن بين الباقات', 'Your plan could not be checked. The app tries again next time you open this page.': 'مش قادرين نتأكد من باقتك. التطبيق هيحاول تاني لما تفتح الصفحة دي.' });
 
   function ext(url) {
     if (window.tabshark && window.tabshark.openExternal) { window.tabshark.openExternal(url); return; }
@@ -301,13 +302,13 @@
     if (b >= 1024) return Math.round(b / 1024) + ' KB';
     return b + ' B';
   }
-  function planCells(j) {
+  function planCells(j, failed) {
     var P = window.TabSharkPlan, ps = P && P.state ? P.state : null;
     var name = (j && j.plan_name) || (ps && ps.known ? ps.name : '');
     if (P && P.display && document.documentElement.lang === 'ar') name = P.display();
     var untilIso = (j && j.paid_until) || (ps && ps.paidUntil) || '';
     var label = '<dt>' + esc(t('Plan')) + '</dt>';
-    if (!name) return label + '<dd>' + esc(t('Checking your plan…')) + '</dd>';
+    if (!name) return label + '<dd>' + esc(t(failed ? 'Your plan could not be checked. The app tries again next time you open this page.' : 'Checking your plan…')) + '</dd>';
     var until = planDay(untilIso);
     /* The first paint has no entitlement answer in hand, and a later re-render can arrive after the
        refresh filled the row. Both must show the same thing, so the plan state is the fallback: it
@@ -350,10 +351,10 @@
       if (!A || typeof A.entitlements !== 'function') return;
       A.entitlements().then(function (j) {
         var el = document.getElementById('xp-plan');
-        if (el) el.innerHTML = planCells(j);
+        if (el) el.innerHTML = planCells(j, !j);
         var u = document.getElementById('xp-usage-wrap');
         if (u && j && j.usage) u.innerHTML = usageCells(j);
-      }, function () { /* the row keeps what it had */ });
+      }, function () { var el = document.getElementById('xp-plan'); if (el) el.innerHTML = planCells(null, true); });
     } catch (e) { /* none */ }
   }
 
@@ -375,6 +376,7 @@
       '<dl class="xpage-kv"><dt>' + esc(t('This device')) + '</dt><dd dir="ltr">' + esc(st.device || '-') + '</dd></dl>' +
       '<div class="xrow">' +
       toolButtons() +
+      (window.TabSharkPlansPage ? '<button class="btn ghost" type="button" data-xp="plans">' + esc(t('Compare the plans')) + '</button>' : '') +
       (st.verified === false ? '<button class="btn" type="button" data-xp="verify">' + esc(t('Send verification email')) + '</button>' : '') +
       '<button class="btn ghost" type="button" data-xp="settings">' + esc(t('Sync and account settings')) + '</button>' +
       '<button class="btn ghost" type="button" data-xp="signout">' + esc(t('Sign out')) + '</button></div>' +
@@ -389,6 +391,8 @@
     var caps = st && st.caps ? st.caps : null;
     if (!caps) return '';
     var out = '';
+    if (P.can && P.can('rules')) out += '<button class="btn ghost" type="button" data-xp-tool="watchrules">' + esc(t('Watch rules')) + '</button>';
+    if (P.can && P.can('quiz')) out += '<button class="btn ghost" type="button" data-xp-tool="labquiz">' + esc(t('Packet quiz')) + '</button>';
     if (caps.compare) out += '<button class="btn ghost" type="button" data-xp-tool="comparecaps">' + esc(t('Compare two captures')) + '</button>';
     if (caps.lab) out += '<button class="btn ghost" type="button" data-xp-tool="guidedwalk">' + esc(t('Read a capture step by step')) + '</button>';
     return out;
@@ -444,7 +448,7 @@
   function render() {
     var body = document.getElementById('xp-body');
     if (!cur || !body) return;
-    body.innerHTML = cur.kind === 'features' ? featuresHTML() : cur.kind === 'support' ? supportHTML() : accountHTML();
+    body.innerHTML = cur.kind === 'features' ? featuresHTML() : cur.kind === 'support' ? supportHTML() : cur.kind === 'plans' ? window.TabSharkPlansPage.html() : accountHTML();
     if (cur.kind === 'account' && state().signed) paintTg();
   }
 
@@ -489,7 +493,8 @@
     el.setAttribute('aria-modal', 'true');
     el.setAttribute('tabindex', '-1');
     el.innerHTML = '<div class="xpage-card"><button class="xpage-x" type="button" data-xp="close" aria-label="' + esc(t('Close')) + '">&#10005;</button><div id="xp-body"></div></div>';
-    cur = { kind: kind === 'features' ? 'features' : kind === 'support' ? 'support' : 'account' };
+    cur = { kind: kind === 'features' ? 'features' : kind === 'support' ? 'support' : kind === 'plans' && window.TabSharkPlansPage ? 'plans' : 'account' };
+    el.setAttribute('data-kind', cur.kind);
     document.body.appendChild(el);
     /* The handlers go on before anything is drawn: a throw inside render(), askVerified() or tgLoad()
        used to leave the page on screen with no click handler at all, so every button looked dead. */
@@ -507,7 +512,7 @@
         try { if (window.TabSharkToolbox && window.TabSharkToolbox.open) window.TabSharkToolbox.open(toolId); } catch (x) { /* none */ }
         return;
       }
-      if (a === 'features' || a === 'account') { open(a); return; }
+      if (a === 'features' || a === 'account' || a === 'plans') { open(a); return; }
       if (a === 'signin') { close(); try { A.show(); } catch (x) { /* none */ } return; }
       /* Signing out from this page must land on the sign-in screen, exactly like the account panel:
          closing the page and clearing the session alone left the app open with nobody signed in. */

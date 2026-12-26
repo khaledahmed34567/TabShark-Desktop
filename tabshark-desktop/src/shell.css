@@ -1,0 +1,174 @@
+/* TabShark shell: the frame around the packets - top bar, menus, home screen, dialogs and plans.
+   Loaded last and built only on the theme variables, so dark, light, English and Arabic all follow.
+   Gold is reserved for plans: it never marks an ordinary control. */
+:root {
+  --gold: #E9BE74; --gold-rgb: 233, 190, 116; --gold-ink: #2A1F0B;
+  --lift: 0 1px 2px rgba(0, 0, 0, .22), 0 8px 24px rgba(0, 0, 0, .20);
+  --pop: 0 24px 70px rgba(8, 6, 18, .55);
+}
+html[data-theme="light"] {
+  --gold: #8A5A0B; --gold-rgb: 180, 124, 28; --gold-ink: #FFFFFF;
+  --lift: 0 1px 2px rgba(62, 48, 24, .06), 0 8px 24px rgba(62, 48, 24, .07);
+  --pop: 0 24px 70px rgba(62, 48, 24, .24);
+}
+
+/* ---- top bar: one row, the few things used every time, everything else in two menus ---- */
+#topbar { flex-wrap: nowrap; gap: 14px; padding: 10px 16px; position: relative; z-index: 20; }
+#topbar .brand { padding-inline: 0 14px; border-right: 0; border-inline-end: 1px solid var(--border); flex: none; }
+#topbar .actions { margin-left: 0; margin-inline-start: auto; flex-wrap: nowrap; gap: 6px; align-items: center; flex: none; }
+#topbar .btn { height: 34px; border-radius: 9px; }
+#topbar .btn.ghost { border-color: transparent; }
+#topbar .btn.ghost:hover, #topbar .btn.ghost[aria-expanded="true"] { background: var(--elevated); border-color: var(--border); }
+#topbar #btn-open { background: linear-gradient(180deg, #3B76F0, #2563EB); border-color: #2563EB; box-shadow: 0 1px 0 rgba(255, 255, 255, .18) inset, 0 6px 16px rgba(37, 99, 235, .28); }
+#topbar .xprofile { margin-inline: 4px; }
+#topbar #btn-open, .empty-actions .btn { font-weight: 600; }
+.ts-caret { width: 12px; height: 12px; opacity: .7; transition: transform .16s var(--ease); }
+[aria-expanded="true"] > .ts-caret { transform: rotate(180deg); }
+
+.ts-drop { position: relative; display: inline-flex; }
+.ts-menu { position: absolute; inset-block-start: calc(100% + 8px); inset-inline-end: 0; min-width: 232px; padding: 6px; display: grid; gap: 2px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--pop); z-index: 60; }
+.ts-menu[hidden] { display: none; }
+#topbar .ts-menu .btn { width: 100%; height: 36px; justify-content: flex-start; background: transparent; border: 1px solid transparent; color: var(--text); font-weight: 500; font-size: 13.5px; text-decoration: none; box-shadow: none; filter: none; }
+#topbar .ts-menu .btn:hover, #topbar .ts-menu .btn:focus-visible { background: var(--elevated); }
+#topbar .ts-menu .btn .ic { color: var(--text-2); }
+.ts-mi { order: -1; }
+#topbar .ts-menu .btn .ic ~ span { display: inline; }
+
+.ts-plan { display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px; margin-inline-end: 4px; border-radius: 999px; font-size: 12.5px; font-weight: 700; white-space: nowrap; cursor: pointer;
+  color: var(--gold); background: rgba(var(--gold-rgb), .10); border: 1px solid rgba(var(--gold-rgb), .42); transition: background .15s, border-color .15s; }
+.ts-plan:hover { background: rgba(var(--gold-rgb), .18); border-color: var(--gold); }
+.ts-plan svg { width: 14px; height: 14px; }
+
+@media (max-width: 1180px) { #topbar .ts-keep-icon span { display: none; } }
+@media (max-width: 980px) { #topbar .ts-drop > .btn > span { display: inline; } }
+
+/* ---- filter bar ---- */
+#filterbar { padding: 10px 16px; gap: 10px; }
+#filterbar .field { height: 38px; border-radius: 10px; }
+.field:focus-within { box-shadow: 0 0 0 3px rgba(var(--accent-rgb), .18); }
+.field input::placeholder { color: var(--text-2); }
+.xbtns { gap: 2px; }
+#xbtns .btn { border-color: transparent; color: var(--text-2); border-radius: 8px; }
+#xbtns .btn:hover { color: var(--text); background: var(--elevated); }
+#xbtns #xb-toolbox { color: var(--text); border-color: rgba(var(--accent-rgb), .55); background: rgba(var(--accent-rgb), .12); font-weight: 700; margin-inline-end: 6px; }
+/* the PDF report and the account each have one home now: the Reports menu and the profile button */
+#xbtns #xb-pdf, #xbtns #xb-account { display: none; }
+
+/* ---- home ---- */
+#empty { background: radial-gradient(760px 380px at 50% -8%, rgba(var(--accent-rgb), .16), transparent 70%); padding-block: 36px 40px; }
+.drop-target { position: relative; padding: 54px 24px 46px; border: 1px solid var(--border); border-radius: 22px; box-shadow: var(--lift);
+  background: linear-gradient(180deg, rgba(var(--accent-rgb), .07), transparent 55%), var(--surface); }
+.drop-target::before { content: ""; position: absolute; inset: 12px; border: 1.5px dashed var(--border); border-radius: 14px; pointer-events: none; transition: border-color .2s; }
+.drop-target:hover::before, .drop-target.over::before { border-color: var(--accent); }
+.drop-target:hover, .drop-target.over { background: linear-gradient(180deg, rgba(var(--accent-rgb), .12), transparent 60%), var(--surface); }
+.drop-target > .ic.xl { width: 72px; height: 72px; padding: 14px; border-radius: 20px; background: rgba(var(--accent-rgb), .12); }
+.drop-target h1 { font-size: 34px; font-weight: 700; margin-top: 10px; }
+.drop-target p { font-size: 15px; }
+.empty-actions .btn { height: 42px; padding: 0 20px; border-radius: 11px; font-weight: 700; }
+.empty-actions #empty-sample { background: transparent; border-color: var(--border); color: var(--text); }
+.empty-actions #empty-sample:hover { background: var(--elevated); border-color: var(--text-2); }
+.info section, .detail details { border-radius: 16px; }
+.info section { box-shadow: var(--lift); padding: 24px; }
+
+/* ---- workspace ---- */
+.pane-head { height: 36px; }
+.split { background: var(--bg); }
+.chip { height: 28px; }
+
+/* ---- dialogs ---- */
+.scrim, .xpage { backdrop-filter: blur(6px); }
+.xdialog, .xpage > .xpage-card { border-radius: 18px; box-shadow: var(--pop); }
+.xpage-cards .xpage-card { box-shadow: none; max-height: none; width: auto; overflow: visible; }
+.xpage > .xpage-card { padding: 26px 26px 22px; }
+.xpage-card h2 { font-size: 22px; }
+.xtoolbox { width: min(1120px, 100%); }
+.xdialog .xtitle[tabindex="-1"]:focus-visible { outline: none; }
+.xtoolbox .xtitle { display: inline-block; margin-block-end: 16px; margin-inline: 0 4px !important; }
+.xtoolbox .xtbplan { vertical-align: 3px; }
+.xtb { grid-template-columns: 260px 1fr; min-height: 460px; }
+.xtbnav, .xtbmain { max-height: 68vh; }
+.xtbsearch { position: sticky; top: 0; z-index: 1; height: 36px; flex: none; }
+.xtbitem { border-radius: 8px; padding: 7px 10px; }
+.xtbitem.on { background: rgba(var(--accent-rgb), .14); color: var(--text); font-weight: 600; }
+
+/* ---- plans page ---- */
+.xpage[data-kind="plans"] > .xpage-card { width: min(1120px, 100%); max-height: 90vh; }
+.pl-lead { color: var(--text-2); margin: -6px 0 18px; font-size: 14px; }
+.pl-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.pl-card { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 20px 18px 18px; background: var(--bg); border: 1px solid var(--border); border-radius: 16px; }
+html .pl-card h3 { margin: 0; font-family: var(--ui); font-weight: 700; font-size: 20px; }
+.pl-card > p { margin: 0; color: var(--text-2); font-size: 13px; min-height: 40px; }
+.pl-card ul { list-style: none; margin: 4px 0 8px; padding: 0; display: grid; gap: 9px; font-size: 13.5px; }
+.pl-card li { display: flex; gap: 9px; align-items: flex-start; line-height: 1.5; }
+.pl-card li > svg { flex: none; width: 15px; height: 15px; margin-top: 3px; color: var(--accent); }
+.pl-card .btn { margin-top: auto; justify-content: center; height: 38px; border-radius: 10px; }
+.pl-card.top { border-color: rgba(var(--gold-rgb), .6); background: linear-gradient(180deg, rgba(var(--gold-rgb), .13), transparent 46%), var(--bg); }
+.pl-card.top h3, .pl-card.top li > svg { color: var(--gold); }
+.xpage .pl-card.top .btn[data-pl-go] { background: var(--gold); border-color: var(--gold); color: var(--gold-ink); }
+.pl-now { margin-top: auto; text-align: center; padding: 8px; border-radius: 10px; font-weight: 700; font-size: 13px; color: var(--text); background: var(--elevated); border: 1px solid var(--border); }
+.pl-new { flex: none; align-self: center; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px; color: var(--gold); border: 1px solid rgba(var(--gold-rgb), .5); }
+.pl-foot { margin: 16px 0 0; color: var(--text-2); font-size: 12.5px; }
+@media (max-width: 1000px) { .pl-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* ---- watch rules, evidence file, packet quiz ---- */
+.wr-list { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 8px; }
+.wr-list li { display: flex; align-items: center; gap: 12px; padding: 11px 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--elevated); }
+.wr-list li.hit { border-color: var(--c-err); }
+.wr-list .wr-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.wr-list code { justify-self: start; max-width: 100%; overflow-wrap: anywhere; font-size: 12px; background: transparent; padding: 0; color: var(--text-2); }
+.wr-res { white-space: nowrap; font-size: 13px; color: var(--text-2); }
+.hit .wr-res { color: var(--c-err); font-weight: 700; }
+.wr-form { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; padding: 14px; border: 1px solid var(--border); border-radius: 12px; }
+.wr-form .xfield.n { flex: 0 1 110px; }
+.wr-err { color: var(--c-err); font-size: 13px; margin: 8px 0 0; min-height: 18px; }
+.wr-pre { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 14px; }
+.ev-hash { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+.qz-opts { display: grid; gap: 8px; margin: 14px 0; }
+.qz-opts button { text-align: start; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--elevated); color: var(--text); font: inherit; }
+.qz-opts button:not(:disabled):hover { border-color: var(--accent); }
+.qz-opts button:disabled { cursor: default; }
+.qz-opts .right { border-color: #22A06B; background: rgba(34, 160, 107, .16); }
+.qz-opts .wrong { border-color: var(--c-err); background: rgba(248, 113, 113, .13); }
+.qz-bar { height: 5px; border-radius: 3px; background: var(--elevated); overflow: hidden; }
+.qz-bar i { display: block; height: 100%; background: var(--accent); }
+.qz-score { font-size: 44px; font-weight: 700; line-height: 1.2; margin: 8px 0; font-variant-numeric: tabular-nums; }
+
+/* ---- Arabic: the frame reads right to left; packets, bytes, filters and addresses keep their own order ---- */
+html.ar #topbar, html.ar #filterbar, html.ar #statusbar, html.ar .pane-head, html.ar .xpage > .xpage-card, html.ar .xdialog { direction: rtl; }
+html.ar #filter, html.ar .xform input[type=email] { direction: ltr; }
+html.ar #filter::placeholder { unicode-bidi: plaintext; }
+html.ar #filter:placeholder-shown { direction: rtl; }
+html.ar .chip-static { unicode-bidi: plaintext; }
+html.ar .pane-meta, html.ar .pane-actions { margin-left: 0; margin-inline-start: auto; }
+html.ar .xdialog .xtitle { margin: 0 0 14px 34px; }
+html.ar .xdialog > .close { right: auto; left: 14px; }
+html.ar .xdialog td { unicode-bidi: plaintext; text-align: right; }
+html.ar .xdialog pre, html.ar .xstream { direction: ltr; text-align: left; }
+html.ar body #st-main, html.ar body #st-field, html.ar body #list-meta, html.ar body #hex-meta, html.ar body #tree .tl { font-family: var(--ui); }
+html.ar body #tree .tv { font-family: var(--mono), var(--ui); }
+html.ar body #tree .tv.p67-arv { font-family: var(--ui); }
+/* bytes line up only in a fixed-width face, in every language */
+html.ar body #hex { font-family: var(--mono); }
+/* each label is laid out in its own direction: "عنوان MAC للمرسل" came out with its words swapped */
+html.ar #tree .tl { display: inline-block; unicode-bidi: plaintext; }
+html.ar #statusbar .st-right { margin-left: 0; margin-inline-start: auto; }
+html.ar .xtb .btn, html.ar .xtbout .btn, html.ar .xtb input, html.ar .xtblist button { font-family: var(--ui); }
+
+/* sign-in: one language switch, and a hint that starts with its number */
+body:has(.xgate .xg-lang) #ts79-lang { display: none !important; }
+html.ar .xgate input::placeholder { direction: rtl; unicode-bidi: plaintext; text-align: right; }
+
+/* light theme: amber text on white was close to unreadable (2.1:1); this amber is 5.6:1 */
+html[data-theme="light"] .tv, html[data-theme="light"] code { color: #8F5600; }
+
+@media (prefers-reduced-motion: reduce) { .ts-caret { transition: none; } }
+@media (prefers-reduced-transparency: reduce) { .scrim, .xpage { backdrop-filter: none; } }
+
+/* the smallest window the app allows (960 x 600): filter and search share one row, so the packet list keeps its height */
+@media (min-width: 761px) and (max-width: 980px) {
+  #filterbar { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); padding-block: 8px; gap: 8px; }
+}
+html.ar .wr-main > b { text-align: right; }
+html[data-theme="light"] .xmsg.err { color: #B3261E; } html[data-theme="light"] .xver.warn { color: #8F5600; }
+html[data-theme="light"] .xmsg.ok, html[data-theme="light"] .xver.ok { color: #0B6E4F; }

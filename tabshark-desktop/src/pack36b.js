@@ -408,10 +408,11 @@
     t = t.replace(/ id=(0x[0-9a-f]+), seq=(\d+)\/(\d+), ttl=(\d+)/i, ' المعرّف=$1، التسلسل=$2/$3، حد القفزات=$4');
     t = t.replace(/ id=(0x[0-9a-f]+), seq=(\d+)/i, ' المعرّف=$1، التسلسل=$2');
     t = t.replace(/, hop limit=(\d+)/, '، حد القفزات=$1');
+    t = t.replace(/^(\S+) is at (\S+)$/, '$1 موجود على $2');
     t = t.replace(/ at /g, ' عند ').replace(/ for /g, ' إلى ').replace(/ from /g, ' من ');
     /* the app joins its clauses with ASCII commas; inside an Arabic sentence they should be Arabic commas.
        a comma between two digits is a thousands separator and stays. */
-    t = t.replace(/(\d),(\d)/g, '$1\u2063$2').replace(/, /g, '\u060c ').replace(/\u2063/g, ',');
+    if (/[\u0600-\u06ff]/.test(t)) t = t.replace(/(\d),(\d)/g, '$1\u2063$2').replace(/, /g, '\u060c ').replace(/\u2063/g, ',');
     if (t !== before) hit = true;
     return hit ? t : null;
   }
@@ -453,7 +454,7 @@
   try {
     var st2 = document.createElement('style');
     st2.textContent = "html.ar #list-meta, html.ar .pane-meta { direction: rtl; unicode-bidi: isolate; } " +
-      "html.ar .c-info { direction: rtl; text-align: right; unicode-bidi: isolate; white-space: normal; overflow-wrap: break-word; } " +
+      "html.ar .c-info { unicode-bidi: plaintext; text-align: left; } " +
       "html.ar #btn-report, html.ar #xb-pdf, html.ar #btn-dl-win { direction: rtl; }";
     document.head.appendChild(st2);
   } catch (e) { /* style refused: the line keeps the order it had */ }

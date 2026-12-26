@@ -22,11 +22,23 @@
   function label(en, ar) { return isAr() ? ar : en; }
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
+  function uid() {
+    try { var A = window.TabSharkAccount, s = A && typeof A.session === 'function' ? A.session() : null; return (s && s.uid) || ''; } catch (e) { return ''; }
+  }
+  /* The plan leaves with the person: after a sign-out, or when another account signs in, nothing of the
+     previous plan stays on screen or keeps a tool open. */
+  function forget() {
+    state.known = false; state.entitled = false; state.plan = ''; state.name = ''; state.paidUntil = null;
+    state.caps = null; state.blocks = null; state.limits = null; state.student = null; state.at = 0; state.source = ''; state.owner = '';
+  }
+  function checkOwner() { if (state.known && state.owner && state.owner !== uid()) forget(); }
+
   function loadCache() {
     try {
       var raw = localStorage.getItem(KEY); if (!raw) return false;
       var c = JSON.parse(raw);
       if (!c || !c.plan || !(Date.now() - Number(c.at) < CACHE_MS)) return false;
+      if (c.uid && c.uid !== uid()) return false; /* somebody else's plan on a shared device */
       adopt(c.plan, c.name, c.paidUntil, c.at, 'cache');
       if (c.caps) state.caps = c.caps;
       if (c.blocks) state.blocks = c.blocks;
@@ -34,7 +46,7 @@
     } catch (e) { return false; }
   }
   function saveCache() {
-    try { localStorage.setItem(KEY, JSON.stringify({ plan: state.plan, name: state.name, paidUntil: state.paidUntil, at: state.at, caps: state.caps, blocks: state.blocks })); } catch (e) { /* private mode */ }
+    try { localStorage.setItem(KEY, JSON.stringify({ uid: uid(), plan: state.plan, name: state.name, paidUntil: state.paidUntil, at: state.at, caps: state.caps, blocks: state.blocks })); } catch (e) { /* private mode */ }
   }
   function adopt(plan, name, paidUntil, at, source) {
     state.known = true;
@@ -45,19 +57,23 @@
     state.paidUntil = paidUntil || null;
     state.at = at || Date.now();
     state.source = source || '';
+    state.owner = uid();
     state.error = '';
     return state;
   }
 
   function refresh(force) {
+    checkOwner();
     if (inflight) return inflight;
     if (!force && state.known && state.source === 'api' && Date.now() - state.at < FRESH_MS) return Promise.resolve(state);
     var A = window.TabSharkAccount;
     if (!A || typeof A.entitlements !== 'function') { state.error = 'unavailable'; return Promise.resolve(state); }
+    var asked = uid();
     inflight = Promise.resolve()
       .then(function () { return A.entitlements(); })
       .then(function (j) {
         inflight = null;
+        if (asked !== uid()) { state.error = 'unavailable'; return state; } /* the answer belongs to whoever asked */
         if (!j || j.ok === false) { state.error = 'unavailable'; return state; }
         adopt(j.plan, j.plan_name, j.paid_until, Date.now(), 'api');
         state.caps = j.capabilities || null;
@@ -65,6 +81,7 @@
         state.limits = j.limits || null;
         state.student = j.student_pass || null;
         saveCache();
+        announce();
         return state;
       })
       .catch(function () {
@@ -76,7 +93,9 @@
     return inflight;
   }
 
-  function allows() { return state.known && state.entitled; }
+  /* one event for everything that draws the plan: the top-bar badge and the plans page */
+  function announce() { try { document.dispatchEvent(new window.CustomEvent('tabshark:plan')); } catch (e) { /* no events here */ } }
+  function allows() { checkOwner(); return state.known && state.entitled; }
   function planName() { return state.known ? state.name : ''; }
   /* The plan names the API sends are English. The site keeps Pro and Plus in Latin inside Arabic
      pages, so only the names that are Arabic phrases there are translated here: Free and the
@@ -102,13 +121,13 @@
     app: 'https://tabshark.cv/pricing',
     student: 'https://api-v1.tabshark.cv/students'
   };
-  function upgrade(family) { openUrl(family === 'lab' ? FAMILY_URL.student : FAMILY_URL.app); }
+  function upgrade(family) { openUrl(familyOf(family) === 'lab' ? FAMILY_URL.student : FAMILY_URL.app); }
 
   function box(inner, id) {
-    return '<div class="xnote" data-ts-tool="' + esc(id || '') + '" style="padding:16px 18px;border:1px solid #E3DCD0;border-radius:12px;background:#FAF7F2;line-height:1.8">' + inner + '</div>';
+    return '<div class="xnote" data-ts-tool="' + esc(id || '') + '" style="padding:16px 18px;border:1px solid var(--border);border-radius:12px;background:var(--elevated);color:var(--text);line-height:1.8">' + inner + '</div>';
   }
   function buttons(withUpgrade, cap) {
-    var text = cap === 'lab' ? label('See the student pass', 'شوف باقة الطالب') : label('See the plans', 'شوف الباقات');
+    var text = cap && familyOf(cap) === 'lab' ? label('See the student pass', 'شوف باقة الطالب') : label('See the plans', 'شوف الباقات');
     return '<div style="margin-top:12px;display:flex;gap:10px;flex-wrap:wrap">'
       + (withUpgrade ? '<button type="button" class="btn" data-ts-upgrade="' + esc(cap || '1') + '">' + text + '</button>' : '')
       + '<button type="button" class="btn ghost" data-ts-plan-refresh="1">' + label('Check again', 'اتأكد تاني') + '</button>'
@@ -120,13 +139,11 @@
     var cap = TOOL_CAP[id] || "";
     if (capOpen(cap)) return '';
     if (cap && state.known && state.entitled) {
-      var need = cap === "compare"
-        ? label('Compare is on the Pro plan', 'المقارنة على باقة برو')
-        : label('Lab mode comes with the student pass', 'المعمل بيجي مع باقة الطالب');
-      var why = cap === "compare"
+      var why = familyOf(cap) === 'app'
         ? label('Pro lifts the ceilings too: every analysis block, 100 AI notes a day, and no daily request cap.', 'برو بترفع الحدود كمان: كل بلوكات التحليل، و١٠٠ ملاحظة AI في اليوم، ومن غير حد يومي للطلبات.')
         : label('The student pass is Student Plus for four months, granted after the university card check, at no charge.', 'باقة الطالب هي ستودنت بلس لأربع شهور، بتتفعل بعد التحقق من كارنيه الجامعة، وببلاش.');
-      return box('<b>' + need + '</b><br>' + label('Your account is on ', 'حسابك على ') + '<b>' + esc(state.name) + '</b>. ' + why + buttons(true, cap), id);
+      var need = CAP_TITLE[cap] || CAP_TITLE.compare;
+      return box('<b>' + label(need[0], need[1]) + '</b><br>' + label('Your account is on ', 'حسابك على ') + '<b>' + esc(displayName()) + '</b>. ' + why + buttons(true, cap), id);
     }
     if (allows()) return '';
     if (!state.known) {
@@ -139,20 +156,30 @@
       return box('<b>' + head + '</b><br>' + body + buttons(false), id);
     }
     return box('<b>' + label('This tool is on a paid plan', 'الأداة دي على باقة مدفوعة') + '</b><br>'
-      + label('Your account is on ', 'حسابك على ') + '<b>' + esc(state.name) + '</b>. '
+      + label('Your account is on ', 'حسابك على ') + '<b>' + esc(displayName()) + '</b>. '
       + label('Free shows the capture summary only: the file name, its size, the packet count and the duration. Every tool needs a paid plan, and every paid plan includes the API.',
               'المجاني بيعرض خلاصة الالتقاط بس: اسم الملف وحجمه وعدد الحزم والمدة. كل الأدوات محتاجة باقة مدفوعة، وكل باقة مدفوعة شاملة الواجهة.')
       + buttons(true), id);
   }
 
   /* Which capability a tool needs, by tool id. Anything not listed needs the general paid plan. */
-  var TOOL_CAP = { comparecaps: "compare", guidedwalk: "lab" };
+  var TOOL_CAP = { comparecaps: "compare", watchrules: "rules", guidedwalk: "lab", labquiz: "quiz" };
+  /* A capability the plans service does not name yet follows the one it is sold with: watch rules go with
+     Pro's compare, the quiz with the student lab. If the service starts sending the name, its answer wins. */
+  var CAP_WITH = { rules: "compare", quiz: "lab" };
+  var CAP_TITLE = {
+    compare: ['Compare is on the Pro plan', 'المقارنة على باقة برو'],
+    rules: ['Watch rules are on the Pro plan', 'قواعد المراقبة على باقة برو'],
+    lab: ['Lab mode comes with the student pass', 'المعمل بيجي مع باقة الطالب'],
+    quiz: ['The packet quiz comes with the student pass', 'اختبار الحزم بيجي مع باقة الطالب']
+  };
+  function familyOf(cap) { return cap === 'lab' || cap === 'quiz' ? 'lab' : 'app'; }
   function capOf(tool) { return tool && TOOL_CAP[tool.id] ? TOOL_CAP[tool.id] : ""; }
   function capOpen(cap) {
     if (!cap) return allows();
-    if (!state.known || !state.entitled) return false;
+    if (!allows()) return false;
     if (!state.caps) return true; /* an older API answer: do not take a paid feature away on a guess */
-    return !!state.caps[cap];
+    return !!(cap in state.caps ? state.caps[cap] : state.caps[CAP_WITH[cap] || cap]);
   }
   function wrap(tool) {
     if (!tool || tool.__planGated || typeof tool.out !== 'function') return tool;
@@ -189,8 +216,8 @@
         try { until = ' · ' + label('until ', 'لحد ') + d.toLocaleDateString(isAr() ? 'ar-EG' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }); } catch (e) { until = ' · ' + String(state.paidUntil).slice(0, 10); }
       }
     }
-    tag.textContent = state.known ? label('Plan: ', 'الباقة: ') + displayName() + until : label('Checking plan…', 'بنتأكد من الباقة…');
-    tag.style.cssText = 'display:inline-block;margin-inline-start:10px;padding:3px 10px;border-radius:999px;font-size:12px;background:#EFE9DE;color:#3B3428';
+    tag.textContent = state.known ? label('Plan: ', 'الباقة: ') + displayName() + until : state.error ? label('Plan not checked', 'الباقة لم تُفحص') : label('Checking plan…', 'بنتأكد من الباقة…');
+    tag.style.cssText = 'display:inline-block;margin-inline-start:10px;padding:3px 10px;border-radius:999px;font-size:12px;background:var(--elevated);color:var(--text);border:1px solid var(--border)';
   }
   function watchToolbox() {
     if (!window.MutationObserver || !document.body) return;
@@ -213,12 +240,12 @@
         if (!host) return;
         var tool = (window.TabSharkToolbox && window.TabSharkToolbox.tools || []).filter(function (x) { return x.id === id; })[0];
         /* the plan came back: run the tool the person asked for instead of leaving an empty pane */
-        host.innerHTML = allows() && tool ? tool.out({}) : panel(id);
+        host.innerHTML = capOpen(TOOL_CAP[id] || '') && tool ? tool.out({}) : panel(id);
       });
     }
   });
 
-  function boot() { loadCache(); installGate(); watchToolbox(); refresh().then(function () { chip(); }); }
+  function boot() { loadCache(); installGate(); watchToolbox(); refresh().then(function () { chip(); announce(); }); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-  window.TabSharkPlan = { refresh: refresh, allows: allows, name: planName, display: displayName, plan: function () { return state.plan; }, upgrade: upgrade, state: state, panel: panel };
+  window.TabSharkPlan = { refresh: refresh, allows: allows, name: planName, display: displayName, plan: function () { return state.plan; }, upgrade: upgrade, can: capOpen, state: state, panel: panel };
 })();

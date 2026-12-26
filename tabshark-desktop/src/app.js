@@ -2504,7 +2504,7 @@
   };
 
   const plist = $('plist'), vrows = $('vrows'), treeEl = $('tree'), hexEl = $('hex');
-  window.TabSharkInternals = { state, selectView, toast, setFilter, setTimeMode, timeCell, applyFilter, renderRows, readCapture: TS.readCapture, dissect: TS.dissect };
+  window.TabSharkInternals = { state, selectView, toast, setFilter, setTimeMode, timeCell, applyFilter, renderRows, readCapture: TS.readCapture, dissect: TS.dissect, compileFilter };
 
   /* ---------------------------- protocol style --------------------------- */
   function protoStyle(m) {
@@ -3410,7 +3410,7 @@
 
   /* cancelParse stops a parse at its next chunk: the workspace is left exactly as it was, and nothing
      half-parsed is ever shown as if it were a capture. */
-  window.TabSharkApp = { loadBuffer: loadBuffer, loadSample: loadSample, closeCapture: closeCapture, cancelParse: function () { parseSeq++; }, shortcuts: SHORTCUTS };
+  window.TabSharkApp = { requireAccount: requireAccount, signedIn: signedIn, loadBuffer: loadBuffer, loadSample: loadSample, closeCapture: closeCapture, cancelParse: function () { parseSeq++; }, shortcuts: SHORTCUTS };
   showStep(0);
   renderChips();
 })();

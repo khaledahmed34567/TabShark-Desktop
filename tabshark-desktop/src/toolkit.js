@@ -387,7 +387,9 @@
     });
     OPEN = { list: list, render: renderList };
     renderList(); pick(startId || (pk().length ? 'overview' : 'subnet'), true);
-    try { search.focus(); } catch (e) { /* nothing to focus */ }
+    /* a tool opened by name is somewhere down a long list: bring its line into view */
+    var on = startId && list.querySelector('.xtbitem.on'); if (on && on.scrollIntoView) on.scrollIntoView({ block: 'center' });
+    try { search.focus({ preventScroll: true }); } catch (e) { /* nothing to focus */ }
     return el;
   }
   function addButton() {

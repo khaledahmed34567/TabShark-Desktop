@@ -9,7 +9,22 @@
   function toArrayBuffer(u8) { return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength); }
 
   /* a capture opened from the OS, the dialog, a double-click or the command line */
-  bridge.onFileOpened(function (p) { app.loadBuffer(toArrayBuffer(p.data), p.name); });
+  /* Opening a file from the system, the native dialog or the menu follows the same rule as the buttons in
+     the window: no account, no capture. The file waits here and opens by itself after the sign-in. */
+  var held = null, heldTimer = 0;
+  function gated(then) { return app.requireAccount ? app.requireAccount(then) : then(); }
+  function openHeld() {
+    if (!held) { clearInterval(heldTimer); heldTimer = 0; return; }
+    if (app.signedIn && !app.signedIn()) return;
+    var p = held; held = null; clearInterval(heldTimer); heldTimer = 0;
+    app.loadBuffer(toArrayBuffer(p.data), p.name);
+  }
+  bridge.onFileOpened(function (p) {
+    held = p;
+    if (!app.signedIn || app.signedIn()) { openHeld(); return; }
+    gated(function () {});
+    if (!heldTimer) heldTimer = setInterval(openHeld, 1000);
+  });
 
   /* replace the browser file picker with the native dialog */
   ['btn-open', 'drop-target'].forEach(function (id) {
@@ -24,7 +39,7 @@
 
   /* application menu */
   bridge.onMenu(function (action) {
-    if (action === 'sample') app.loadSample();
+    if (action === 'sample') gated(app.loadSample);
     else if (action === 'close') app.closeCapture();
     else if (action === 'help') { var b = document.getElementById('btn-help'); if (b) b.click(); }
   });

@@ -118,7 +118,7 @@ function closeSplash() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 900, minWidth: 960, minHeight: 600,
-    backgroundColor: '#121212', title: 'TabShark', show: false,
+    backgroundColor: '#262335', title: 'TabShark', show: false,
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),

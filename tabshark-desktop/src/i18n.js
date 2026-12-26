@@ -24,6 +24,7 @@
     'Plan': 'الباقة', 'until': 'لحد', 'Checking your plan…': 'بنتأكد من باقتك…', 'See the plans': 'شوف الباقات',
     'Compare two captures': 'قارن التقاطين', 'Read a capture step by step': 'اقرا الالتقاط خطوة خطوة',
     'What the plan opens': 'اللي الباقة بتفتحه', 'blocks': 'بلوك', 'AI notes a day': 'ملاحظة AI في اليوم', 'compare': 'المقارنة', 'lab': 'المعمل',
+    'Sign in to TabShark to open a capture.': 'سجّل الدخول إلى تابشارك عشان تفتح التقاط.',
     'Your ceilings': 'سقف باقتك', 'captures a day': 'التقاط في اليوم', 'per capture': 'لكل التقاط', 'devices': 'أجهزة', 'keys': 'مفاتيح',
     'Your usage': 'استهلاكك', 'Keys used': 'المفاتيح المستخدمة', 'Requests, last 24 hours': 'طلبات آخر ٢٤ ساعة', 'Requests, last 30 days': 'طلبات آخر ٣٠ يوم', 'Data analysed': 'بيانات اتحللت', 'requests': 'طلب',
     'How to use': 'طريقة الاستخدام',

@@ -2535,8 +2535,21 @@
      person has already given up on. */
   let parseSeq = 0;
 
+  /* Khaled's rule, 26 December: nothing works without an account. The file is not read, and the
+     sample is not built, until the app knows who is asking. The check sits at the two places a person
+     starts from, so the parse path itself stays as it was for the tests and for tools that reload a
+     capture they already own. */
+  function signedIn() {
+    try { const A = window.TabSharkAccount; return !!(A && typeof A.session === 'function' && A.session()); } catch (e) { return false; }
+  }
+  function askForAccount() {
+    try { if (window.TabSharkPages && typeof window.TabSharkPages.open === 'function') window.TabSharkPages.open('account'); } catch (e) { /* none */ }
+    toast('Sign in to TabShark to open a capture.', true);
+  }
+
   async function loadFile(file) {
     if (!file) return;
+    if (!signedIn()) { askForAccount(); return; }
     try {
       const buf = await file.arrayBuffer();
       await loadBuffer(buf, file.name);
@@ -2652,7 +2665,10 @@
     $('st-field').textContent = '';
   }
 
-  const loadSample = () => loadBuffer(TS.generateSample(), 'TabShark sample capture.pcap');
+  const loadSample = () => {
+    if (!signedIn()) return askForAccount();
+    return loadBuffer(TS.generateSample(), 'TabShark sample capture.pcap');
+  };
 
   /* ============================ display filter ============================ */
   const portOf = (p, which) => (p.m.l4 === 'tcp' || p.m.l4 === 'udp') ? (which === 's' ? p.m.sp : which === 'd' ? p.m.dp : [p.m.sp, p.m.dp]) : undefined;

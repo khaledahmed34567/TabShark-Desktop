@@ -250,6 +250,7 @@
     return String(why).split(' malformed: ').map(one).join('، ');
   }
 
+  var TREE_TAIL = { Src: 'المصدر', Dst: 'الوجهة', 'Src Port': 'منفذ المصدر', 'Dst Port': 'منفذ الوجهة', Seq: 'التسلسل', Ack: 'التأكيد', Len: 'الطول' };
   function arTreeLabel(label) {
     if (!label) return null;
     var s = String(label), m;
@@ -272,6 +273,13 @@
     }
     /* a layer line with data after the name: keep the data, isolate it so it cannot drag the name */
     var cut = s.indexOf(', ');
+    /* ", Src: a, Dst: b" is a sentence too: its words are Arabic and each value stands alone in its own order */
+    if (cut > 0 && TREE_LAYER[s.slice(0, cut)] && /^, (Src|Dst)/.test(s.slice(cut))) {
+      return TREE_LAYER[s.slice(0, cut)] + s.slice(cut + 2).split(', ').map(function (x) {
+        var q = /^([A-Za-z ]+): (.*)$/.exec(x), w = q && TREE_TAIL[q[1]];
+        return '، ' + (w ? w + ': ' + FSI + q[2] + PDI : FSI + x + PDI);
+      }).join('');
+    }
     if (cut > 0 && TREE_LAYER[s.slice(0, cut)]) return TREE_LAYER[s.slice(0, cut)] + ' ' + FSI + s.slice(cut) + PDI;
     if (TREE_LAYER[s]) return TREE_LAYER[s];
     if (TREE_FRAME[s]) return TREE_FRAME[s];

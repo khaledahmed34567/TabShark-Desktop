@@ -171,3 +171,16 @@ test('main.js accepts only the links it knows', () => {
   for (const ok of ['tabshark://open', 'tabshark://refresh/', 'tabshark://tool/labquiz', 'TABSHARK://Account']) assert.match(ok, re);
   for (const bad of ['tabshark://file/etc/passwd', 'tabshark://open?x=1', 'tabshark://tool/../x', 'https://tabshark.cv', 'tabshark://open --flag', 'x tabshark://open']) assert.doesNotMatch(bad, re);
 });
+
+test('the packet list carries its quick filters, the bar names the file, and a filter still works from there', async () => {
+  const x = await boot({ plan: PRO }); await x.open(SAMPLE, 'office.pcap'); await tick(30);
+  const chips = x.d.getElementById('chips'); assert.ok(chips.closest('#pane-list .pane-head'));
+  chips.querySelector('[data-f="dns"]').click(); await tick(200);
+  assert.ok(x.S.view.length > 0 && x.S.view.length < 27); await shut(x);
+});
+
+test('an Arabic layer line keeps every address in its own order', async () => {
+  const x = await boot({ plan: PRO, lang: 'ar' }); x.w.eval(read('pack36b.js'));
+  assert.equal(x.w.TabSharkTreeAr.label('Ethernet II, Src: a4:2b, Dst: 3c:22'), 'إيثرنت II، المصدر: \u2068a4:2b\u2069، الوجهة: \u20683c:22\u2069');
+  assert.match(x.w.TabSharkTreeAr.label('Transmission Control Protocol, Src Port: 80, Dst Port: 5, Seq: 1, Ack: 2, Len: 0'), /منفذ المصدر.*التسلسل.*الطول/); await shut(x);
+});

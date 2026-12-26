@@ -1,0 +1,61 @@
+/* The analysis window in three clear bands: the file and the menus, the filter with its tools, then the panes.
+   Loaded last. Tool icons are masks, because the files that own these buttons rewrite their text. */
+* { scrollbar-color: var(--border) transparent; }
+html[data-theme="light"] * { scrollbar-color: #C9C0B1 transparent; }
+
+/* the file: one name that has room to be read */
+#topbar .fileinfo { flex: 0 1 260px; }
+#topbar #fi-format, #topbar #fi-link { display: none; }
+#topbar #fi-name { max-width: 100%; padding: 5px 12px; font-size: 13px; font-weight: 600; color: var(--text); border-radius: 9px; }
+@media (min-width: 1500px) { #topbar .fileinfo { flex-basis: 480px; } #topbar #fi-format:not(:empty), #topbar #fi-link:not(:empty) { display: inline-block; align-self: center; } }
+
+/* the tools: one line, in groups - read the capture, move in it, take it out */
+#filterbar { padding: 10px 14px 8px; gap: 8px 10px; }
+#filterbar .chiprow { gap: 0; }
+#xbtns { flex: 1; flex-wrap: wrap; gap: 2px; }
+#xbtns .btn { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 9px; font-size: 13px; white-space: nowrap; }
+#xbtns .btn::before { content: ""; flex: none; width: 15px; height: 15px; background: currentColor; -webkit-mask: var(--i) center/contain no-repeat; mask: var(--i) center/contain no-repeat; }
+#xbtns #xb-toolbox { margin-inline-end: 4px; }
+#xbtns #xb-goto, #xbtns #xb-csv { margin-inline-start: 17px; }
+#xb-toolbox { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 8h16v12H4zM9 8V5h6v3M4 13h16M12 12v3%22/%3E%3C/svg%3E"); }
+#xb-insights { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 3h6c0-1 0-2 1-3a6 6 0 0 0-4-10z%22/%3E%3C/svg%3E"); }
+#xb-prob { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 4 2.5 20h19zM12 10v4M12 17v.01%22/%3E%3C/svg%3E"); }
+#xb-stats { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 20h16M7 16v-5M12 16V6M17 16v-8%22/%3E%3C/svg%3E"); }
+#xb-follow { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 7h11a4 4 0 0 1 0 8H7M10 12l-3 3 3 3%22/%3E%3C/svg%3E"); }
+#xb-filters { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M3 5h18l-7 8v6l-4 2v-8z%22/%3E%3C/svg%3E"); }
+#xb-goto { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 12h13M12 7l5 5-5 5M21 5v14%22/%3E%3C/svg%3E"); }
+#xb-mark { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M6 3h12v18l-6-4-6 4z%22/%3E%3C/svg%3E"); }
+#xb-nextmark { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M5 4h9v14l-4.500-3L5 18zM17 9l3 3-3 3%22/%3E%3C/svg%3E"); }
+#xb-time { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Ccircle cx=%2212%22 cy=%2212%22 r=%228.500%22/%3E%3Cpath d=%22M12 7v5l3 2%22/%3E%3C/svg%3E"); }
+#xb-csv { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M4 5h16v14H4zM4 10h16M4 14.500h16M10 5v14%22/%3E%3C/svg%3E"); }
+#xb-pcap { --i: url("data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22 fill=%22none%22 stroke=%22%23000%22 stroke-width=%221.8%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22%3E%3Cpath d=%22M12 4v10M8 10l4 4 4-4M5 19h14%22/%3E%3C/svg%3E"); }
+#xbtns .btn:not([id^="xb-"])::before { display: none; }
+/* where icons would push the tools onto a second line, the words stay and a thin line parts the groups */
+@media (max-width: 1500px) {
+  #xbtns .btn { padding: 0 8px; }
+  #xbtns .btn:not(#xb-toolbox)::before { display: none; }
+  #xbtns #xb-goto, #xbtns #xb-csv { margin-inline-start: 4px; }
+  #xbtns #xb-goto::before, #xbtns #xb-csv::before { display: block; width: 1px; height: 18px; margin-inline-end: 8px; background: var(--border); -webkit-mask: none; mask: none; }
+}
+@media (max-width: 1100px) { #xbtns .btn { padding: 0 5px; font-size: 12px; } #xbtns #xb-goto::before, #xbtns #xb-csv::before { margin-inline-end: 5px; } }
+
+/* the panes: headers of one height, and the quick filters in the header of the list they filter */
+.pane-head { height: 40px; gap: 9px; padding: 0 14px; background: var(--surface); }
+.pane-head h2 { font-size: 13.5px; white-space: nowrap; flex: none; }
+.pane-head .chips { flex: 1; flex-wrap: nowrap; align-self: stretch; align-items: center; gap: 5px; margin-inline-start: 8px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.pane-head .chips::-webkit-scrollbar { display: none; }
+.pane-head .chip { flex: none; height: 25px; padding: 0 9px; }
+.pane-meta, .pane-actions { flex: none; }
+.pane-meta { font-size: 12.5px; }
+.mini { height: 26px; padding: 0 9px; border-color: var(--border); border-radius: 7px; }
+.mini:hover { background: var(--elevated); }
+.phead { height: 32px; background: var(--elevated); }
+#lower { border-top: 0; }
+:root { --list-h: 46%; }
+
+/* Arabic: the protocol tree opens from the right like the rest of the window; its values keep their own order */
+html.ar .tree { direction: rtl; }
+html.ar .trow { padding-right: 0; padding-left: 14px; border-left: 0; border-right: 3px solid transparent; }
+html.ar .trow.sel { border-right-color: var(--accent); }
+html.ar .tnode:not(.open) > .trow .tw .ic { transform: rotate(180deg); }
+html.ar .tv { margin-left: 0; margin-right: 6px; unicode-bidi: isolate; }

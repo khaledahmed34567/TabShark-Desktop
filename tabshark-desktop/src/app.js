@@ -3059,7 +3059,7 @@
     wrap.className = 'tnode' + (depth === 0 ? ' layer' : '') + (n.bit ? ' bit' : '') + (depth === 0 && !collapsed ? ' open' : '');
     const row = document.createElement('div');
     row.className = 'trow' + (n.err ? ' err' : '');
-    row.style.paddingLeft = depth * 16 + 4 + 'px';
+    row.style.paddingInlineStart = depth * 16 + 4 + 'px';
     row.setAttribute('role', 'treeitem');
     /* a treeitem that can open says whether it is open, and reads as its label and value */
     if (has0(n)) row.setAttribute('aria-expanded', collapsed ? 'false' : 'true');

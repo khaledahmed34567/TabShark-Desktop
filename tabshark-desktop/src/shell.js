@@ -78,6 +78,11 @@
     addIcons();
     place(bar, ORDER);
     if ($('xbtns')) place($('xbtns'), TOOLS);
+    /* the quick filters act on the packet list, so they sit in its header and give their row back to the packets */
+    var ph = document.querySelector('#pane-list .pane-head'), chips = $('chips'), meta = $('list-meta');
+    if (ph && chips && meta && chips.parentNode !== ph) ph.insertBefore(chips, meta);
+    /* the bar shows the file's name; its format and link type are one hover away */
+    var fn = $('fi-name'); if (fn) fn.title = ['fi-name', 'fi-format', 'fi-link'].map(function (id) { return $(id) ? $(id).textContent : ''; }).filter(Boolean).join(' · ');
     ['xb-saved', 'btn-clear'].forEach(function (id) { if ($(id)) $(id).classList.add('ts-keep-icon'); });
     ['btn-clear', 'btn-open'].forEach(function (id) { var b = $(id); if (b) b.title = b.textContent.trim(); });
     reports.wrap.hidden = ![].some.call(reports.menu.children, function (x) { return !x.hidden; });

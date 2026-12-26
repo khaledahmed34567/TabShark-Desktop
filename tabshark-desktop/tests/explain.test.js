@@ -37,31 +37,17 @@ test('payload for every finding from the problem capture holds no address, name,
   assert.match(raw, /\d+\.\d+\.\d+\.\d+/, 'sanity: the raw findings do contain addresses');
 });
 for (const lang of ['en', 'ar']) {
-  test('AI is off by default and sends nothing until the user approves the shown text (' + lang + ')', async () => {
-    const { w, calls, net } = await load(lang, 'ok'); const doc = w.document;
+  test('a finding goes to the assistant as the anonymised text, and only when its button is pressed (' + lang + ')', async () => {
+    const { w, net } = await load(lang, 'ok'); const doc = w.document, got = [];
+    w.TabSharkAssistant = { open: f => f(), ask: (...a) => got.push(a) };
     const fb = doc.getElementById('btn-findings'); assert.ok(fb && !fb.hidden); assert.equal(fb.textContent.trim(), lang === 'ar' ? 'النتائج' : 'Findings');
-    click(w, fb); const dlg = doc.getElementById('fnd-dlg'); assert.ok(dlg); assert.equal(dlg.getAttribute('dir'), lang === 'ar' ? 'rtl' : 'ltr');
-    assert.equal(dlg.querySelectorAll('.aibtn').length, 0, 'no Explain button while the switch is off'); assert.equal(w.localStorage.getItem('tabshark.ai'), null);
-    const sw = dlg.querySelector('#ai-on'); assert.ok(sw && !sw.checked); assert.match(dlg.textContent, lang === 'ar' ? /Host A \/ Host B/ : /Host A \/ Host B/);
-    sw.checked = true; sw.dispatchEvent(new w.Event('change', { bubbles: true }));
-    const d2 = doc.getElementById('fnd-dlg'), btns = d2.querySelectorAll('.aibtn'); assert.ok(btns.length >= 6); assert.match(btns[0].textContent, lang === 'ar' ? /اشرح/ : /Explain/);
-    click(w, btns[0]); assert.equal(calls.length, 0, 'preview first, nothing sent yet');
-    const shown = d2.querySelector('.aitext').textContent; assert.match(shown, /Answer language: (Arabic|English)/); assert.ok(!/\b\d+\.\d+\.\d+\.\d+\b/.test(shown));
-    click(w, d2.querySelector('.aicancel')); assert.equal(calls.length, 0); assert.ok(!d2.querySelector('.aitext'));
-    click(w, d2.querySelectorAll('.aibtn')[0]); click(w, d2.querySelector('.aisendbtn')); await tick(30);
-    assert.equal(calls.length, 1); assert.equal(calls[0].p, '/ai/explain'); assert.equal(calls[0].b.lang, lang);
-    assert.equal(calls[0].b.text + '\nAnswer language: ' + (lang === 'ar' ? 'Arabic' : 'English'), shown, 'the body sent is exactly the text that was shown (+ the language line)'.slice(0, 0) || shown);
-    assert.match(d2.querySelector('.aians').textContent, /Answer text/); assert.match(d2.textContent, lang === 'ar' ? /كتبه ذكاء/ : /Written by an AI/);
-    assert.deepEqual(net, [], 'the page itself makes no direct network call');
+    click(w, fb); const dlg = doc.getElementById('fnd-dlg'); assert.equal(dlg.getAttribute('dir'), lang === 'ar' ? 'rtl' : 'ltr');
+    const btns = dlg.querySelectorAll('.aibtn'); assert.ok(btns.length >= 6); assert.match(btns[0].textContent, lang === 'ar' ? /ليث يشرحها/ : /Ask Layth to explain/); assert.equal(got.length, 0);
+    click(w, btns[0]); assert.equal(got.length, 1); assert.equal(got[0][0], 'finding'); assert.match(got[0][3], /^Finding type: /); assert.ok(!/\b\d+\.\d+\.\d+\.\d+\b/.test(got[0][3]));
+    assert.ok(!doc.getElementById('fnd-dlg')); assert.deepEqual(net, []);
   });
 }
-test('a limit error is shown in the user language and the button comes back', async () => {
-  const { w } = await load('ar', 'rate'); const doc = w.document; w.localStorage.setItem('tabshark.ai', '1');
-  click(w, doc.getElementById('btn-findings')); const d = doc.getElementById('fnd-dlg');
-  click(w, d.querySelector('.aibtn')); click(w, d.querySelector('.aisendbtn')); await tick(30);
-  assert.match(d.querySelector('.aierr').textContent, /الحد اليومي/); assert.ok(!d.querySelector('.aibtn').hidden);
-});
-test('no account/Worker configured: the Findings list works and no AI controls appear', async () => {
+test('without the assistant the Findings list works and no AI controls appear', async () => {
   const { w } = await load('en', false); const doc = w.document; click(w, doc.getElementById('btn-findings')); const d = doc.getElementById('fnd-dlg');
   assert.ok(d.querySelectorAll('.fnd').length >= 6); assert.equal(d.querySelectorAll('#ai-on, .aibtn').length, 0);
 });

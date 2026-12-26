@@ -62,7 +62,7 @@
   var plan = document.createElement('button'); plan.type = 'button'; plan.className = 'ts-plan'; plan.id = 'ts-plan';
   plan.addEventListener('click', function () { if (window.TabSharkPages) window.TabSharkPages.open('plans'); });
   bar.appendChild(plan);
-  var ORDER = ['btn-open', 'xb-saved', 'ts-reports', 'btn-clear', 'ts-plan', 'btn-lang', 'xb-theme', 'xb-profile', 'ts-more'];
+  var ORDER = ['btn-open', 'btn-ai', 'xb-saved', 'ts-reports', 'btn-clear', 'ts-plan', 'btn-lang', 'xb-theme', 'xb-profile', 'ts-more'];
   var TOOLS = ['xb-toolbox', 'xb-insights', 'xb-prob', 'xb-stats', 'xb-follow', 'xb-filters', 'xb-goto', 'xb-mark', 'xb-nextmark', 'xb-time', 'xb-csv', 'xb-pcap'];
 
   /* moves only what is out of place, so running it again on a settled bar changes nothing */
@@ -83,7 +83,7 @@
     if (ph && chips && meta && chips.parentNode !== ph) ph.insertBefore(chips, meta);
     /* the bar shows the file's name; its format and link type are one hover away */
     var fn = $('fi-name'); if (fn) fn.title = ['fi-name', 'fi-format', 'fi-link'].map(function (id) { return $(id) ? $(id).textContent : ''; }).filter(Boolean).join(' · ');
-    ['xb-saved', 'btn-clear'].forEach(function (id) { if ($(id)) $(id).classList.add('ts-keep-icon'); });
+    ['btn-ai', 'xb-saved', 'btn-clear'].forEach(function (id) { if ($(id)) $(id).classList.add('ts-keep-icon'); });
     ['btn-clear', 'btn-open'].forEach(function (id) { var b = $(id); if (b) b.title = b.textContent.trim(); });
     reports.wrap.hidden = ![].some.call(reports.menu.children, function (x) { return !x.hidden; });
   }

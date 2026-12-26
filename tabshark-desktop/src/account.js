@@ -2188,14 +2188,14 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   }
   /* The app's other calls to the plans service. The answer comes back whatever it says; null means nobody
      answered (offline, a slow network, or a token that could not be renewed). */
-  async function planCall(path, body) {
+  async function planCall(path, body, wait) {
     try {
       var tk = await planToken(); if (!tk) return null;
       var o = { headers: devicePair({ Authorization: 'Bearer ' + tk }), cache: 'no-store' }, stop = window.AbortController ? new window.AbortController() : null;
       if (body) { o.method = 'POST'; o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(body); }
-      if (stop) { o.signal = stop.signal; setTimeout(function () { stop.abort(); }, 8000); }
+      if (stop) { o.signal = stop.signal; setTimeout(function () { stop.abort(); }, wait || 8000); }
       var r = await window.fetch(PLAN_API + path, o), j = await r.json();
-      if (r.status === 401 || r.status >= 500) return null;
+      if (!wait && (r.status === 401 || r.status >= 500)) return null;
       return j;
     } catch (e) { return null; }
   }
@@ -2205,6 +2205,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   function sealDigest(d) { return planCall('/v1/app/seal', { digest: d }); }
   /* the account page's view of the site: plan, today's captures, the invite link */
   function appHome() { return planCall('/v1/app/home'); }
+  /* one question to the assistant; assistant.js builds the text, with stand-ins for every address and name */
+  function askAssistant(b) { return planCall('/v1/app/ai', b, 45000); }
   async function entitlements() {
     var tk;
     try { tk = await planToken(); } catch (e) { return null; } /* signed out: no plan to read */
@@ -2216,7 +2218,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!res.ok) throw fail('Could not read your plan right now.', String(res.status));
     return res.json();
   }
-  window.TabSharkAccount = { entitlements: entitlements, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { entitlements: entitlements, askAssistant: askAssistant, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

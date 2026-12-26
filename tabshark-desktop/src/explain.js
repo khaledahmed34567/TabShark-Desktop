@@ -1,24 +1,18 @@
-/* TabShark Findings dialog and the optional "Explain with AI" button.
-   The AI part is OFF by default. When it is on, one finding at a time can be sent to the TabShark Worker
-   (Cloudflare Workers AI, free plan) after the user has seen the exact text. The text never holds IP addresses,
-   MAC addresses, domain names, URL paths, packets or passwords: hosts become Host A / Host B, domains Domain 1 / 2. */
+/* TabShark Findings dialog. "Explain with the assistant" hands one finding to the assistant panel (assistant.js).
+   The text handed over never holds IP addresses, MAC addresses, domain names, URL paths, packets or passwords:
+   hosts become Host A / Host B, domains Domain 1 / 2. */
 (function () {
   'use strict';
   var App = window.TabSharkInternals;
   if (!App) return;
-  var KEY = 'tabshark.ai';
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); };
   var lang = function () { var v = ''; try { v = window.TabSharkI18n && window.TabSharkI18n.getLang(); } catch (e) { /* none */ } return v === 'ar' ? 'ar' : 'en'; };
   var S = {
     en: { btn: 'Findings', title: 'Findings', none: 'No security or health findings in this capture.', mean: 'What it means', todo: 'What to do', crit: 'Critical', high: 'High', medium: 'Medium', low: 'Low', info: 'Info',
-      aiOn: 'Enable AI explanations', aiNote: 'Off by default. Uses a free AI service (Cloudflare Workers AI) through the TabShark server. Only the text you see and approve is sent, one finding at a time. Hosts are written as Host A / Host B, domain names as Domain 1 / Domain 2, machines as Machine A. No IP addresses, domain names, URL paths, packets or passwords are sent, and nothing is saved.',
-      explain: 'Explain with AI', willSend: 'This exact text will be sent. Nothing else leaves your device:', send: 'Send', cancel: 'Cancel', wait: 'Asking the AI...', ans: 'AI explanation', warn: 'Written by an AI. It can be wrong. Check it before you act.',
-      left: 'Explanations left today: ', e_offline: 'No internet connection.', e_rate: 'Daily limit for your account reached. Try again tomorrow.', e_busy: 'The free daily limit for all users is used up. Try again tomorrow.', e_auth: 'Sign in again to use this.', e_verify: 'Verify your email first.', e_off: 'AI explanations are not available right now.', e_other: 'Could not get an explanation. Try again later.', close: 'Close', lang: 'Answer language: English' },
+      explain: 'Ask Layth to explain', close: 'Close' },
     ar: { btn: 'النتائج', title: 'النتائج', none: 'لا توجد نتائج أمنية أو صحية في هذا الالتقاط.', mean: 'ماذا يعني', todo: 'ماذا تفعل', crit: 'حرج', high: 'عالٍ', medium: 'متوسط', low: 'منخفض', info: 'معلومة',
-      aiOn: 'تفعيل شرح الذكاء الاصطناعي', aiNote: 'معطّل افتراضيًا. يستخدم خدمة ذكاء اصطناعي مجانية (Cloudflare Workers AI) عبر خادم TabShark. لا يُرسل إلا النص الذي تراه وتوافق عليه، نتيجة واحدة في كل مرة. تُكتب الأجهزة هكذا: Host A / Host B، وأسماء النطاقات هكذا: Domain 1 / Domain 2، والأجهزة المسماة هكذا: Machine A. لا تُرسل عناوين IP ولا أسماء نطاقات ولا مسارات روابط ولا حزم ولا كلمات مرور، ولا يُحفظ شيء.',
-      explain: 'اشرح بالذكاء الاصطناعي', willSend: 'سيُرسل هذا النص بالضبط. لا يغادر جهازك أي شيء آخر:', send: 'إرسال', cancel: 'إلغاء', wait: 'جارٍ سؤال الذكاء الاصطناعي...', ans: 'شرح الذكاء الاصطناعي', warn: 'كتبه ذكاء اصطناعي وقد يخطئ. تحقق منه قبل أي إجراء.',
-      left: 'الشروحات المتبقية اليوم: ', e_offline: 'لا يوجد اتصال بالإنترنت.', e_rate: 'بلغ حسابك الحد اليومي. حاول غدًا.', e_busy: 'استُنفد الحد اليومي المجاني لكل المستخدمين. حاول غدًا.', e_auth: 'سجّل الدخول مرة أخرى لاستخدام هذه الميزة.', e_verify: 'أكّد بريدك الإلكتروني أولًا.', e_off: 'شرح الذكاء الاصطناعي غير متاح الآن.', e_other: 'تعذّر الحصول على شرح. حاول لاحقًا.', close: 'إغلاق', lang: 'لغة الإجابة: العربية' }
+      explain: 'خلّي ليث يشرحها', close: 'إغلاق' }
   };
   var tx = function (k) { return S[lang()][k]; };
 
@@ -81,9 +75,7 @@
     return body.slice(0, 700);
   }
 
-  function enabled() { try { return localStorage.getItem(KEY) === '1'; } catch (e) { return false; } }
-  function setEnabled(v) { try { localStorage.setItem(KEY, v ? '1' : '0'); } catch (e) { /* session only */ } }
-  var canAi = function () { var A = window.TabSharkAccount; return !!(A && A.cfg && A.cfg.otpUrl && A.workerCall); };
+  var canAi = function () { return !!window.TabSharkAssistant; };
 
   function css() {
     if ($('ai-css')) return;
@@ -91,53 +83,30 @@
     st.textContent = '.fnd{border:1px solid var(--border,#2a2a2a);border-radius:10px;padding:12px 14px;margin:0 0 10px;background:var(--elevated,#161616)}' +
       '.fnd h4{margin:0 0 6px;font-size:14px;color:var(--text,#eee);text-transform:none;letter-spacing:0}.fnd p{margin:4px 0;font-size:13px;line-height:1.5}.fnd .lb{color:var(--text-2,#9a9a9a);font-size:12px}' +
       '.sevchip{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;margin-inline-end:8px;color:#0c0c0c}.sev-critical{background:#f87171}.sev-high{background:#fb923c}.sev-medium{background:#facc15}.sev-low{background:#5eead4}.sev-info{background:#94a3b8}' +
-      '.aibox{border:1px solid var(--border,#2a2a2a);border-radius:10px;padding:10px 14px;margin:0 0 12px}.aibox label{display:flex;gap:8px;align-items:center;font-size:13px;font-weight:600;cursor:pointer}.aibox small{display:block;margin-top:6px;color:var(--text-2,#9a9a9a);line-height:1.5}' +
-      '.aisend{margin-top:8px;border:1px dashed #14B8A6;border-radius:8px;padding:10px}.aisend pre{white-space:pre-wrap;word-break:break-word;margin:6px 0;font:12px ui-monospace,Consolas,monospace;direction:ltr;text-align:left;user-select:text}.airow{display:flex;gap:8px;margin-top:8px}' +
-      '.aians{margin-top:8px;border-inline-start:3px solid #14B8A6;padding:4px 10px;font-size:13px;line-height:1.6;white-space:pre-wrap;user-select:text}.aians small{display:block;color:var(--text-2,#9a9a9a);margin-top:6px}.aierr{color:#fca5a5;font-size:13px;margin-top:6px}';
+      '.fnd .aibtn{margin-top:8px}';
     document.head.appendChild(st);
   }
 
-  var cache = {};
   function open() {
     css();
     var old = $('fnd-dlg'); if (old) old.remove();
     var lg = lang(), L = S[lg], list = App.findings ? App.findings(App.state.packets) : [];
     var el = document.createElement('div'); el.id = 'fnd-dlg'; el.className = 'xdlg';
     el.setAttribute('dir', lg === 'ar' ? 'rtl' : 'ltr');
-    var ai = canAi() ? '<div class="aibox"><label><input type="checkbox" id="ai-on"' + (enabled() ? ' checked' : '') + '> ' + esc(L.aiOn) + '</label><small>' + esc(L.aiNote) + '</small></div>' : '';
     var items = list.length ? list.map(function (f, i) {
       return '<div class="fnd" data-i="' + i + '"><h4><span class="sevchip sev-' + f.sev + '">' + esc(L[f.sev] || f.sev) + '</span>' + esc(f.t[lg] || f.t.en) + '</h4>' +
         '<p><span class="lb">' + esc(L.mean) + ':</span> ' + esc(f.what[lg] || f.what.en) + '</p><p><span class="lb">' + esc(L.todo) + ':</span> ' + esc(f.rec[lg] || f.rec.en) + '</p>' +
-        '<div class="aislot"></div>' + (canAi() && enabled() ? '<button class="btn sm aibtn" type="button">' + esc(L.explain) + '</button>' : '') + '</div>';
+        (canAi() ? '<button class="btn sm aibtn" type="button">' + esc(L.explain) + '</button>' : '') + '</div>';
     }).join('') : '<p>' + esc(L.none) + '</p>';
-    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog" role="dialog" aria-modal="true" aria-label="' + esc(L.title) + '"><button class="x close" type="button" data-xclose aria-label="' + esc(L.close) + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 class="xtitle">' + esc(L.title) + '</h2><div style="max-height:70vh;overflow:auto">' + ai + items + '</div></div>';
+    el.innerHTML = '<div class="scrim" data-xclose></div><div class="dialog xdialog" role="dialog" aria-modal="true" aria-label="' + esc(L.title) + '"><button class="x close" type="button" data-xclose aria-label="' + esc(L.close) + '"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button><h2 class="xtitle">' + esc(L.title) + '</h2><div style="max-height:70vh;overflow:auto">' + items + '</div></div>';
     el.addEventListener('click', function (e) {
       if (e.target.closest('[data-xclose]')) { el.remove(); return; }
-      var b = e.target.closest('.aibtn'); if (b) preview(el, list, b);
+      var b = e.target.closest('.aibtn'); if (!b) return;
+      var f = list[Number(b.closest('.fnd').getAttribute('data-i'))], text = payload(f); el.remove();
+      window.TabSharkAssistant.open(function () { window.TabSharkAssistant.ask('finding', '', f.t[lang()] || f.t.en, text); });
     });
-    var on = el.querySelector('#ai-on'); if (on) on.addEventListener('change', function () { setEnabled(on.checked); open(); });
     document.body.appendChild(el);
     return el;
-  }
-
-  function preview(el, list, btn) {
-    var card = btn.closest('.fnd'), f = list[Number(card.getAttribute('data-i'))], L = S[lang()], slot = card.querySelector('.aislot');
-    var text = payload(f), lg = lang();
-    slot.innerHTML = '<div class="aisend"><div class="lb">' + esc(L.willSend) + '</div><pre class="aitext">' + esc(text + '\nAnswer language: ' + (lg === 'ar' ? 'Arabic' : 'English'))+'</pre><div class="airow"><button class="btn sm aisendbtn" type="button">' + esc(L.send) + '</button><button class="btn ghost sm aicancel" type="button">' + esc(L.cancel) + '</button></div></div>';
-    btn.hidden = true;
-    slot.querySelector('.aicancel').addEventListener('click', function () { slot.innerHTML = ''; btn.hidden = false; });
-    slot.querySelector('.aisendbtn').addEventListener('click', function () { send(slot, btn, text, lg); });
-  }
-  async function send(slot, btn, text, lg) {
-    var L = S[lg];
-    slot.innerHTML = '<div class="lb">' + esc(L.wait) + '</div>';
-    try {
-      var d = await window.TabSharkAccount.workerCall('/ai/explain', { text: text, lang: lg });
-      slot.innerHTML = '<div class="aians" dir="' + (lg === 'ar' ? 'rtl' : 'ltr') + '"><b>' + esc(L.ans) + '</b><br>' + esc(d.text) + '<small>' + esc(L.warn) + (d.left != null ? ' ' + esc(L.left) + esc(d.left) : '') + '</small></div>';
-    } catch (e) {
-      var c = e && e.code, m = { offline: 'e_offline', rate: 'e_rate', busy: 'e_busy', auth: 'e_auth', verify: 'e_verify', not_configured: 'e_off', off: 'e_off' }[c] || 'e_other';
-      slot.innerHTML = '<div class="aierr">' + esc(L[m]) + '</div>'; btn.hidden = false;
-    }
   }
 
   function wire() {
@@ -148,6 +117,6 @@
     new MutationObserver(label).observe(document.documentElement, { attributes: true, attributeFilter: ['lang', 'dir'] });
     if (fi) { var sync = function () { b.hidden = fi.hidden; }; sync(); new MutationObserver(sync).observe(fi, { attributes: true, attributeFilter: ['hidden'] }); }
   }
-  App.explainInternals = { anonymize: anonymize, payload: payload, open: open, enabled: enabled };
+  App.explainInternals = { anonymize: anonymize, payload: payload, open: open };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 })();

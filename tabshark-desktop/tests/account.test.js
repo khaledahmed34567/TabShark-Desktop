@@ -509,9 +509,9 @@ test('verified(): false before the device check, true after the Worker trusts it
    call it (A.cfg.otpUrl && A.workerCall). They no longer consult A.verified() themselves: the Worker refuses an
    unconfirmed device on its own, and the account page is where the device check is prompted. This used to assert
    'A.verified' in all three files; re-pointed rather than dropped, because the offers must still be gated. */
-test('explain and share offers gate on the Worker capability, and verified() flips only after the device check', async () => {
+test('share offers gate on the Worker capability, and verified() flips only after the device check', async () => {
   const { w, A } = boot({ pre: w => { w.localStorage.setItem('ts.session', SESSION); w.TABSHARK_CLOUD.otpUrl = WORKER; statusFetch(w, () => ({ ok: true, status: 200, json: async () => ({ ok: true, trusted: true }) })); } });
-  for (const f of ['explain.js', 'share.js', 'share-summary.js']) {
+  for (const f of ['share.js', 'share-summary.js']) {
     const src = read(f);
     assert.ok(src.includes('A.cfg.otpUrl') && src.includes('A.workerCall'), f + ' gates on the Worker capability the live bundle uses');
   }

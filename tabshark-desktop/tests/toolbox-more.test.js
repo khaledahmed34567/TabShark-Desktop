@@ -16,6 +16,7 @@ function boot(lang) {
       w.localStorage.setItem('tabshark.lang', lang || 'en');
     } });
   const w = dom.window;
+  w.TabSharkAccount = { session: () => ({ uid: 'test-user', refreshToken: 'test-refresh' }) }; /* the tests are about a signed-in window */
   ['app.js', 'extras.js', 'network.js', 'toolkit.js', 'toolbox-more.js', 'i18n.js'].forEach(f => w.eval(read(f)));
   return w;
 }

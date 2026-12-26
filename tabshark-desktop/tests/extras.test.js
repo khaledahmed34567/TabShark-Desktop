@@ -20,6 +20,7 @@ function boot(lang) {
       w.URL.createObjectURL = () => 'blob:x'; w.URL.revokeObjectURL = () => {};
     } });
   const w = dom.window;
+  w.TabSharkAccount = { session: () => ({ uid: 'test-user', refreshToken: 'test-refresh' }) }; /* the tests are about a signed-in window */
   w.eval(read('app.js')); w.eval(read('extras.js')); w.eval(read('i18n.js'));
   return w;
 }

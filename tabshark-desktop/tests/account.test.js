@@ -91,6 +91,7 @@ function boot(opts = {}) {
       w.confirm = () => true;
     } });
   const w = dom.window;
+  w.TabSharkAccount = { session: () => ({ uid: 'test-user', refreshToken: 'test-refresh' }) }; /* the tests are about a signed-in window */
   w.eval(read('app.js')); w.eval(read('extras.js'));
   w.eval(read('cloud-config.js'));
   w.TABSHARK_CLOUD.otpUrl = 'https://api.test';

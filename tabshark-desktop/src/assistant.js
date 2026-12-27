@@ -118,17 +118,19 @@
       offline: L('No answer from the server. Check your connection and try again.', 'مفيش رد من السيرفر. اتأكد من النت وجرّب تاني.'),
       unauthorized: L('Sign in again to use Layth.', 'سجّل دخولك تاني عشان تستخدم ليث.'),
       plan_required: L('Layth opens with Plus or any plan above it.', 'ليث بيتفتح مع باقة بلس أو أعلى.'),
-      daily_limit: L('You have used today\'s answers on your plan. The count starts again at midnight UTC.', 'خلصت إجابات النهارده في باقتك. العداد بيبدأ من جديد 12 بالليل بتوقيت UTC.'),
+      daily_limit: L('You have used today\'s answers on your plan. They come back at ', 'خلصت إجابات النهارده في باقتك. بيرجعوا الساعة ') + resets() + '.',
+      quiz_plan: L('Questions about a capture are for students and teachers.', 'الأسئلة على الملف للطلاب والمعلمين.'),
       slow_down: L('Too many questions in a minute. Wait a little.', 'أسئلة كتير في دقيقة واحدة. استنى شوية.'),
       too_long: L('The question is too long.', 'السؤال طويل زيادة.')
     }[c] || L('Layth could not answer. This one was not counted. Try again.', 'ليث معرفش يرد. المحاولة دي متحسبتش عليك. جرّب تاني.');
   }
 
   /* ---- the panel ---- */
-  var panel = null, log = null, talk = [], busy = false, left = null, limit;
+  var panel = null, log = null, talk = [], busy = false, left = null, limit, quizzes = false, asked = false;
   var QUICK = [
     ['summary', 'Summarise the capture', 'لخّص الالتقاط'], ['problem', 'What is wrong, and how do I fix it?', 'إيه المشكلة وأحلها إزاي؟'],
-    ['packet', 'Explain the selected packet', 'اشرح الحزمة المحددة'], ['report', 'Write a message to the network team', 'اكتب رسالة لفريق الشبكة']
+    ['steps', 'What should I check first?', 'أراجع إيه الأول؟'],
+    ['packet', 'Explain the selected packet', 'اشرح الحزمة المحددة'], ['readfilter', 'Explain my filter', 'اشرح الفلتر بتاعي'], ['report', 'Write a message to the network team', 'اكتب رسالة لفريق الشبكة']
   ];
   function css() {
     if ($('asst-css')) return;
@@ -139,6 +141,10 @@
       + '#asst .as-quick{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px 0}#asst .as-quick button{border:1px solid var(--border);background:var(--elevated);color:var(--text);border-radius:999px;padding:7px 13px;font:inherit;font-size:13px;cursor:pointer}#asst .as-quick button:hover:not(:disabled){border-color:var(--accent)}#asst button:disabled{opacity:.5;cursor:default}'
       + '#asst .as-log{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}#asst .as-q{align-self:flex-end;max-width:88%;background:#2563eb;color:#fff;border-radius:14px;padding:8px 13px;overflow-wrap:anywhere}#asst .as-a{background:var(--elevated);border:1px solid var(--border);border-radius:14px;padding:12px 14px;line-height:1.75;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}'
       + '#asst .as-a p{margin:0 0 8px;color:var(--text)}#asst .as-a ul{margin:0 0 8px;padding-inline-start:18px}#asst .as-a li{margin:3px 0}#asst bdi{font-family:ui-monospace,Consolas,monospace;font-size:.92em}#asst .as-f{display:block;direction:ltr;text-align:left;font:13px ui-monospace,Consolas,monospace;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:0 0 8px;color:var(--text)}'
+      + '#asst.as-on .as-quick{flex-wrap:nowrap;overflow-x:auto;padding-bottom:8px;scrollbar-width:thin}#asst.as-on .as-quick button{flex:none}'
+      + '#asst .as-steps{margin:0 0 6px;padding:0;list-style:none;counter-reset:s}#asst .as-steps li{counter-increment:s;margin:0;padding:10px 0;border-top:1px solid var(--border)}#asst .as-steps li:first-child{border:0;padding-top:0}#asst .as-steps li>p:first-child{font-weight:600}#asst .as-steps li>p:first-child::before{content:counter(s) ". "}#asst .as-steps .as-why{color:var(--text-2);font-size:13px}'
+      + '#asst .as-qz{border:0;margin:0 0 14px;padding:0;min-width:0}#asst .as-qz legend{padding:0;font-weight:600;margin-bottom:8px}#asst .as-qz button{display:block;width:100%;text-align:start;margin:0 0 6px;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:13.5px;cursor:pointer;overflow-wrap:anywhere}#asst .as-qz button:hover:not(:disabled){border-color:var(--accent)}#asst .as-qz button:disabled{opacity:1}#asst .as-qz .yes{background:#15803d;border-color:#15803d;color:#fff}#asst .as-qz .no{background:#b42318;border-color:#b42318;color:#fff}#asst .as-score{font-weight:700;font-size:16px}'
+      + '#btn-ai .as-n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:99px;background:#2563eb;color:#fff;font:700 11.5px/1 "RB",sans-serif}#btn-ai .as-n.low{background:#b45309}@media(max-width:1180px){#topbar #btn-ai .as-n:not([hidden]){display:inline-grid}}#btn-ai .as-n[hidden]{display:none}#asst .as-reset{margin-top:6px}'
       + '#asst .as-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}#asst .as-act button,#asst .as-act a{border:1px solid var(--border);background:transparent;color:var(--text);border-radius:8px;padding:5px 11px;font:inherit;font-size:12.5px;cursor:pointer;text-decoration:none}#asst .as-act .pri,#asst form .pri{background:#2563eb;border-color:#2563eb;color:#fff}'
       + '#asst details{margin-top:8px;font-size:12px;color:var(--text-2)}#asst summary{cursor:pointer}#asst pre{white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;font:11.5px/1.6 ui-monospace,Consolas,monospace;margin:6px 0 0;max-height:220px;overflow:auto}'
       + '#asst form{padding:12px 16px 8px;border-top:1px solid var(--border)}#asst textarea{width:100%;box-sizing:border-box;resize:none;height:64px;border-radius:10px;border:1px solid var(--border);background:var(--elevated);color:var(--text);font:inherit;padding:9px 11px}#asst form .as-act{margin-top:8px}#asst form .as-act button{padding:7px 15px;font-size:13px}#asst .as-note{margin:0;padding:0 16px 12px;font-size:11.5px;color:var(--text-2);line-height:1.6}'
@@ -175,18 +181,27 @@
     var h = el('header'); h.innerHTML = FACE; h.appendChild(el('h2', '', L('Layth, the assistant', 'ليث، المساعد الذكي')));
     var x = btn('×', 'as-x', close); x.setAttribute('aria-label', L('Close', 'إغلاق')); h.appendChild(x); panel.appendChild(h); panel.appendChild(el('div', 'as-lim'));
     var q = el('div', 'as-quick'); QUICK.forEach(function (k) { q.appendChild(btn(L(k[1], k[2]), '', function () { ask(k[0], '', L(k[1], k[2])); })); }); panel.appendChild(q);
+    var z = btn(L('Quiz me on this capture', 'اسألني في الملف ده'), 'as-quiz', function () { ask('quiz', '', L('Quiz me on this capture', 'اسألني في الملف ده')); }); z.hidden = !quizzes; q.appendChild(z);
     if (window.TabSharkToolbox && window.TabSharkToolbox.open) q.appendChild(btn(L('Compare two captures', 'قارن التقاطين'), '', function () { close(); window.TabSharkToolbox.open('comparecaps'); }));
     log = old || el('div', 'as-log'); log.setAttribute('aria-live', 'polite'); panel.appendChild(log);
     var f = el('form'), t = el('textarea'); t.maxLength = 500; t.placeholder = L('Ask about this capture, or describe the packets you want to see', 'اسأل عن الالتقاط، أو اوصف الحزم اللي عاوز تشوفها'); t.setAttribute('aria-label', t.placeholder);
     var go = function (tool) { var v = t.value.trim(); if (v.length < 2) { t.focus(); return; } if (ask(tool, v, v)) t.value = ''; };
     t.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') close(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go('ask'); } });
     f.addEventListener('submit', function (e) { e.preventDefault(); }); f.appendChild(t);
-    var a2 = el('div', 'as-act'); a2.appendChild(btn(L('Ask', 'اسأل'), 'pri', function () { go('ask'); })); a2.appendChild(btn(L('Make a filter', 'اعملها فلتر'), '', function () { go('filter'); })); f.appendChild(a2); panel.appendChild(f);
+    var a2 = el('div', 'as-act'); a2.appendChild(btn(L('Ask', 'اسأل'), 'pri', function () { go('ask'); })); a2.appendChild(btn(L('Make a filter', 'اعملها فلتر'), '', function () { go('filter'); }));
+    var sv = btn(L('Save the chat', 'احفظ المحادثة'), 'as-save', save); sv.hidden = !log.querySelector('[data-done]'); a2.appendChild(sv); f.appendChild(a2); panel.appendChild(f);
     panel.appendChild(el('p', 'as-note', L('Layth is an AI and can be wrong. Check before you act.', 'ليث ذكاء اصطناعي وممكن يغلط. راجع قبل ما تنفّذ.')));
     document.body.appendChild(panel); state();
   }
+  /* the count starts again at midnight UTC: said in the clock of whoever is reading */
+  function resets() { var d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toLocaleTimeString(ar() ? 'ar-EG-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }); }
+  function badge() {
+    var n = document.querySelector('#btn-ai .as-n'); if (!n) return; var on = typeof limit === 'number' && typeof left === 'number';
+    n.hidden = !on; if (!on) return; n.textContent = left; n.className = 'as-n' + (left <= limit * .3 ? ' low' : ''); n.title = L(left + ' of ' + limit + ' answers left today', 'باقي ' + left + ' من ' + limit + ' إجابات النهارده');
+  }
   function state() {
-    if (!panel) return;
+    badge(); if (!panel) return;
+    var z = panel.querySelector('.as-quiz'), sv = panel.querySelector('.as-save'); if (z) z.hidden = !quizzes; if (sv) sv.hidden = !log.querySelector('[data-done]'); panel.classList.toggle('as-on', !!log.firstChild);
     [].forEach.call(panel.querySelectorAll('.as-quick button, form button'), function (b) { b.disabled = busy; });
     /* the day's answers, one cell each: a full bar in the morning, empty when they are used. No limit, no bar. */
     var l = panel.querySelector('.as-lim'); if (!l) return; l.textContent = ''; l.hidden = limit === undefined;
@@ -198,8 +213,9 @@
     var up = btn(L('No limit on Pro', 'برو من غير حد'), '', function () { plans('pro'); }); up.className = 'as-up'; t.appendChild(up);
     bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', t.firstChild.textContent);
     for (var i = 0; i < cells; i++) bar.appendChild(el('i', i < on ? 'on' : '')); l.appendChild(bar);
+    l.appendChild(el('div', 'as-reset', L('Your ' + limit + ' answers come back at ', 'الـ' + limit + ' إجابات بيرجعوا الساعة ') + resets()));
   }
-  function count(j) { if (!j) return; if (j.limit === null || typeof j.limit === 'number' && j.limit > 0) limit = j.limit; if (typeof j.left === 'number') left = j.left; state(); }
+  function count(j) { if (!j) return; if (j.limit === null || typeof j.limit === 'number' && j.limit > 0) limit = j.limit; if (typeof j.left === 'number') left = j.left; if (typeof j.quiz === 'boolean') quizzes = j.quiz; state(); }
   /* Free has no Layth at all: no button, no panel. A plan that is not known yet counts as closed. */
   function allowed() {
     try {
@@ -246,9 +262,11 @@
 
   function ask(tool, q, shown, ready) {
     fresh(); if (busy) return false;
-    var data = ready || (tool === 'packet' ? packet() : tool === 'filter' ? '' : digest()), said = mask(q), lang = ar() ? 'ar' : 'en', mine = forRaw;
+    if (tool === 'readfilter') { q = ($('filter-field') && $('filter-field').value || '').trim(); if (q) shown = L('Explain my filter: ', 'اشرح الفلتر بتاعي: ') + q; }
+    var data = ready || (tool === 'readfilter' ? '' : tool === 'packet' ? packet() : tool === 'filter' ? '' : digest()), said = mask(q), lang = ar() ? 'ar' : 'en', mine = forRaw;
     var box = el('div', 'as-a'); log.appendChild(el('div', 'as-q', shown)); log.appendChild(box);
     if (tool === 'packet' && !data) { into(box, L('Select a packet in the list first.', 'اختار حزمة من القايمة الأول.')); down(); return true; }
+    if (tool === 'readfilter' && q.length < 2) { into(box, L('Write a filter in the filter box first.', 'اكتب فلتر في خانة الفلتر الأول.')); down(); return true; }
     box.appendChild(el('p', 'as-wait', L('Writing...', 'بيكتب...'))); down(); busy = true; state();
     var body = { tool: tool, lang: lang, data: data, q: said };
     if (tool === 'ask') body.turns = talk.slice(-3);
@@ -262,16 +280,53 @@
         else if (!j || /ai_unavailable|slow_down/.test(j.error)) a.appendChild(btn(L('Try again', 'جرّب تاني'), '', function () { ask(tool, q, shown, ready); }));
         box.appendChild(a); down(); return;
       }
-      into(box, j.text || '');
+      box.dataset.done = '1';
+      if (j.steps) steps(box, j.steps); else if (j.questions) quiz(box, j.questions); else into(box, j.text || '');
       var act = el('div', 'as-act'), f = j.filter ? unmask(j.filter) : '';
       if (f) { box.insertBefore(el('code', 'as-f', f), box.firstChild); act.appendChild(btn(L('Apply the filter', 'طبّق الفلتر'), 'pri', function () { apply(f, box); })); }
+      if (j.text && !f && !j.steps && !j.questions) [[L('Simpler', 'أبسط من كده'), L('Say your last answer again in simpler words, for someone new to networks.', 'اشرح إجابتك الأخيرة تاني بكلام أبسط، لحد لسه بيبدأ في الشبكات.')], [L('More detail', 'بتفصيل أكتر'), L('Go deeper into your last answer, with the evidence from the capture.', 'ادخل في إجابتك الأخيرة بتفصيل أكتر، ومعاها الدليل من الملف.')]].forEach(function (x) { act.appendChild(btn(x[0], '', function () { ask('ask', x[1], x[0]); })); });
       act.appendChild(btn(L('Copy', 'نسخ'), '', function () { var b = this; copy(f || unmask(j.text)).then(function (k) { b.textContent = k ? L('Copied', 'اتنسخ') : L('Could not copy', 'معرفناش ننسخ'); }); }));
       box.appendChild(act);
       var d = el('details'); d.appendChild(el('summary', '', L('What was sent', 'النص اللي اتبعت'))); d.appendChild(el('pre', '', [data, said].filter(Boolean).join('\n\n'))); box.appendChild(d);
       if (tool !== 'filter') { talk.push({ q: said || shown, a: String(j.text || '').slice(0, 1500) }); talk = talk.slice(-3); }
-      down();
+      state(); if (j.questions || j.steps) log.scrollTop = box.offsetTop - log.offsetTop - 60; else down();
     });
     return true;
+  }
+  /* what to look at first: each step opens its own packets */
+  function steps(box, list) {
+    var o = el('ol', 'as-steps');
+    list.forEach(function (x) {
+      var li = el('li'), f = unmask(x.filter || ''); into(li, x.do); if (x.why) { var w = el('div', 'as-why'); into(w, x.why); li.appendChild(w); }
+      if (f) { li.appendChild(el('code', 'as-f', f)); var a = el('div', 'as-act'); a.appendChild(btn(L('Show these packets', 'وريني الحزم دي'), '', function () { apply(f, li); })); li.appendChild(a); }
+      o.appendChild(li);
+    });
+    box.appendChild(o);
+  }
+  /* three questions about the open capture; the marking happens here, and costs nothing more */
+  function quiz(box, list) {
+    var done = 0, good = 0;
+    list.forEach(function (x, n) {
+      var s = el('fieldset', 'as-qz'); s.appendChild(el('legend', '', (n + 1) + '. ' + unmask(x.q)));
+      x.options.forEach(function (o, i) {
+        var b = btn(unmask(o), '', function () {
+          var all = [].slice.call(s.querySelectorAll('button')); all.forEach(function (y) { y.disabled = true; });
+          all[x.right].classList.add('yes'); if (i === x.right) good++; else b.classList.add('no');
+          var w = el('div'); w.setAttribute('role', 'status'); into(w, (i === x.right ? L('Right. ', 'صح. ') : L('Not this one. ', 'مش دي. ')) + x.why); s.appendChild(w);
+          if (++done === list.length) { var p = el('p', 'as-score', L('You got ' + good + ' of ' + list.length, 'جاوبت ' + good + ' من ' + list.length + ' صح')); s.parentNode.insertBefore(p, s.parentNode.querySelector('.as-act')); }
+        }); b.dir = 'auto'; s.appendChild(b);
+      });
+      box.appendChild(s);
+    });
+  }
+  /* the chat as a text file, made on this device */
+  function save() {
+    var out = [L('Layth, TabShark', 'ليث، تابشارك') + ' ' + new Date().toLocaleString(ar() ? 'ar-EG-u-nu-latn' : 'en-US'), ''];
+    [].forEach.call(log.children, function (b) {
+      if (b.className === 'as-q') { out.push('', '> ' + b.textContent); return; } if (!b.dataset.done) return;
+      [].forEach.call(b.querySelectorAll('p,li,legend,.as-f,.as-qz button'), function (x) { if (x.tagName === 'LI' && x.querySelector('p') || x.className === 'as-said') return; out.push((x.tagName === 'LI' || x.tagName === 'BUTTON' ? '- ' : '') + x.textContent + (x.classList.contains('yes') ? ' ✓' : '')); });
+    });
+    var u = URL.createObjectURL(new Blob(['\ufeff' + out.join('\r\n')], { type: 'text/plain;charset=utf-8' })), a = el('a'); a.href = u; a.download = 'tabshark-layth.txt'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 4000);
   }
   function down() { if (log) log.scrollTop = log.scrollHeight; }
   function plans(need) { var A = window.TabSharkAccount; if (A && A.askAssistant) { if ($('ts-plan')) $('ts-plan').click(); } else location.href = '/pricing?need=' + (need === 'pro' ? 'pro' : 'basic') + '&from=assistant'; }
@@ -286,14 +341,15 @@
   }
 
   /* ---- where it opens from ---- */
-  function label(b) { b.lastChild.textContent = L('Layth', 'ليث'); b.title = L('Ask Layth about this capture', 'اسأل ليث عن الالتقاط ده'); }
+  function label(b) { b.querySelector('.as-t').textContent = L('Layth', 'ليث'); b.title = L('Ask Layth about this capture', 'اسأل ليث عن الالتقاط ده'); }
   function wire() {
     var bar = document.querySelector('#topbar .actions'), fi = $('fileinfo'); if (!bar || $('btn-ai')) return;
     css();
-    var b = el('button', 'btn ghost'); b.id = 'btn-ai'; b.type = 'button'; b.innerHTML = FACE + '<span></span>'; label(b);
+    var b = el('button', 'btn ghost'); b.id = 'btn-ai'; b.type = 'button'; b.innerHTML = FACE + '<span class="as-t"></span><span class="as-n" hidden></span>'; label(b);
     b.addEventListener('click', function () { if (panel && !panel.hidden) close(); else open(); });
     bar.appendChild(b);
-    var sync = function () { b.hidden = !fi || fi.hidden || !allowed(); if (b.hidden && panel) panel.hidden = true; if (b.hidden && $('asst-hi')) $('asst-hi').remove(); }; sync();
+    var sync = function () { b.hidden = !fi || fi.hidden || !allowed(); if (b.hidden && panel) panel.hidden = true; if (b.hidden && $('asst-hi')) $('asst-hi').remove();
+      if (!b.hidden && !asked) { asked = true; post({ tool: 'status' }).then(function (j) { if (j && j.ok) count(j); else asked = false; }); } }; sync();
     if (fi) new MutationObserver(sync).observe(fi, { attributes: true, attributeFilter: ['hidden'] });
     document.addEventListener('tabshark:plan', sync); /* the plan was read, or changed */
     new MutationObserver(function () { label(b); if (panel) draw(); if ($('asst-hi')) hello(then0); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });

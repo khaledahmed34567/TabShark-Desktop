@@ -26,10 +26,13 @@ jobs:
           STU=$(node -p "require('./b/students/students.json').version")
           gh release download students -D b/students -p "TabShark-Students-Setup-$STU.exe"
           APP=$(node -p "require('./tabshark-desktop/package.json').version")
-          gh release download "desktop-v$APP" -D b/tabshark -p 'SHA256SUMS.txt' -p "TabShark-Setup-$APP-x64.exe"
+          gh release download "desktop-v$APP" -D b/tabshark -p "TabShark-Setup-$APP-x64.exe"
           gh release download store-build -D b/tabshark -p 'TabShark-Store.appx'
           (cd b/students && sha256sum --ignore-missing -c SHA256SUMS.txt && rm students.json SHA256SUMS.txt)
-          (cd b/tabshark && sha256sum --ignore-missing -c SHA256SUMS.txt && rm SHA256SUMS.txt)
+          # the desktop release lists checksums for the other systems only: compare with the digest GitHub keeps
+          same() { want=$(gh release view "$1" --json assets --jq ".assets[]|select(.name==\"$2\").digest"); test -n "$want" && test "$want" = "sha256:$(sha256sum "b/tabshark/$2" | cut -d' ' -f1)" && echo "$2: OK"; }
+          same "desktop-v$APP" "TabShark-Setup-$APP-x64.exe"
+          same store-build TabShark-Store.appx
           # the Store package must be the same version as the installer beside it
           unzip -p b/tabshark/TabShark-Store.appx AppxManifest.xml | grep -q "Version=\"$APP.0\"" || { echo "::error::the Store package is not $APP"; exit 1; }
           unzip -p b/students/TabShark-Students-Store.appx AppxManifest.xml | grep -q "Version=\"$STU.0\"" || { echo "::error::the students' Store package is not $STU"; exit 1; }

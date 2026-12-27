@@ -1,7 +1,7 @@
-name: Build TabShark Students (Windows)
+name: Build TabShark Students (Windows and Linux)
 
-# The students' app: the setup exe the site offers and the package for Microsoft Store.
-# Both are published under one fixed release, "students", so the site's links never change.
+# The students' app: the setup exe the site offers, the package for Microsoft Store, and the AppImage and deb for Linux.
+# All are published under one fixed release, "students", so the site's links never change.
 
 on:
   workflow_dispatch:
@@ -10,7 +10,41 @@ permissions:
   contents: write
 
 jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        shell: bash
+        working-directory: tabshark-students
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - name: Tests
+        run: npm test
+      - name: AppImage and deb
+        run: npm run dist:linux
+      - name: The built app opens, and carries its icon
+        run: |
+          mkdir x && cd x && ../dist/*.AppImage --appimage-extract >/dev/null
+          test -s "$(find squashfs-root/usr/share/icons -type f -name '*.png' | head -1)"
+          grep -E '^(Name|Icon|StartupWMClass)=' squashfs-root/*.desktop
+          dpkg-deb -c ../dist/*.deb | grep -E 'applications/.*desktop|icons/.*png'
+          xvfb-run -a timeout -k 5 20 squashfs-root/tabshark-students --no-sandbox --disable-gpu || c=$?
+          [ "${c:-0}" = 124 ] || { echo "::error::the app closed by itself (${c:-0})"; exit 1; }
+      - uses: actions/upload-artifact@v5
+        with:
+          name: students-linux
+          path: |
+            tabshark-students/dist/*.AppImage
+            tabshark-students/dist/*.deb
+          if-no-files-found: error
+
   build:
+    needs: linux
     runs-on: windows-latest
     timeout-minutes: 40
     defaults:
@@ -34,6 +68,10 @@ jobs:
         run: npm test
       - name: Real Electron smoke (sandboxed)
         run: npx electron tests/smoke.cjs
+      - name: The NSIS that makes the setup
+        working-directory: .
+        run: bash .github/scripts/nsis.sh
+
       - name: Setup installer
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -44,6 +82,10 @@ jobs:
         run: |
           node scripts/prepare-store.js
           npx electron-builder --win appx --x64 --publish never
+      - uses: actions/download-artifact@v5
+        with:
+          name: students-linux
+          path: tabshark-students/out
       - name: Checksums and version
         run: |
           mkdir -p out
@@ -51,8 +93,8 @@ jobs:
           cp dist/TabShark-Students-Setup.exe "out/TabShark-Students-Setup-$v.exe"
           cp dist/TabShark-Students-Setup.exe dist/TabShark-Students-Store.appx out/
           cd out
-          sha256sum *.exe *.appx | sed 's/ \*/  /' > SHA256SUMS.txt
-          node -e "const c=require('crypto'),f=require('fs'),v=require('../package.json').version,n='TabShark-Students-Setup-'+v+'.exe',b=f.readFileSync(n);f.writeFileSync('students.json',JSON.stringify({version:v,file:n,size:b.length,sha256:c.createHash('sha256').update(b).digest('hex')}))"
+          sha256sum *.exe *.appx *.AppImage *.deb | sed 's/ \*/  /' > SHA256SUMS.txt
+          node -e "const c=require('crypto'),f=require('fs'),v=require('../package.json').version,q=n=>{const b=f.readFileSync(n);return{version:v,file:n,size:b.length,sha256:c.createHash('sha256').update(b).digest('hex')}};f.writeFileSync('students.json',JSON.stringify({...q('TabShark-Students-Setup-'+v+'.exe'),linux:{...q('TabShark-Students-'+v+'.AppImage'),deb:'TabShark-Students-'+v+'.deb'}}))"
           cat SHA256SUMS.txt students.json
       - uses: actions/upload-artifact@v5
         with:
@@ -64,7 +106,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # never latest: the site's /downloads.json follows the latest release, and that one is TabShark Desktop
-          gh release view students >/dev/null 2>&1 || gh release create students --title "TabShark Students" --notes "The Windows app for students. The newest build is always here." --latest=false
-          gh release upload students out/*.exe out/*.appx out/SHA256SUMS.txt --clobber
+          gh release view students >/dev/null 2>&1 || gh release create students --title "TabShark Students" --notes "The Windows and Linux app for students. The newest build is always here." --latest=false
+          gh release upload students out/*.exe out/*.appx out/*.AppImage out/*.deb out/SHA256SUMS.txt --clobber
           # last: whoever reads it finds the file already there
           gh release upload students out/students.json --clobber

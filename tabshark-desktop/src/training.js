@@ -14,10 +14,10 @@
   var num = function (n) { return '<bdi dir="ltr">' + n + '</bdi>'; };
   var day = function (x) { var d = new Date(x); return isNaN(d) ? '' : d.toLocaleDateString(ar() ? 'ar-EG-u-nu-latn' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' }); };
   var desktop = !!window.tabshark, app = function () { return window.TabSharkApp; };
-  var cover = function (n) { return BASE + 'training/' + two(n) + '.webp?v=2'; };
+  var cover = function (n) { return BASE + 'training/' + two(n) + (ar() ? '-ar' : '-en') + '.webp?v=3'; };
   var LEVEL = { 1: ['Start here', 'ابدأ من هنا'], 2: ['Getting practical', 'خطوة لقدام'], 3: ['Real investigations', 'تحقيقات حقيقية'] };
 
-  if (!D.getElementById('tr-css')) { var css = D.createElement('link'); css.id = 'tr-css'; css.rel = 'stylesheet'; css.href = BASE + 'training.css?v=2'; D.head.appendChild(css); }
+  if (!D.getElementById('tr-css')) { var css = D.createElement('link'); css.id = 'tr-css'; css.rel = 'stylesheet'; css.href = BASE + 'training.css?v=3'; D.head.appendChild(css); }
 
   /* ---- talking to the server ---- */
   async function api(path, body) {
@@ -146,16 +146,46 @@
   var host = function () { return window.TabSharkHost || {}; };
   function go(n) { if (host().begin) host().begin(n); else if (app() && app().loadBuffer) begin(n); else location.href = '/app/?training=' + n; }
   function loadScript(src) { return new Promise(function (ok, no) { var s = D.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { no(new Error('script')); }; D.head.appendChild(s); }); }
-  var eye = null;
-  async function detector() {
-    if (eye) return eye;
+  /* The check is about 7 MB the first time. It starts coming down when the deal opens, not after the camera is on;
+     it says how far it got; a line that goes quiet for 20 seconds is asked again, three times; and a file that
+     arrived is kept for the next try. */
+  var eye = null, making = null, kept = {}, SIZE = { 'detector.tflite?v=1': 4602795, 'vision_wasm_internal.wasm?v=1': 9574032 }, got = {}, onload = null;
+  function share() { var a = 0, b = 0; Object.keys(SIZE).forEach(function (u) { b += SIZE[u]; a += Math.min(SIZE[u], got[u] || 0); }); return Math.floor(a / b * 100); }
+  var coming = {};
+  function pull(u) {
+    if (kept[u]) return Promise.resolve(kept[u]);
+    return coming[u] || (coming[u] = pull1(u).finally(function () { delete coming[u]; }));
+  }
+  async function pull1(u) {
+    for (var turn = 0; ; turn++) {
+      var stop = new AbortController(), timer = 0, quiet = function () { clearTimeout(timer); timer = setTimeout(function () { stop.abort(); }, 20000); };
+      try {
+        got[u] = 0; quiet();
+        var r = await fetch(BASE + 'vision/' + u, { signal: stop.signal }); if (!r.ok && r.status) throw new Error(u + ' ' + r.status);
+        var parts = [], n = 0;
+        if (r.body && r.body.getReader) { for (var rd = r.body.getReader(), x; !(x = await rd.read()).done;) { parts.push(x.value); n += x.value.length; got[u] = n; quiet(); if (onload) onload(share()); } }
+        else { parts.push(new Uint8Array(await r.arrayBuffer())); n = parts[0].length; }
+        clearTimeout(timer);
+        if (n !== SIZE[u]) throw new Error(u + ' came short: ' + n);
+        var all = new Uint8Array(n), at = 0; parts.forEach(function (b) { all.set(b, at); at += b.length; });
+        got[u] = n; return (kept[u] = all);
+      } catch (e) { clearTimeout(timer); if (turn >= 2) throw e; await new Promise(function (ok) { setTimeout(ok, 1500 * (turn + 1)); }); }
+    }
+  }
+  function fetchCheck() { return Promise.all(Object.keys(SIZE).map(pull)); }
+  function detector() {
+    if (eye) return Promise.resolve(eye);
+    if (!making) making = build().catch(function (e) { making = null; throw e; });
+    return making;
+  }
+  async function build() {
+    var b = await fetchCheck();
     if (!window.TabSharkVision) await loadScript(BASE + 'vision/vision.js?v=1');
-    var bytes = function (u) { return fetch(BASE + 'vision/' + u).then(function (r) { if (!r.ok && r.status) throw new Error(u); return r.arrayBuffer(); }); };
-    var got = await Promise.all([bytes('detector.tflite?v=1'), bytes('vision_wasm_internal.wasm?v=1'), loadScript(BASE + 'vision/vision_wasm_internal.js?v=1')]);
+    await loadScript(BASE + 'vision/vision_wasm_internal.js?v=1');
     /* the engine reads its own binary from memory: no second download, and nothing from another host */
-    var F = window.ModuleFactory; window.ModuleFactory = function (o) { o = o || {}; o.wasmBinary = got[1]; return F(o); };
-    eye = await window.TabSharkVision.ObjectDetector.createFromOptions({ wasmBinaryPath: 'vision_wasm_internal.wasm' }, { baseOptions: { modelAssetBuffer: new Uint8Array(got[0]), delegate: 'CPU' }, runningMode: 'IMAGE', scoreThreshold: 0.3, maxResults: 10 });
-    return eye;
+    var F = window.ModuleFactory; window.ModuleFactory = function (o) { o = o || {}; o.wasmBinary = b[1].buffer; return F(o); };
+    eye = await window.TabSharkVision.ObjectDetector.createFromOptions({ wasmBinaryPath: 'vision_wasm_internal.wasm' }, { baseOptions: { modelAssetBuffer: b[0], delegate: 'CPU' }, runningMode: 'IMAGE', scoreThreshold: 0.3, maxResults: 10 });
+    kept = {}; return eye;
   }
   var pad = D.createElement('canvas'); pad.width = 480; pad.height = 360;
   function frame(video) {
@@ -202,18 +232,18 @@
     if (busy) return; busy = true;
     var f = await api('/' + n);
     if (!f || !f.ok || !f.may.ok) { busy = false; return toast(why(f && f.ok ? { error: f.may.reason } : f)); }
-    var stream = null, timer = 0, started = false;
+    var stream = null, timer = 0, started = false; fetchCheck().catch(function () { });
     var d = dialog('<button class="tr-x" type="button" aria-label="' + L('Close', 'اقفل') + '">×</button><div class="tr-rd"><h2>' + esc(T(f.title)) + '</h2><p class="tr-meta">' + (f.may.open ? L('This file is already open. You go back to the same questions, and the time kept running.', 'الملف ده مفتوح خلاص. هترجع لنفس الأسئلة، والوقت كان ماشي.') : L('Read this before you open it. The file opens once.', 'اقرا ده قبل ما تفتحه. الملف بيفتح مرة واحدة.')) + '</p>' +
-      '<ul class="tr-rules"><li><b>' + L('The camera stays on until you send your answers', 'الكاميرا شغالة لحد ما تبعت إجاباتك') + '</b>' + L('The picture is checked on this device and no video is recorded. A few photos are also taken at random times for the reviewer, up to 5.', 'الصورة بتتفحص على جهازك ومفيش فيديو بيتسجل. وكمان بتتاخد كام صورة في أوقات عشوائية للمراجع، بحد أقصى 5.') + '</li>' +
+      '<ul class="tr-rules"><li><b>' + L('The camera stays on until you send your answers', 'الكاميرا شغالة لحد ما تبعت إجاباتك') + '</b>' + L('The picture is checked on this device and no video is recorded. A few photos are also taken at random times for the reviewer, up to 5. Before the reviewer, an AI model on our hosting service looks at each photo and writes them a note. When it clearly sees a phone, another person or an empty chair, a review opens and you get an email.', 'الصورة بتتفحص على جهازك ومفيش فيديو بيتسجل. وكمان بتتاخد كام صورة في أوقات عشوائية للمراجع، بحد أقصى 5. وقبل المراجع، ذكاء اصطناعي على خدمة الاستضافة بتاعتنا بيبص على كل صورة ويكتب له ملاحظة. ولو شاف بوضوح موبايل أو شخص تاني أو مكانك فاضي، بتتفتح مراجعة وبيوصلك إيميل.') + '</li>' +
       '<li><b>' + L('What counts as an incident', 'إيه اللي بيتحسب مخالفة') + '</b>' + L('Leaving the camera, a phone or another person in view, a camera that stops or shows a still picture, a second screen, the screenshot key, leaving full screen, another window, or opening the file in two places. A photo goes to a TabShark reviewer, and you get an email.', 'لو سبت الكاميرا، أو ظهر موبايل أو شخص تاني، أو الكاميرا وقفت أو صورتها ثابتة، أو وصّلت شاشة تانية، أو دوست زرار تصوير الشاشة، أو خرجت من ملء الشاشة، أو رحت لنافذة تانية، أو فتحت الملف في مكانين. بتروح صورة لمراجع في تابشارك، وبيوصلك إيميل.') + '</li><li><b>' + L('The third incident closes the file', 'المخالفة التالتة بتقفل الملف') + '</b>' + L('What you answered by then is sent as it is, and the file does not open again unless the reviewer allows it.', 'اللي جاوبته لحد وقتها بيتبعت زي ما هو، والملف مش بيفتح تاني إلا لو المراجع سمح.') + '</li>' +
-      '<li><b>' + L('Your rights', 'حقك') + '</b>' + L('A person decides, not the check. You can see your photos and appeal from the link in the email. Photos are deleted after 3 days.', 'القرار لإنسان، مش للفحص. تقدر تشوف صورك وتتظلم من اللينك اللي في الإيميل. الصور بتتمسح بعد 3 أيام.') + '</li></ul>' +
-      '<label class="tr-ok"><input type="checkbox" data-agree><span>' + L('I agree to the camera check, and that photos of me are sent to the reviewer in these cases and at random times.', 'موافق على فحص الكاميرا، وإن صور ليا تتبعت للمراجع في الحالات دي وفي أوقات عشوائية.') + '</span></label>' +
-      '<div class="tr-cam" hidden><video muted playsinline autoplay></video><ul class="tr-chk"><li data-c="cam">' + L('The camera is on', 'الكاميرا شغالة') + '</li><li data-c="eye">' + L('The check is ready', 'الفحص جاهز') + '</li><li data-c="you">' + L('You are in the picture', 'إنت ظاهر في الصورة') + '</li><li data-c="phone">' + L('No phone in view', 'مفيش موبايل ظاهر') + '</li><li data-c="alone">' + L('Nobody else in view', 'مفيش حد تاني ظاهر') + '</li><li data-c="one">' + L('Only one screen', 'شاشة واحدة بس') + '</li></ul></div><p class="tr-err" role="alert" hidden></p>' +
+      '<li><b>' + L('Your rights', 'حقك') + '</b>' + L('A person decides, not the check and not the AI. You can see your photos and appeal from the link in the email. Photos are deleted after 3 days.', 'القرار لإنسان، مش للفحص ولا للذكاء الاصطناعي. تقدر تشوف صورك وتتظلم من اللينك اللي في الإيميل. الصور بتتمسح بعد 3 أيام.') + '</li></ul>' +
+      '<label class="tr-ok"><input type="checkbox" data-agree><span>' + L('I agree to the camera check, and that photos of me are looked at by the AI model and the reviewer in these cases and at random times.', 'موافق على فحص الكاميرا، وإن صور ليا يشوفها الذكاء الاصطناعي والمراجع في الحالات دي وفي أوقات عشوائية.') + '</span></label>' +
+      '<div class="tr-cam" hidden><video muted playsinline autoplay></video><ul class="tr-chk"><li data-c="cam">' + L('The camera is on', 'الكاميرا شغالة') + '</li><li data-c="eye"><span>' + L('The check is ready', 'الفحص جاهز') + '</span></li><li data-c="you">' + L('You are in the picture', 'إنت ظاهر في الصورة') + '</li><li data-c="phone">' + L('No phone in view', 'مفيش موبايل ظاهر') + '</li><li data-c="alone">' + L('Nobody else in view', 'مفيش حد تاني ظاهر') + '</li><li data-c="one">' + L('Only one screen', 'شاشة واحدة بس') + '</li></ul></div><p class="tr-tip" role="status" hidden></p><p class="tr-err" role="alert" hidden></p>' +
       '<div class="tr-foot"><button class="tr-p" type="button" data-cam disabled>' + L('Turn the camera on', 'شغّل الكاميرا') + '</button><button class="tr-p" type="button" data-start hidden disabled>' + L('Start in full screen', 'ابدأ بملء الشاشة') + '</button></div></div>', T(f.title));
     var q = function (s) { return d.querySelector(s); }, err = q('.tr-err'), v = q('video'), bc = q('[data-cam]'), bs = q('[data-start]'), agree = q('[data-agree]');
     var tick = function (k, on) { q('[data-c=' + k + ']').className = on ? 'y' : ''; };
     var fail = function (t) { err.hidden = false; err.textContent = t; };
-    d.onend = function () { clearInterval(timer); if (!started) { shut(stream); busy = false; } };
+    d.onend = function () { clearInterval(timer); onload = null; if (!started) { shut(stream); busy = false; } };
     q('.tr-x').onclick = d.end;
     agree.onchange = function () { bc.disabled = !agree.checked; if (!agree.checked) bs.disabled = true; };
     bc.onclick = async function () {
@@ -225,21 +255,42 @@
       }
       if (!d.isConnected) return shut(stream);
       q('.tr-cam').hidden = false; bc.hidden = true; bs.hidden = false; v.srcObject = stream; try { await v.play(); } catch (e) { } tick('cam', true);
-      try { await detector(); } catch (e) { console.error('training check:', e); return fail(L('The check could not start on this device, so the file does not open. Reload and try again.', 'الفحص معرفش يشتغل على الجهاز ده، فالملف مش هيفتح. اعمل تحديث وجرّب تاني.')); }
-      if (!d.isConnected) return; tick('eye', true);
-      timer = setInterval(function () {
-        if (started) return;
-        var r = null; try { r = look(v); } catch (e) { }
-        tick('you', r && r.person); tick('phone', r && !r.phone); tick('alone', r && !r.people); tick('one', !screens()); bs.disabled = !(agree.checked && r && r.person && !r.phone && !r.people && !screens() && stream.getVideoTracks()[0].readyState === 'live');
-      }, 700);
+      await ready();
     };
-    bs.onclick = async function () {
+    var tip = q('.tr-tip'), hint = function (t) { tip.hidden = !t; if (tip.textContent !== t) tip.textContent = t; };
+    /* getting the check up: how far it is, and a way to try again without the camera going off */
+    async function ready() {
+      var row = q('[data-c=eye]'), word = row.firstChild, name = L('The check is ready', 'الفحص جاهز');
+      err.hidden = true; row.className = 'w'; bs.onclick = begin1; bs.disabled = true; bs.textContent = L('Start in full screen', 'ابدأ بملء الشاشة');
+      onload = function (p) { word.textContent = p < 100 ? L('Getting the check ready: ', 'بنجهّز الفحص: ') + p + '%' : L('Starting the check', 'بنشغّل الفحص'); };
+      if (!eye) { onload(share()); hint(L('The first time, the check is downloaded to this device, about 7 MB. The picture stays here.', 'أول مرة بس الفحص بينزل على جهازك، حوالي 7 ميجا. الصورة بتفضل عندك.')); }
+      try { await new Promise(function (ok) { setTimeout(ok, 60); }); await detector(); } catch (e) {
+        console.error('training check:', e); if (!d.isConnected) return;
+        onload = null; row.className = 'n'; word.textContent = L('The check did not start', 'الفحص مشتغلش'); hint('');
+        fail(navigator.onLine === false || /came short|abort|fetch|network|\.(tflite|wasm)/i.test(String(e && (e.name + ' ' + e.message))) ? L('The check did not finish downloading. Look at your connection and try again.', 'الفحص منزلش كله. اتأكد من النت وجرّب تاني.') : L('The check could not start on this device. Close other programs, turn on hardware acceleration in the browser settings, and try again.', 'الفحص معرفش يشتغل على الجهاز ده. اقفل البرامج التانية، وشغّل تسريع الأجهزة من إعدادات المتصفح، وجرّب تاني.'));
+        bs.disabled = false; bs.textContent = L('Try the check again', 'جرّب الفحص تاني'); bs.onclick = ready; return;
+      }
+      if (!d.isConnected) return;
+      onload = null; word.textContent = name; tick('eye', true); hint(L('Looking at the picture...', 'بنبص على الصورة...'));
+      clearInterval(timer); see(); timer = setInterval(see, 700);
+    }
+    function see() {
+      if (started) return;
+      var r = null; try { r = look(v); } catch (e) { console.error('training check:', e); }
+      if (!r) return hint(L('Waiting for a picture from the camera...', 'مستنيين صورة من الكاميرا...'));
+      var one = !screens(), live = stream.getVideoTracks()[0].readyState === 'live', mark = function (k, on) { q('[data-c=' + k + ']').className = on ? 'y' : 'n'; };
+      mark('cam', live); mark('you', r.person); mark('phone', !r.phone); mark('alone', !r.people); mark('one', one);
+      hint(!live ? L('The camera stopped. Close this window and open the file again.', 'الكاميرا وقفت. اقفل النافذة وافتح الملف تاني.') : !r.person ? L('We cannot see you. Sit facing the camera, with light on your face.', 'مش شايفينك. اقعد قدام الكاميرا، والنور على وشك.') : r.phone ? L('A phone is in view. Put it away.', 'فيه موبايل ظاهر. شيله بعيد.') : r.people ? L('Somebody else is in view. You need to be alone.', 'فيه حد تاني ظاهر. لازم تكون لوحدك.') : !one ? L('A second screen is connected. Disconnect it.', 'فيه شاشة تانية متوصلة. افصلها.') : !agree.checked ? L('Tick the agreement to start.', 'علّم على الموافقة علشان تبدأ.') : L('Everything is ready.', 'كله جاهز.'));
+      bs.disabled = !(agree.checked && r.person && !r.phone && !r.people && one && live);
+    }
+    var begin1 = async function () {
       bs.disabled = true; started = true;
       try { await D.documentElement.requestFullscreen(); } catch (e) { started = false; return fail(L('Full screen was refused, so the file stays closed.', 'المتصفح رفض ملء الشاشة، فالملف هيفضل مقفول.')); }
       var a = await api('/' + n + '/start', { agree: true, camera: true, watch: 2 });
       if (!a || !a.ok) { started = false; if (D.fullscreenElement) D.exitFullscreen(); return fail(why(a)); }
       d.end(); exam(f, a, stream);
     };
+    bs.onclick = begin1;
   }
 
   /* ---- solving ---- */
@@ -285,7 +336,7 @@
     async function noticed(kind) {
       if (done || over || Date.now() - (last[kind] || 0) < 20000) return; last[kind] = Date.now();
       if (kind !== 'camera') frame(v);
-      var body = { attempt: a.attempt, run: a.run, kind: kind, photo: kind === 'camera' ? '' : photo() }, j = null;
+      var body = { attempt: a.attempt, run: a.run, kind: kind, ai: true, photo: kind === 'camera' ? '' : photo() }, j = null;
       toast(T(KIND[kind]) + ' ' + L('A photo was sent to the reviewer.', 'اتبعتت صورة للمراجع.'));
       for (var k = 0; k < 4 && !done; k++) { j = await api('/attempt/seen', body); if (j) break; await new Promise(function (r) { setTimeout(r, 3000); }); }
       if (j && j.ok) heard(j);
@@ -304,7 +355,7 @@
       if (!j || (!j.ok && j.error === 'slow_down')) { if (Date.now() - spoke > 60000) hold('net', true, L('No connection', 'مفيش اتصال'), L('The file is covered until the connection is back. The time is still running.', 'الملف متغطي لحد ما النت يرجع. الوقت لسه ماشي.'), L('Try again', 'جرّب تاني'), report); return; }
       if (!j.ok) { if (j.error === 'elsewhere' || j.error === 'closed') { close(); result(f, a, j); } return; }
       spoke = Date.now(); hold('net', false); heard(j);
-      if (j.snap && !done && frame(v)) api('/attempt/snap', { attempt: a.attempt, run: a.run, photo: photo() });
+      if (j.snap && !done && frame(v)) api('/attempt/snap', { attempt: a.attempt, run: a.run, ai: true, photo: photo() });
     }
     var talk = setInterval(report, 15000);
     var held = {};
@@ -339,7 +390,8 @@
     var leave = function (e) { e.preventDefault(); e.returnValue = ''; };
     D.addEventListener('keydown', keys, true); D.addEventListener('keyup', up, true); D.addEventListener('contextmenu', stop, true); D.addEventListener('copy', stop, true); D.addEventListener('click', clicks, true); D.addEventListener('drop', stop, true); D.addEventListener('dragover', stop, true); window.addEventListener('beforeunload', leave);
     if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(function () { });
-    var gone = 0, phone = 0, out = 0, dead = 0, crowd = 0, froze = 0, cov = [L('The file is covered', 'الملف متغطي'), L('It comes back by itself. The time is still running.', 'هيرجع لوحده. الوقت لسه ماشي.')], beat = setInterval(function () {
+    /* a phone in the hand comes and goes from one look to the next: three looks without it is what clears it */
+    var gone = 0, phone = 0, miss = 9, out = 0, dead = 0, crowd = 0, froze = 0, cov = [L('The file is covered', 'الملف متغطي'), L('It comes back by itself. The time is still running.', 'هيرجع لوحده. الوقت لسه ماشي.')], beat = setInterval(function () {
       if (done) return;
       var left = a.ends + skew - Date.now(), m = Math.max(0, Math.floor(left / 1000));
       clock.textContent = Math.floor(m / 60) + ':' + two(m % 60); clock.className = m < 300 ? 'low' : '';
@@ -350,10 +402,10 @@
       var r = null; try { r = look(v); } catch (e) { }
       /* a check that sees no picture at all is a camera that stopped */
       dead = r ? 0 : dead + 1; if (dead === 6) return camOff(); if (!r) return;
-      gone = r.person ? 0 : gone + 1; phone = r.phone ? phone + 1 : 0;
+      gone = r.person ? 0 : gone + 1; phone = r.phone ? phone + 1 : miss < 3 ? phone : 0; miss = r.phone ? 0 : miss + 1;
       crowd = r.people ? crowd + 1 : 0; froze = r.still ? froze + 1 : 0;
       if (gone === 4) { noticed('away'); hold('away', true, L('Come back in front of the camera', 'ارجع قدام الكاميرا'), cov[1]); } else if (!gone) hold('away', false);
-      if (phone === 2) { noticed('phone'); hold('phone', true, L('Put the phone away', 'ابعد الموبايل'), cov[1]); } else if (!phone) hold('phone', false);
+      if (phone === 2 && r.phone) { noticed('phone'); hold('phone', true, L('Put the phone away', 'ابعد الموبايل'), cov[1]); } else if (!phone) hold('phone', false);
       if (crowd === 3) { noticed('people'); hold('people', true, L('You need to be alone', 'لازم تكون لوحدك'), cov[1]); } else if (!crowd) hold('people', false);
       if (froze === 25) { noticed('still'); hold('still', true, L('The camera picture is not moving', 'صورة الكاميرا ثابتة'), cov[1]); } else if (!froze) hold('still', false);
       /* still there a minute later is a new incident */

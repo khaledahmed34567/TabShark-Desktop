@@ -1,7 +1,7 @@
 {
   "name": "tabshark",
   "productName": "TabShark",
-  "version": "1.6.1",
+  "version": "1.6.2",
   "description": "TabShark desktop: a PCAP dissector that runs entirely on your device.",
   "main": "main.js",
   "author": "Khaled Ahmed Abdel Razek",
@@ -17,7 +17,7 @@
   },
   "devDependencies": {
     "electron": "^33.0.0",
-    "electron-builder": "^25.1.8",
+    "electron-builder": "^26.18.0",
     "jsdom": "^26.0.0"
   },
   "build": {
@@ -113,11 +113,13 @@
       "icon": "build/icon.png",
       "executableName": "tabshark",
       "desktop": {
-        "Name": "TabShark",
-        "Comment": "PCAP analyzer that runs on your device",
-        "Comment[ar]": "محلل حزم يعمل على جهازك",
-        "Categories": "Network;Security;Development;",
-        "StartupWMClass": "TabShark"
+        "entry": {
+          "Name": "TabShark",
+          "Comment": "PCAP analyzer that runs on your device",
+          "Comment[ar]": "محلل حزم يعمل على جهازك",
+          "Categories": "Network;Security;Development;",
+          "StartupWMClass": "TabShark"
+        }
       }
     },
     "dmg": {
@@ -142,6 +144,9 @@
           "path": "/Applications"
         }
       ]
+    },
+    "toolsets": {
+      "nsis": "1.2.1"
     }
   }
 }

@@ -1,6 +1,6 @@
-name: Try the students' terminal install
+name: Try the terminal installs
 
-# Runs the command the site shows, on a clean Windows, and starts what it installed.
+# Runs the commands the site shows, on a clean Windows, and starts what they installed.
 
 on:
   workflow_dispatch:
@@ -44,3 +44,37 @@ jobs:
           name: screen
           path: screen.png
           if-no-files-found: ignore
+
+  app:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    steps:
+      - name: Install with the site's command, start it, and ask the terminal program what is installed
+        shell: powershell
+        run: |
+          $sh = "${{ matrix.shell }}"
+          & $sh -NoProfile -Command "irm https://tabshark.cv/install.ps1 | iex"
+          if ($LASTEXITCODE) { throw "$sh exited with $LASTEXITCODE" }
+          $keys = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*", "HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+          $app = Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -match "^TabShark( Desktop)?( \d[\d.]*)?$" } | Select-Object -First 1
+          if (-not $app) { Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "*TabShark*" } | Format-List DisplayName, DisplayVersion; throw "not installed" }
+          $want = (irm https://tabshark.cv/downloads.json).version
+          Write-Host $app.DisplayName $app.DisplayVersion "published:" $want
+          if ($app.DisplayVersion -ne $want) { throw "an older version was installed" }
+          $exe = Join-Path (Split-Path ($app.DisplayIcon -split ",")[0]) "TabShark.exe"
+          $p = Start-Process $exe -PassThru; Start-Sleep 15
+          $w = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
+          if (-not $w) { throw "it closed by itself" }
+          Write-Host "window:" $w.MainWindowTitle
+          if ($w.MainWindowTitle -notlike "*TabShark*") { throw "no window" }
+          $text = irm https://tabshark.cv/cli.ps1
+          $err = $null; [void][Management.Automation.Language.Parser]::ParseInput($text, [ref]$null, [ref]$err)
+          if ($err) { $err | ForEach-Object { Write-Host $_ }; throw "the terminal program does not parse" }
+          $i = $text.IndexOf("function Get-Installed {"); $j = $text.IndexOf("function Get-Key {")
+          $said = & $sh -NoProfile -Command ($text.Substring($i, $j - $i).Replace('"', '\"') + "; Get-Installed")
+          Write-Host "the terminal program says:" $said
+          if ("$said".Trim() -ne $want) { throw "it does not see the installed version" }

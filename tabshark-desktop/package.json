@@ -1,7 +1,7 @@
 {
   "name": "tabshark",
   "productName": "TabShark",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "description": "TabShark desktop: a PCAP dissector that runs entirely on your device.",
   "main": "main.js",
   "author": "Khaled Ahmed Abdel Razek",
@@ -99,7 +99,10 @@
         "dmg"
       ],
       "category": "public.app-category.developer-tools",
-      "icon": "build/icon.png"
+      "icon": "build/icon.png",
+      "extendInfo": {
+        "NSCameraUsageDescription": "The training library checks that the student is in front of the screen while a file is being solved."
+      }
     },
     "linux": {
       "target": [

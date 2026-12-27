@@ -46,7 +46,7 @@ code, kbd { font-family: var(--mono); font-size: .92em; }
 code { background: var(--elevated); padding: 1px 6px; border-radius: 4px; color: var(--accent-2); }
 kbd { background: var(--elevated); border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; margin: 0 2px; }
 :focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
-::selection { background: #14B8A6; color: #0b0b0b; }
+::selection { background: #2E6BFF; color: #fff; }
 ::-moz-selection { background: #14B8A6; color: #0b0b0b; }
 body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 input, textarea, select, [contenteditable] { -webkit-user-select: text; user-select: text; }
@@ -553,7 +553,7 @@ html[data-theme="light"] {
   color-scheme: light;
 }
 html[data-theme="dark"] { color-scheme: dark; }
-::selection { background: var(--accent); color: var(--on-accent); }
+::selection { background: #2E6BFF; color: #fff; }
 .btn:hover { border-color: var(--text-2); background: var(--elevated); }
 .btn.primary { color: var(--on-accent); }
 .btn.primary:hover { background: var(--accent); filter: brightness(1.1); }

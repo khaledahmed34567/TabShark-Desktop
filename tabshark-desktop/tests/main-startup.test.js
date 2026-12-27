@@ -11,7 +11,7 @@ test('main process does not quit when the update-check window closes before the 
   app.requestSingleInstanceLock = () => true; app.quit = () => { quits++; };
   app.whenReady = () => Promise.resolve(); app.enableSandbox = () => {}; app.setAppUserModelId = () => {}; app.commandLine = { appendSwitch() {} }; app.getVersion = () => '1.1.3'; app.getPath = () => require('os').tmpdir();
   class BW extends EventEmitter {
-    constructor() { super(); created++; windows++; made.push(this); this.webContents = new EventEmitter(); this.webContents.setWindowOpenHandler = () => {}; }
+    constructor() { super(); created++; windows++; made.push(this); this.webContents = new EventEmitter(); this.webContents.setWindowOpenHandler = () => {}; this.webContents.session = { setPermissionRequestHandler() {} }; }
     once() {} loadFile(f, o) { this.loaded = f; this.opts = o || {}; } show() {} isDestroyed() { return false; }
     static getAllWindows() { return new Array(windows); }
   }

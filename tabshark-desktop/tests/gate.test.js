@@ -187,15 +187,24 @@ test('an Arabic layer line keeps every address in its own order', async () => {
 
 test('the assistant asks before the first question, sends stand-ins only, and shows the real addresses here', async () => {
   const x = await boot({ plan: PRO }); await x.open(SAMPLE, 'client-secret.pcap'); await tick(30);
-  const sent = []; x.w.TabSharkAccount.askAssistant = async b => { sent.push(b); return { ok: true, text: 'Look at HOST_1.\n- <b>step</b>', left: 4 }; };
+  const sent = []; x.w.TabSharkAccount.askAssistant = async b => { if (b.tool === 'status') return { ok: true, limit: 10, left: 5 }; sent.push(b); return { ok: true, text: 'Look at HOST_1.\n- <b>step</b>', limit: 10, left: 4 }; };
   if (!x.w.TabSharkAssistant) x.w.eval(read('assistant.js')); await tick(20);
   const d = x.d, b = d.getElementById('btn-ai'); assert.ok(b && !b.hidden); b.click();
   assert.ok(d.querySelector('#asst-hi .as-card')); assert.ok(!d.getElementById('asst')); assert.equal(sent.length, 0); d.querySelector('#asst-hi .pri').click(); assert.ok(!d.getElementById('asst-hi'));
   b.click(); b.click(); assert.ok(!d.getElementById('asst-hi'), 'the welcome shows once');
   d.querySelector('#asst .as-quick button').click(); await tick(30);
   assert.equal(sent.length, 1); assert.match(sent[0].data, /packets 27/); assert.ok(!/\d+\.\d+\.\d+\.\d+|example\.com|client-secret/.test(JSON.stringify(sent[0])), sent[0].data);
+  assert.match(d.querySelector('#asst .as-lim').textContent, /4 of 10/); assert.equal(d.querySelectorAll('#asst .as-bar i.on').length, 4); assert.equal(d.querySelectorAll('#asst .as-bar i').length, 10);
   const a = d.querySelector('#asst .as-a'); assert.match(a.querySelector('bdi').textContent, /^\d+\.\d+\.\d+\.\d+$/); assert.equal(a.querySelector('li b'), null, 'an answer is text, never markup');
   const m = x.w.TabSharkAssistant.mask;
   for (const [s, leak] of [['call +20 102 331 1470', /331/], ['id 30706181234567', /3070/], ['C:\\Users\\someone\\a.pcap', /someone/], ['/home/someone/x', /someone/], ['http://u:p@h.example.com/reset?token=abc', /abc|u:p|example/], ['password: hunter2', /hunter/], ['mail me@site.org', /me@/], ['SN-4A7F-2291', /4A7F/], ['31.2001, 29.9187', /2001/]]) assert.ok(!leak.test(m(s)), m(s));
   assert.equal(m('tcp.port 443'), 'tcp.port 443'); await shut(x);
+});
+
+test('Free has no assistant: no button, and nothing opens it', async () => {
+  const x = await boot({ plan: PRO }); await x.open(SAMPLE, 'a.pcap'); await tick(30);
+  if (!x.w.TabSharkAssistant) x.w.eval(read('assistant.js')); await tick(20);
+  const b = x.d.getElementById('btn-ai'); assert.equal(b.hidden, false);
+  x.w.TabSharkPlan.allows = () => false; x.d.dispatchEvent(new x.w.CustomEvent('tabshark:plan')); assert.equal(b.hidden, true);
+  x.w.TabSharkAssistant.open(); assert.ok(!x.d.getElementById('asst-hi') && !x.d.getElementById('asst')); await shut(x);
 });

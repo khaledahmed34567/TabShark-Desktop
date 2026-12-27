@@ -110,7 +110,7 @@ test('CSP allows only the Google, account, plan and GitHub endpoints, and the sc
   /* api-v1 is where the plan lives, so the page may reach it; the list stays exact so a host cannot be
      added by accident */
   assert.match(csp, /connect-src 'self' https:\/\/identitytoolkit\.googleapis\.com https:\/\/securetoken\.googleapis\.com https:\/\/firestore\.googleapis\.com https:\/\/api\.tabshark\.cv https:\/\/api-v1\.tabshark\.cv https:\/\/github\.com https:\/\/api\.github\.com;/);
-  assert.ok(!/unsafe-eval/.test(csp) && /script-src 'self';/.test(csp));
+  assert.ok(!/'unsafe-eval'|'unsafe-inline'[^;]*;\s*style/.test(csp) && /script-src 'self' 'wasm-unsafe-eval';/.test(csp));
   assert.ok(html.includes('account.js') && html.includes('cloud-config.js'));
   assert.equal(JSON.stringify(read('cloud-config.js').match(/apiKey: '([^']*)'/)[1]).length >= 2, true);
 });

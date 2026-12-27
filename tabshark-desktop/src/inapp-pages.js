@@ -353,6 +353,7 @@
     var c = h.captures || {}, v = h.invite, o = h.opens || {};
     var links = [[SITE + 'profile', L('Your profile on the site', 'ملفك الشخصي على الموقع')]];
     if (o.library) links.push([SITE + 'library', L('TabShark library', 'مكتبة تابشارك')]);
+    if (o.training) links.push(['training', L('Training library', 'المكتبة العلمية')]);
     if (o.teacher) links.push(['https://api-v1.tabshark.cv/teacher-tools', L('Teacher tools', 'أدوات المعلم')]);
     if (o.company) links.push(['https://api-v1.tabshark.cv/company-tools', L('Company tools', 'أدوات الشركات')]);
     if (o.api) links.push(['https://apis.tabshark.cv/account', L('API dashboard', 'لوحة الواجهة API')]);
@@ -535,6 +536,7 @@
     el.addEventListener('click', function (e) {
       var go = e.target.closest ? e.target.closest('[data-xp-url],[data-xp-copy]') : null;
       if (go) {
+        if (go.getAttribute('data-xp-url') === 'training') return window.TabSharkTraining && window.TabSharkTraining.open();
         if (go.hasAttribute('data-xp-url')) return ext(go.getAttribute('data-xp-url'));
         if (copy(go.getAttribute('data-xp-copy'))) { go.textContent = L('Copied', 'اتنسخ'); setTimeout(function () { go.textContent = L('Copy the link', 'انسخ اللينك'); }, 1600); }
         return;

@@ -75,7 +75,7 @@
     return body.slice(0, 700);
   }
 
-  var canAi = function () { return !!window.TabSharkAssistant; };
+  var canAi = function () { var A = window.TabSharkAssistant; return !!A && (!A.allowed || A.allowed()); };
 
   function css() {
     if ($('ai-css')) return;

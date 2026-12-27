@@ -125,7 +125,7 @@
   }
 
   /* ---- the panel ---- */
-  var panel = null, log = null, talk = [], busy = false, left = null;
+  var panel = null, log = null, talk = [], busy = false, left = null, limit;
   var QUICK = [
     ['summary', 'Summarise the capture', 'لخّص الالتقاط'], ['problem', 'What is wrong, and how do I fix it?', 'إيه المشكلة وأحلها إزاي؟'],
     ['packet', 'Explain the selected packet', 'اشرح الحزمة المحددة'], ['report', 'Write a message to the network team', 'اكتب رسالة لفريق الشبكة']
@@ -134,8 +134,8 @@
     if ($('asst-css')) return;
     var s = document.createElement('style'); s.id = 'asst-css';
     s.textContent = '#asst{position:fixed;inset-block:0;inset-inline-end:0;width:min(420px,100vw);z-index:70;display:flex;flex-direction:column;background:var(--surface);color:var(--text);border-inline-start:1px solid var(--border);box-shadow:0 0 60px rgba(8,6,18,.35);font-size:14px}#asst[hidden]{display:none}'
-      + '#asst header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border)}#asst header h2{margin:0;font-size:16px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:0}#asst .ic{width:18px;height:18px}#asst header .ic{color:var(--accent)}#asst .as-left{margin-inline-start:auto;font-size:12px;color:var(--text-2)}'
-      + '#asst .as-x{border:0;background:transparent;color:var(--text-2);width:32px;height:32px;border-radius:8px;font-size:20px;line-height:1;cursor:pointer}#asst .as-x:hover{background:var(--elevated);color:var(--text)}'
+      + '#asst header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border)}#asst header h2{margin:0;font-size:16px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:0}#asst .ic{width:18px;height:18px}#asst header .ic{color:var(--accent)}#asst .as-lim{margin:12px 16px 0;font-size:12.5px;color:var(--text-2)}#asst .as-lim>div{display:flex;justify-content:space-between;gap:10px;align-items:baseline}#asst .as-lim b{color:var(--text);font-size:13px}#asst .as-bar{display:flex;gap:4px;margin-top:7px}#asst .as-bar i{flex:1;height:7px;border-radius:4px;background:var(--border)}#asst .as-bar i.on{background:#2563eb}#asst .as-bar.low i.on{background:#d97706}#asst .as-up{color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:0;font:inherit}'
+      + '#asst .as-x{margin-inline-start:auto;border:0;background:transparent;color:var(--text-2);width:32px;height:32px;border-radius:8px;font-size:20px;line-height:1;cursor:pointer}#asst .as-x:hover{background:var(--elevated);color:var(--text)}'
       + '#asst .as-quick{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px 0}#asst .as-quick button{border:1px solid var(--border);background:var(--elevated);color:var(--text);border-radius:999px;padding:7px 13px;font:inherit;font-size:13px;cursor:pointer}#asst .as-quick button:hover:not(:disabled){border-color:var(--accent)}#asst button:disabled{opacity:.5;cursor:default}'
       + '#asst .as-log{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}#asst .as-q{align-self:flex-end;max-width:88%;background:#2563eb;color:#fff;border-radius:14px;padding:8px 13px;overflow-wrap:anywhere}#asst .as-a{background:var(--elevated);border:1px solid var(--border);border-radius:14px;padding:12px 14px;line-height:1.75;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}'
       + '#asst .as-a p{margin:0 0 8px;color:var(--text)}#asst .as-a ul{margin:0 0 8px;padding-inline-start:18px}#asst .as-a li{margin:3px 0}#asst bdi{font-family:ui-monospace,Consolas,monospace;font-size:.92em}#asst .as-f{display:block;direction:ltr;text-align:left;font:13px ui-monospace,Consolas,monospace;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:8px 10px;margin:0 0 8px;color:var(--text)}'
@@ -173,7 +173,7 @@
     panel = el('aside'); panel.id = 'asst'; panel.setAttribute('role', 'dialog'); panel.dir = ar() ? 'rtl' : 'ltr'; panel.hidden = !was;
     panel.setAttribute('aria-label', L('Layth, the assistant', 'ليث، المساعد الذكي'));
     var h = el('header'); h.innerHTML = FACE; h.appendChild(el('h2', '', L('Layth, the assistant', 'ليث، المساعد الذكي')));
-    h.appendChild(el('span', 'as-left')); var x = btn('×', 'as-x', close); x.setAttribute('aria-label', L('Close', 'إغلاق')); h.appendChild(x); panel.appendChild(h);
+    var x = btn('×', 'as-x', close); x.setAttribute('aria-label', L('Close', 'إغلاق')); h.appendChild(x); panel.appendChild(h); panel.appendChild(el('div', 'as-lim'));
     var q = el('div', 'as-quick'); QUICK.forEach(function (k) { q.appendChild(btn(L(k[1], k[2]), '', function () { ask(k[0], '', L(k[1], k[2])); })); }); panel.appendChild(q);
     if (window.TabSharkToolbox && window.TabSharkToolbox.open) q.appendChild(btn(L('Compare two captures', 'قارن التقاطين'), '', function () { close(); window.TabSharkToolbox.open('comparecaps'); }));
     log = old || el('div', 'as-log'); log.setAttribute('aria-live', 'polite'); panel.appendChild(log);
@@ -188,16 +188,36 @@
   function state() {
     if (!panel) return;
     [].forEach.call(panel.querySelectorAll('.as-quick button, form button'), function (b) { b.disabled = busy; });
-    var l = panel.querySelector('.as-left'); if (l) l.textContent = left == null ? '' : L('Left today: ', 'باقي النهارده: ') + left;
+    /* the day's answers, one cell each: a full bar in the morning, empty when they are used. No limit, no bar. */
+    var l = panel.querySelector('.as-lim'); if (!l) return; l.textContent = ''; l.hidden = limit === undefined;
+    if (l.hidden) return;
+    var t = el('div'); l.appendChild(t);
+    if (limit === null) { t.appendChild(el('b', '', L('No daily limit on your plan', 'من غير حد يومي في باقتك'))); return; }
+    var k = left == null ? limit : left, bar = el('div', 'as-bar' + (k <= limit * .3 ? ' low' : '')), cells = Math.min(limit, 20), on = Math.ceil(k / limit * cells);
+    t.appendChild(el('b', '', k ? L(k + ' of ' + limit + ' answers left today', 'باقي ' + k + ' من ' + limit + ' إجابات النهارده') : L('Today\'s answers are used up', 'خلصت إجابات النهارده')));
+    var up = btn(L('No limit on Pro', 'برو من غير حد'), '', function () { plans('pro'); }); up.className = 'as-up'; t.appendChild(up);
+    bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', t.firstChild.textContent);
+    for (var i = 0; i < cells; i++) bar.appendChild(el('i', i < on ? 'on' : '')); l.appendChild(bar);
+  }
+  function count(j) { if (!j) return; if (j.limit === null || typeof j.limit === 'number' && j.limit > 0) limit = j.limit; if (typeof j.left === 'number') left = j.left; state(); }
+  /* Free has no Layth at all: no button, no panel. A plan that is not known yet counts as closed. */
+  function allowed() {
+    try {
+      var D = window.TabSharkPlan; if (D && D.allows) return !!D.allows();
+      var s = JSON.parse(localStorage.getItem('ts.session') || localStorage.getItem('tabshark.session') || 'null'), o = JSON.parse(localStorage.getItem('ts.plan') || 'null');
+      return !!(s && o && o.uid === s.uid && o.paid === true);
+    } catch (e) { return false; }
   }
   var opener = null, then0 = null;
   function open(then) {
+    if (!allowed()) return;
     opener = document.activeElement;
     if (!agreed()) { hello(then); return; }
     show(then);
   }
   function show(then) {
     fresh(); if (!panel) draw(); panel.hidden = false;
+    if (!busy) post({ tool: 'status' }).then(function (j) { if (j && j.ok) count(j); });
     if (then) then(); else { var t = panel.querySelector('textarea'); if (t) t.focus(); }
   }
   /* the first time: who Layth is, what he does, and what leaves the device. Nothing is sent before "Start". */
@@ -233,12 +253,12 @@
     var body = { tool: tool, lang: lang, data: data, q: said };
     if (tool === 'ask') body.turns = talk.slice(-3);
     post(body).then(function (j) {
-      busy = false; if (j && typeof j.left === 'number') left = j.left; state();
+      busy = false; state(); count(j);
       if (mine !== App.state.raw) return; /* another capture was opened while this one was being answered */
       box.textContent = '';
       if (!j || !j.ok) {
         into(box, why(j)); var a = el('div', 'as-act');
-        if (j && j.error === 'plan_required') a.appendChild(btn(L('See the plans', 'شوف الباقات'), 'pri', plans));
+        if (j && j.error === 'plan_required') a.appendChild(btn(L('See the plans', 'شوف الباقات'), 'pri', function () { plans(); }));
         else if (!j || /ai_unavailable|slow_down/.test(j.error)) a.appendChild(btn(L('Try again', 'جرّب تاني'), '', function () { ask(tool, q, shown, ready); }));
         box.appendChild(a); down(); return;
       }
@@ -254,7 +274,7 @@
     return true;
   }
   function down() { if (log) log.scrollTop = log.scrollHeight; }
-  function plans() { var A = window.TabSharkAccount; if (A && A.askAssistant) { if ($('ts-plan')) $('ts-plan').click(); } else location.href = '/pricing?need=basic&from=assistant'; }
+  function plans(need) { var A = window.TabSharkAccount; if (A && A.askAssistant) { if ($('ts-plan')) $('ts-plan').click(); } else location.href = '/pricing?need=' + (need === 'pro' ? 'pro' : 'basic') + '&from=assistant'; }
   function apply(f, box) {
     App.setFilter(f); var bad = $('filter-field') && $('filter-field').classList.contains('bad'), p = box.querySelector('.as-said') || box.insertBefore(el('p', 'as-said'), box.querySelector('.as-act'));
     if (bad) App.setFilter('');
@@ -273,8 +293,9 @@
     var b = el('button', 'btn ghost'); b.id = 'btn-ai'; b.type = 'button'; b.innerHTML = FACE + '<span></span>'; label(b);
     b.addEventListener('click', function () { if (panel && !panel.hidden) close(); else open(); });
     bar.appendChild(b);
-    var sync = function () { b.hidden = !fi || fi.hidden; if (b.hidden && panel) panel.hidden = true; if (b.hidden && $('asst-hi')) $('asst-hi').remove(); }; sync();
+    var sync = function () { b.hidden = !fi || fi.hidden || !allowed(); if (b.hidden && panel) panel.hidden = true; if (b.hidden && $('asst-hi')) $('asst-hi').remove(); }; sync();
     if (fi) new MutationObserver(sync).observe(fi, { attributes: true, attributeFilter: ['hidden'] });
+    document.addEventListener('tabshark:plan', sync); /* the plan was read, or changed */
     new MutationObserver(function () { label(b); if (panel) draw(); if ($('asst-hi')) hello(then0); }).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
     document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && panel && !panel.hidden && panel.contains(document.activeElement)) close(); });
     /* two captures compared: a button under the result hands the list of changes over, without the file names */
@@ -296,6 +317,6 @@
       }, 150);
     }, true);
   }
-  window.TabSharkAssistant = { open: open, ask: ask, digest: function () { fresh(); return digest(); }, packet: packet, mask: mask, unmask: unmask };
+  window.TabSharkAssistant = { allowed: allowed, open: open, ask: ask, digest: function () { fresh(); return digest(); }, packet: packet, mask: mask, unmask: unmask };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 })();

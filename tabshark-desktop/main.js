@@ -147,6 +147,14 @@ function createWindow() {
     if (splash) setTimeout(() => { closeSplash(); win.show(); }, wait);
     else win.show();
   });
+  /* The page may use the camera, and only the picture: the training library asks for it while a file is being
+     solved. The microphone and everything else a page can ask for stay refused, apart from full screen and
+     writing to the clipboard. */
+  const allowed = (permission, details) => {
+    if (permission === 'media') { const t = (details && (details.mediaTypes || [details.mediaType])) || []; return !t.includes('audio'); }
+    return ['fullscreen', 'clipboard-sanitized-write', 'keyboardLock'].includes(permission);
+  };
+  win.webContents.session.setPermissionRequestHandler((_wc, permission, done, details) => done(allowed(permission, details)));
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
 
   win.webContents.on('did-finish-load', () => {

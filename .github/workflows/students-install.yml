@@ -23,7 +23,8 @@ jobs:
           $app = Get-ItemProperty $keys -ErrorAction SilentlyContinue | Where-Object { $_.DisplayName -like "TabShark Students*" } | Select-Object -First 1
           if (-not $app) { throw "not installed" }
           Write-Host $app.DisplayName $app.DisplayVersion $app.DisplayIcon
-          $exe = ($app.DisplayIcon -split ",")[0]
+          $exe = Join-Path (Split-Path ($app.DisplayIcon -split ",")[0]) "TabShark Students.exe"
+          if (-not (Test-Path $exe)) { Get-ChildItem (Split-Path $exe); throw "no program" }
           $links = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu", "$env:ProgramData\Microsoft\Windows\Start Menu" -Recurse -Filter "TabShark Students*.lnk"
           if (-not $links) { throw "no Start menu entry" }
           $p = Start-Process $exe -PassThru
@@ -31,12 +32,12 @@ jobs:
           $w = Get-Process -Id $p.Id -ErrorAction SilentlyContinue
           if (-not $w) { throw "it closed by itself" }
           Write-Host "window:" $w.MainWindowTitle
-          if ($w.MainWindowTitle -notlike "*TabShark*") { throw "no window" }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
           [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
           $i.Save("$pwd\screen.png")
+          if ($w.MainWindowTitle -notlike "*TabShark*") { throw "no window" }
       - uses: actions/upload-artifact@v5
         if: always()
         with:

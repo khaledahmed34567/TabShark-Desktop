@@ -60,7 +60,7 @@ html.ar .track{letter-spacing:0}
 .p-top{display:flex;justify-content:space-between;align-items:flex-start;padding:20px 26px 0;position:relative;z-index:1}.p-date{font:700 13px/1.5 var(--mono);text-align:end}
 .p-body{position:relative;padding:6px 26px 28px;min-height:250px;display:flex;align-items:flex-end}
 .p-text{position:relative;z-index:1;max-width:640px}
-.poster .word{position:absolute;inset-inline-end:2%;bottom:-4%;height:92%;max-width:56%;opacity:.13;image-rendering:pixelated;object-fit:contain}
+.poster .word{position:absolute;inset-inline-end:2%;bottom:-4%;height:92%;max-width:42%;opacity:.13;image-rendering:pixelated;object-fit:contain}
 .word{image-rendering:pixelated}
 .poster h1,.g-big{font-family:Khalaya,RB;font-weight:400;line-height:1.16;font-size:clamp(58px,7.6vw,112px)}
 .poster h1 small{display:block;font-size:.4em;line-height:1.5}

@@ -1,0 +1,29 @@
+name: Installer probe
+on: { push: { branches: [ claude/installer-probe ] } }
+permissions: { contents: read }
+jobs:
+  p:
+    runs-on: windows-latest
+    timeout-minutes: 8
+    strategy: { fail-fast: false, matrix: { how: [wait, poll, nohandle, waitproc], n: [1, 2, 3, 4] } }
+    steps:
+      - shell: powershell
+        run: |
+          $ProgressPreference = "SilentlyContinue"
+          $rel = Invoke-RestMethod https://tabshark.cv/students.json
+          $dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString("N")); mkdir $dir | Out-Null; $exe = Join-Path $dir $rel.file
+          Invoke-WebRequest $rel.url -OutFile $exe -UseBasicParsing
+          $t = Get-Date
+          switch ("${{ matrix.how }}") {
+            "wait" { $p = Start-Process $exe -ArgumentList "/S" -PassThru -Wait }
+            "poll" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; $null = $p.Handle; while (-not $p.WaitForExit(60)) { } }
+            "nohandle" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; while (-not $p.HasExited) { Start-Sleep -Milliseconds 100 } }
+            "waitproc" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; $null = $p.Handle; Wait-Process -Id $p.Id }
+          }
+          $s = ((Get-Date) - $t).TotalSeconds
+          $app = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | ? { $_.DisplayName -like "TabShark Students*" }
+          Start-Sleep 4
+          $ev = Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error" } -ErrorAction SilentlyContinue | ? { $_.Message -like "*TabShark*" } | Select-Object -First 1
+          $m = if ($ev) { ($ev.Message -split "`n" | ? { $_ -match "module|offset|code" }) -join " ; " } else { "none" }
+          Write-Host ("::notice::RESULT ${{ matrix.how }} exit=" + $p.ExitCode + " secs=" + [int]$s + " installed=" + [bool]$app + " crash=" + $m)
+          exit 0

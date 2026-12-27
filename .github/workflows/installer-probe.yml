@@ -2,31 +2,35 @@ name: Installer probe
 on: { push: { branches: [ claude/installer-probe ] } }
 permissions: { contents: read }
 jobs:
+  b:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy: { matrix: { app: [desktop, students] } }
+    defaults: { run: { shell: bash, working-directory: "tabshark-${{ matrix.app }}" } }
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: '22' }
+      - run: npm install --no-audit --no-fund
+      - run: if [ ${{ matrix.app }} = students ]; then npm run engine; fi; CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --win nsis --x64 --publish never && mkdir o && cp dist/*Setup*.exe o/setup.exe
+      - uses: actions/upload-artifact@v5
+        with: { name: "${{ matrix.app }}", path: "tabshark-${{ matrix.app }}/o/setup.exe" }
   p:
+    needs: b
     runs-on: windows-latest
     timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { how: [wait, gui, deskpoll, deskgui], n: [1, 2, 3, 4, 5] } }
+    strategy: { fail-fast: false, matrix: { app: [desktop, students], how: [silent, gui], n: [1, 2, 3, 4, 5] } }
     steps:
+      - uses: actions/download-artifact@v5
+        with: { name: "${{ matrix.app }}", path: d }
       - shell: powershell
         run: |
-          $ProgressPreference = "SilentlyContinue"
-          $rel = Invoke-RestMethod https://tabshark.cv/students.json
-          if ("${{ matrix.how }}" -like "desk*") { $w = (Invoke-RestMethod https://tabshark.cv/downloads.json).platforms.win[0]; $rel = @{ file = $w.name; url = $w.url } }
-          $dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString("N")); mkdir $dir | Out-Null; $exe = Join-Path $dir $rel.file
-          Invoke-WebRequest $rel.url -OutFile $exe -UseBasicParsing
-          $t = Get-Date
-          switch ("${{ matrix.how }}") {
-            "wait" { $p = Start-Process $exe -ArgumentList "/S" -PassThru -Wait }
-            "poll" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; $null = $p.Handle; while (-not $p.WaitForExit(60)) { } }
-            { $_ -like "*gui" } { $p = Start-Process $exe -PassThru; $null = $p.Handle; [void]$p.WaitForExit(12000) }
-            "deskpoll" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; $null = $p.Handle; while (-not $p.WaitForExit(60)) { } }
-            "nohandle" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; while (-not $p.HasExited) { Start-Sleep -Milliseconds 100 } }
-            "waitproc" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; $null = $p.Handle; Wait-Process -Id $p.Id }
-          }
-          $s = ((Get-Date) - $t).TotalSeconds
-          $app = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | ? { $_.DisplayName -like "TabShark Students*" }
-          Start-Sleep 4
-          $ev = Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error" } -ErrorAction SilentlyContinue | ? { $_.Message -like "*TabShark*" } | Select-Object -First 1
-          $m = if ($ev) { ($ev.Message -split "`n" | ? { $_ -match "module|offset|code" }) -join " ; " } else { "none" }
-          Write-Host ("::notice::RESULT ${{ matrix.how }} exit=" + $p.ExitCode + " secs=" + [int]$s + " installed=" + [bool]$app + " crash=" + $m)
+          $exe = "$pwd\d\setup.exe"
+          if ("${{ matrix.how }}" -eq "gui") { $p = Start-Process $exe -PassThru; $null = $p.Handle; [void]$p.WaitForExit(12000) }
+          else { $p = Start-Process $exe -ArgumentList "/S" -PassThru; $null = $p.Handle; [void]$p.WaitForExit(90000) }
+          Start-Sleep 3
+          $app = Get-ItemProperty "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*" -ErrorAction SilentlyContinue | ? { $_.DisplayName -like "TabShark*" }
+          $ev = Get-WinEvent -FilterHashtable @{ LogName = "Application"; ProviderName = "Application Error" } -ErrorAction SilentlyContinue | ? { $_.Message -like "*setup*" } | Select-Object -First 1
+          $m = if ($ev) { ($ev.Message -split "`n" | ? { $_ -match "module name" }) -join " ; " } else { "none" }
+          Write-Host ("::notice::RESULT ${{ matrix.app }} ${{ matrix.how }} exit=" + $(if ($p.HasExited) { $p.ExitCode } else { "open" }) + " installed=" + [bool]$app + " crash=" + $m)
           exit 0

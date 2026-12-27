@@ -1,27 +1,40 @@
 {
   "name": "tabshark-students",
   "productName": "TabShark Students",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "TabShark for students: the packet analyzer, the training files, the library and practice in one app.",
   "main": "main.js",
   "author": "Khaled Ahmed Abdel Razek",
+  "homepage": "https://tabshark.cv/student-app",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
     "engine": "node scripts/build-engine.js",
     "start": "npm run engine && electron .",
+    "dist:linux": "npm run engine && electron-builder --linux AppImage deb --x64 --publish never",
     "dist:win": "npm run engine && electron-builder --win nsis --x64 --publish never",
     "test": "npm run engine && node --test tests/*.test.js"
   },
   "devDependencies": {
     "electron": "^33.0.0",
-    "electron-builder": "^25.1.8"
+    "electron-builder": "^26.18.0"
   },
   "build": {
     "appId": "com.khaledahmed.tabshark.students",
     "productName": "TabShark Students",
     "directories": { "output": "dist", "buildResources": "build" },
     "files": ["main.js", "preload.js", "src/**/*", "build/icon.png", "package.json"],
+    "toolsets": { "nsis": "1.2.1" },
+    "linux": {
+      "target": ["AppImage", "deb"],
+      "icon": "build/icon.png",
+      "category": "Education",
+      "maintainer": "TabShark <contact@tabshark.cv>",
+      "synopsis": "TabShark for students",
+      "executableName": "tabshark-students",
+      "artifactName": "TabShark-Students-${version}.${ext}",
+      "desktop": { "entry": { "Name": "TabShark Students", "Name[ar]": "تابشارك للطلاب", "Comment": "The packet analyzer, the training files and the library", "Comment[ar]": "المحلل وملفات التدريب والمكتبة", "Categories": "Education;Network;", "StartupWMClass": "TabShark Students" } }
+    },
     "win": { "target": ["nsis"], "icon": "build/icon.ico" },
     "nsis": {
       "oneClick": false,

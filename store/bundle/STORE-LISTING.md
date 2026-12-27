@@ -83,7 +83,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 
 ### Notes for certification
 
-> The app opens only for accounts with an approved student plan. Use the test account given in this submission. Internet access is required to sign in. The camera is used only while a training file is being solved, after the user agrees; everything else works without a camera. The video is checked on the device and is not sent. A few still pictures are sent for the integrity review of the exam, and the privacy policy describes them. runFullTrust is needed because this is an Electron desktop app. Layth sends the student's question to an outside AI provider to answer it.
+> The app opens only for accounts with an approved student plan. Use the test account given in this submission. Internet access is required to sign in. The camera is used only while a training file is being solved, after the user agrees; everything else works without a camera. The video is checked on the device and is not sent. A few still pictures are sent for the integrity review of the exam. An AI model on TabShark's own hosting writes a note on each one for the human reviewer and decides nothing by itself. The pictures are deleted after 3 days, and the privacy policy describes this. runFullTrust is needed because this is an Electron desktop app. Layth sends the student's question to an outside AI provider to answer it.
 
 Add the test account's email and password in Partner Center only, never in this repository.
 

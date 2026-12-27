@@ -1,0 +1,52 @@
+name: Both apps in one place
+
+# One release, "apps", with the students' app and the full app, their Store packages, the Store data and one ZIP of
+# it all. It takes files that are already published and checked; it builds nothing.
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'store/bundle/**', '.github/workflows/bundle.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Collect the published files and check them
+        run: |
+          mkdir -p b/students b/tabshark b/store
+          gh release download students -D b/students -p 'SHA256SUMS.txt' -p 'TabShark-Students-Store.appx' -p 'students.json'
+          STU=$(node -p "require('./b/students/students.json').version")
+          gh release download students -D b/students -p "TabShark-Students-Setup-$STU.exe"
+          APP=$(node -p "require('./tabshark-desktop/package.json').version")
+          gh release download "desktop-v$APP" -D b/tabshark -p 'SHA256SUMS.txt' -p "TabShark-Setup-$APP-x64.exe"
+          gh release download store-build -D b/tabshark -p 'TabShark-Store.appx'
+          (cd b/students && sha256sum --ignore-missing -c SHA256SUMS.txt && rm students.json SHA256SUMS.txt)
+          (cd b/tabshark && sha256sum --ignore-missing -c SHA256SUMS.txt && rm SHA256SUMS.txt)
+          # the Store package must be the same version as the installer beside it
+          unzip -p b/tabshark/TabShark-Store.appx AppxManifest.xml | grep -q "Version=\"$APP.0\"" || { echo "::error::the Store package is not $APP"; exit 1; }
+          unzip -p b/students/TabShark-Students-Store.appx AppxManifest.xml | grep -q "Version=\"$STU.0\"" || { echo "::error::the students' Store package is not $STU"; exit 1; }
+          D=$(date -u +%F)
+          sed -e "s/__STU__/$STU/g" -e "s/__APP__/$APP/g" -e "s/__DATE__/$D/g" store/bundle/NOTES.md > notes.md
+          cp store/bundle/STORE-LISTING.md b/store/; cp -r store/bundle/screenshots-students b/store/; cp notes.md b/README.md
+          mv b "TabShark-Apps-$D"; zip -q -r -1 "TabShark-Apps-$D.zip" "TabShark-Apps-$D"
+          mkdir out; mv "TabShark-Apps-$D.zip" "TabShark-Apps-$D"/students/* "TabShark-Apps-$D"/tabshark/* out/
+          (cd out && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          echo "TITLE=TabShark: students' app $STU and full app $APP" >> "$GITHUB_ENV"
+      - name: Publish
+        run: |
+          # never latest: the site's /downloads.json follows the latest release
+          gh release view apps >/dev/null 2>&1 || gh release create apps --latest=false --title "$TITLE" --notes-file notes.md
+          # an older day's files go once the new ones are up
+          gh release view apps --json assets --jq '.assets[].name' > before.txt
+          gh release upload apps out/* --clobber
+          ls out > now.txt
+          grep -vxFf now.txt before.txt | while read -r f; do gh release delete-asset apps "$f" -y; done || true
+          gh release edit apps --title "$TITLE" --notes-file notes.md --latest=false

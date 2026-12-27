@@ -1,0 +1,106 @@
+# Microsoft Store: data to paste in Partner Center
+
+## 1. TabShark Students (new app)
+
+| Field | Value |
+|---|---|
+| Name to reserve | TabShark Students |
+| Package | `TabShark-Students-Store.appx` |
+| Identity inside the package | `sarmad.eg.TabSharkStudents` |
+| Publisher inside the package | `CN=CDF97DF2-E0EE-4A3C-A2C7-45354751C35D` (sarmad.eg) |
+| Category | Education |
+| Price | Free, no in-app purchases |
+| Markets and age | Your choice of markets; answer the age questionnaire yourself |
+| Website | https://tabshark.cv/student-app |
+| Support | https://support.tabshark.cv/ or contact@tabshark.cv |
+| Privacy policy | https://tabshark.cv/privacy/ |
+| Languages | English, Arabic |
+| System | Windows 10 or 11, x64 |
+
+If the identity Partner Center gives you is different, the package has to be built again with it before the upload.
+
+### English
+
+**Short description:** A packet analyzer and network practice for university students, free with the TabShark student plan.
+
+**Description**
+
+TabShark Students puts a packet analyzer and a practice course in one Windows app.
+
+Open your own .pcap and .pcapng files, filter them, follow a conversation and read any packet byte by byte. The files are read on your computer.
+
+Twenty training files start from a first ping and end with a full investigation. They open one after the other, and each has a guide and a place for your notes. Solving a file is full screen with the camera on, and the pictures are reviewed before the certificate is given.
+
+Every day there are ten questions on subnets, ports, TCP flags and reading bytes, and every answer is explained.
+
+You need a TabShark account and an approved student plan. The plan is free: sign up in the app, open the emailed link on your phone and send your student card.
+
+**Features**
+- Packet analyzer for .pcap and .pcapng files
+- Twenty training files with guides and questions
+- Ten questions a day and review cards
+- Booklets to read in the app
+- Layth, an assistant for studying networks
+- Community and support inside the app
+- Full Arabic and English
+
+**What's new:** First release.
+
+**Search terms:** packet analyzer, pcap, network training, students, networking, TCP/IP, cybersecurity
+
+### العربية
+
+<div dir="rtl">
+
+**الوصف القصير:** محلل حزم وتدريب شبكات لطلاب الجامعات، مجاني مع باقة الطلاب من تابشارك.
+
+**الوصف**
+
+تابشارك للطلاب فيه محلل حزم وتدريب عملي في تطبيق ويندوز واحد.
+
+افتح ملفات ‎.pcap‎ و‎.pcapng‎ بتاعتك، وصفّيها، وتابع أي محادثة، واقرا أي حزمة بايت بايت. الملفات بتتقري على جهازك.
+
+عشرين ملف تدريب، من أول ping لحد تحقيق كامل. بيفتحوا بالترتيب، ومع كل ملف شرح ومكان لملاحظاتك. الحل بشاشة كاملة والكاميرا شغالة، والصور بتتراجع قبل ما الشهادة تطلع.
+
+وكل يوم عشر أسئلة عن الشبكات الفرعية والمنافذ وأعلام TCP وقراية البايتات، ومع كل إجابة شرحها.
+
+محتاج حساب تابشارك وباقة طلاب متوافق عليها. الباقة مجانية: سجّل من التطبيق، وافتح اللينك اللي هيوصلك على الإيميل من موبايلك، وابعت الكارنيه.
+
+**المميزات**
+- محلل حزم لملفات ‎.pcap‎ و‎.pcapng‎
+- عشرين ملف تدريب بالشرح والأسئلة
+- عشر أسئلة كل يوم وبطاقات مراجعة
+- كتيبات بتتقري جوه التطبيق
+- ليث، مساعد لمذاكرة الشبكات
+- المجتمع والدعم من جوه التطبيق
+- عربي وإنجليزي بالكامل
+
+**الجديد:** أول إصدار.
+
+**كلمات البحث:** محلل حزم، شبكات، تدريب شبكات، طلاب، أمن معلومات
+
+</div>
+
+### Notes for certification
+
+> The app opens only for accounts with an approved student plan. Use the test account given in this submission. Internet access is required to sign in. The camera is used only while a training file is being solved, after the user agrees; everything else works without a camera. runFullTrust is needed because this is an Electron desktop app. Layth sends the student's question to an outside AI provider to answer it.
+
+Add the test account's email and password in Partner Center only, never in this repository.
+
+## 2. TabShark (update to the existing app)
+
+| Field | Value |
+|---|---|
+| Package | `TabShark-Store.appx` |
+| Identity | `sarmad.eg.TabShark` |
+| Version | 1.6.1.0 |
+
+Leave the rest of the listing as it is and replace "What's new":
+
+**English:** Training files for the student plan, with a certificate that carries a check code. Layth, an assistant inside the analyzer, from the Plus plan. The same plans in the app and on tabshark.cv. A QR check code on reports.
+
+<div dir="rtl">
+
+**العربية:** ملفات تدريب لباقة الطلاب، وشهادة عليها كود تحقق. ليث، المساعد جوه المحلل، من باقة بلس. الباقات نفسها في التطبيق وعلى tabshark.cv. وكود QR للتحقق على التقارير.
+
+</div>

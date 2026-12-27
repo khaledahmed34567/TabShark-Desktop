@@ -93,14 +93,14 @@ Add the test account's email and password in Partner Center only, never in this 
 |---|---|
 | Package | `TabShark-Store.appx` |
 | Identity | `sarmad.eg.TabShark` |
-| Version | 1.6.3.0 |
+| Version | 1.7.0.0 |
 
 Leave the rest of the listing as it is and replace "What's new":
 
-**English:** Training files for the student plan, with a certificate that carries a check code. Layth, an assistant inside the analyzer, from the Plus plan. The same plans in the app and on tabshark.cv. A QR check code on reports.
+**English:** Fifteen new tools. Students: filter drills, what comes next, a header trainer, lab reports and flash cards. Pro: what is normal on this network, an incident timeline, block rules, indicators to share, and findings next to MITRE ATT&CK. Companies: a report with your logo, traffic between zones, an asset register, a controls check and a team kit.
 
 <div dir="rtl">
 
-**العربية:** ملفات تدريب لباقة الطلاب، وشهادة عليها كود تحقق. ليث، المساعد جوه المحلل، من باقة بلس. الباقات نفسها في التطبيق وعلى tabshark.cv. وكود QR للتحقق على التقارير.
+**العربية:** 15 أداة جديدة. للطلاب: تدريب الفلاتر، وإيه اللي هيحصل بعد كده، ومدرّب الهيدر، وتقرير المعمل، وكروت المراجعة. لبرو: الطبيعي في الشبكة، والخط الزمني للحادث، وقواعد الحظر، ومؤشرات للمشاركة، والنتايج على MITRE ATT&CK. للشركات: تقرير باللوجو بتاعك، والحركة بين المناطق، وسجل الأجهزة، ومراجعة الضوابط، وحقيبة الفريق.
 
 </div>

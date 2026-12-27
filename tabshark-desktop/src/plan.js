@@ -102,7 +102,7 @@
   /* The tools and buttons the server says are open. Anything it does not name stays locked. */
   function openList(j) {
     var a = j.limits && j.limits.app; if (!a) return null;
-    return [].concat(a.tools || [], a.features || [], a.bar || []).filter(function (x) { return x && x.open === true; }).map(function (x) { return String(x.id); });
+    return [].concat(a.tools || [], a.features || [], a.bar || [], a.plan_tools || []).filter(function (x) { return x && x.open === true; }).map(function (x) { return String(x.id); });
   }
   function opens(id) { return allows() && !!state.open && state.open.indexOf(id) >= 0; }
   function planName() { return state.known ? state.name : ''; }

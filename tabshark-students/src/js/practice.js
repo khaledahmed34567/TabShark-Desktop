@@ -3,9 +3,16 @@
 (function () {
   'use strict';
   var S = window.S, L = S.L, K = window.TabSharkStudy, DAY = 86400000, keys = null;
-  var tabs = [['quiz', ['Quizzes', 'اختبارات']], ['cards', ['Cards', 'بطاقات']], ['filters', ['Filters', 'فلاتر']]];
+  var tabs = [['quiz', ['Quizzes', 'اختبارات']], ['cards', ['Cards', 'بطاقات']], ['filters', ['Filters', 'فلاتر']], ['tools', ['On a capture', 'على ملف']]];
   function due(deck) { var b = S.get('box', {}), now = Date.now(); return K.cards.map(function (c, i) { return i; }).filter(function (i) { return (!deck || K.cards[i][0] === deck) && (!b[i] || b[i][1] <= now); }); }
   var score = function (t) { var s = S.get('score', {})[t]; return s ? S.n(Math.round(s[0] / s[1] * 100) + '%') : L('New', 'جديد'); };
+  /* these run in the analyzer, on the file that is open there or on the sample */
+  var TOOLS = [
+    ['filterdrill', 'FILTER', 'Filter drills', 'تدريب الفلاتر', 'Write the filter, and it is checked by the packets it finds', 'اكتب الفلتر، والتصحيح على الحزم اللي بيطلعها'],
+    ['nextpacket', 'TCP', 'What comes next?', 'إيه اللي هيحصل بعد كده؟', 'Follow a real conversation and say what the next packet is', 'امشي مع محادثة حقيقية وقول الحزمة اللي بعدها إيه'],
+    ['headertrainer', 'HEX', 'Header trainer', 'مدرّب الهيدر', 'Some bytes are marked. Name the field', 'بايتات متعلّم عليها. قول اسم الخانة'],
+    ['labreport', 'REPORT', 'Lab report', 'تقرير المعمل', 'Tables filled from your capture, and you write the rest', 'الجداول بتتملي من ملفك، وإنت تكتب الباقي']
+  ];
   function draw(el, tab) {
     el.innerHTML = S.head(S.track('practice'), 'SYN', L('A few minutes', 'كام دقيقة'), L('of practice', 'تدريب'), 'Small steps, every day.', L('Every question explains its answer, right or wrong.', 'كل سؤال بيشرح إجابته، صح أو غلط.')) +
       '<div class="tabs" role="tablist" data-in>' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-tab="' + t[0] + '">' + S.T(t[1]) + '</button>'; }).join('') + '</div><div id="pane"></div>';
@@ -23,6 +30,9 @@
       p.innerHTML = '<section class="card dark" data-in><span class="track">' + L('DUE', 'عليك دلوقتي') + '</span><h2>' + S.count(n, 'card', 'cards', 'بطاقة واحدة', 'بطاقتين', 'بطاقات', 'بطاقة') + '</h2><p>' + L('A card you know comes back after 1, 3, 7, 16, then 35 days. One you missed comes back now.', 'البطاقة اللي تعرفها بترجع بعد يوم، وبعدها 3 و7 و16 و35 يوم. واللي نسيتها بترجع دلوقتي.') + '</p>' + (n ? '<button class="btn blue" type="button" data-d="">' + L('Review twenty', 'راجع عشرين') + '</button>' : '') + '</section><div class="tiles">' +
         Object.keys(K.decks).map(function (d) { var all = K.cards.filter(function (c) { return c[0] === d; }).length, m = due(d).length; return '<button class="tile" type="button" data-d="' + d + '" data-in' + (m ? '' : ' disabled') + '><span class="track">' + S.n(m + '/' + all) + '</span><b>' + S.T(K.decks[d]) + '</b><span>' + (m ? L('Review', 'راجع') : L('Nothing due', 'مفيش عليك حاجة')) + '</span></button>'; }).join('') + '</div>';
       S.$$('[data-d]', p).forEach(function (b) { b.onclick = function () { cards(b.dataset.d); }; });
+    } else if (tab === 'tools') {
+      p.innerHTML = '<div class="tiles">' + TOOLS.map(function (t) { return '<button class="tile" type="button" data-k="' + t[0] + '" data-in><span class="track">' + t[1] + '</span><b>' + L(t[2], t[3]) + '</b><span>' + L(t[4], t[5]) + '</span></button>'; }).join('') + '</div>';
+      S.$$('[data-k]', p).forEach(function (b) { b.onclick = function () { S.tool(b.dataset.k); }; });
     } else {
       p.innerHTML = '<ul class="filters">' + K.filters.map(function (f, i) { return '<li class="card" data-in><span class="track">' + f[0].toUpperCase() + '</span><b>' + L(f[2], f[3]) + '</b><code dir="ltr">' + S.esc(f[1]) + '</code><div class="row"><button class="btn sm" type="button" data-c="' + i + '">' + L('Copy', 'انسخ') + '</button><button class="btn sm blue" type="button" data-t="' + i + '">' + L('Try it', 'جرّبه') + '</button></div></li>'; }).join('') + '</ul>';
       S.$$('[data-c]', p).forEach(function (b) { b.onclick = function () { S.copy(K.filters[b.dataset.c][1], b); }; }); S.$$('[data-t]', p).forEach(function (b) { b.onclick = function () { S.lab(K.filters[b.dataset.t][1]); }; });

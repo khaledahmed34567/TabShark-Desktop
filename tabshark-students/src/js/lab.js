@@ -29,6 +29,8 @@
     draw: function () { engine(); setTimeout(function () { if (frame) frame.focus(); }, 50); }
   });
   S.lab = async function (filter) { S.go('lab'); await engine(); var w = frame.contentWindow; if (filter && w.TabSharkStudents) w.TabSharkStudents.filter(filter); };
+  /* one of the student tools, on the open capture or on the sample */
+  S.tool = async function (id) { S.go('lab'); await engine(); frame.contentWindow.TabSharkStudents.tool(id); };
   S.solve = async function (n) { S.go('lab'); await engine(); frame.contentWindow.TabSharkTraining.begin(n); };
 
   S.page({

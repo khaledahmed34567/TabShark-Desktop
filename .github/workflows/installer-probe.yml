@@ -5,18 +5,21 @@ jobs:
   p:
     runs-on: windows-latest
     timeout-minutes: 8
-    strategy: { fail-fast: false, matrix: { how: [wait, poll, nohandle, waitproc], n: [1, 2, 3, 4] } }
+    strategy: { fail-fast: false, matrix: { how: [wait, gui, deskpoll, deskgui], n: [1, 2, 3, 4, 5] } }
     steps:
       - shell: powershell
         run: |
           $ProgressPreference = "SilentlyContinue"
           $rel = Invoke-RestMethod https://tabshark.cv/students.json
+          if ("${{ matrix.how }}" -like "desk*") { $w = (Invoke-RestMethod https://tabshark.cv/downloads.json).platforms.win[0]; $rel = @{ file = $w.name; url = $w.url } }
           $dir = Join-Path $env:TEMP ([guid]::NewGuid().ToString("N")); mkdir $dir | Out-Null; $exe = Join-Path $dir $rel.file
           Invoke-WebRequest $rel.url -OutFile $exe -UseBasicParsing
           $t = Get-Date
           switch ("${{ matrix.how }}") {
             "wait" { $p = Start-Process $exe -ArgumentList "/S" -PassThru -Wait }
             "poll" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; $null = $p.Handle; while (-not $p.WaitForExit(60)) { } }
+            { $_ -like "*gui" } { $p = Start-Process $exe -PassThru; $null = $p.Handle; [void]$p.WaitForExit(12000) }
+            "deskpoll" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; $null = $p.Handle; while (-not $p.WaitForExit(60)) { } }
             "nohandle" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; while (-not $p.HasExited) { Start-Sleep -Milliseconds 100 } }
             "waitproc" { $p = Start-Process $exe -ArgumentList "/S" -PassThru; $null = $p.Handle; Wait-Process -Id $p.Id }
           }

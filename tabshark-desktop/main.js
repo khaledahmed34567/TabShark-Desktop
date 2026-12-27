@@ -85,6 +85,13 @@ async function sendFile(filePath) {
 /* the copy button on the in-app account page: the page has no Node access, so it asks here */
 ipcMain.handle('copy-text', (_e, text) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 4096)); return true; });
 
+ipcMain.handle('exam', (e, on) => {
+  const win = BrowserWindow.fromWebContents(e.sender); if (!win) return false;
+  win.setContentProtection(!!on); win.setAlwaysOnTop(!!on, 'screen-saver');
+  /* a page that is reloaded in the middle starts from an ordinary window again */
+  if (on) e.sender.once('did-start-navigation', () => { if (!win.isDestroyed()) { win.setContentProtection(false); win.setAlwaysOnTop(false); } });
+  return true;
+});
 ipcMain.handle('open-external', (_e, url) => {
   if (typeof url === 'string' && /^https:\/\/[^\s]+$/i.test(url)) return shell.openExternal(url);
   return false;

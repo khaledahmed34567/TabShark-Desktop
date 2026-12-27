@@ -1,7 +1,7 @@
 /* The training library: the shelf of files, each file's guide and notes, and solving a file in the analyzer.
    The same file runs on the site (/training and /app/) and in the desktop app.
    While a file is being solved the camera is on. The pictures are checked here, on this device, once a second;
-   nothing is sent unless the check notices something, and then only that one photo goes to the reviewer. */
+   a photo goes to the reviewer when the check notices something, and at a few random times the server picks. */
 (function () {
   'use strict';
   if (window.TabSharkTraining) return;
@@ -17,7 +17,7 @@
   var cover = function (n) { return BASE + 'training/' + two(n) + '.webp?v=2'; };
   var LEVEL = { 1: ['Start here', 'ابدأ من هنا'], 2: ['Getting practical', 'خطوة لقدام'], 3: ['Real investigations', 'تحقيقات حقيقية'] };
 
-  if (!D.getElementById('tr-css')) { var css = D.createElement('link'); css.id = 'tr-css'; css.rel = 'stylesheet'; css.href = BASE + 'training.css?v=1'; D.head.appendChild(css); }
+  if (!D.getElementById('tr-css')) { var css = D.createElement('link'); css.id = 'tr-css'; css.rel = 'stylesheet'; css.href = BASE + 'training.css?v=2'; D.head.appendChild(css); }
 
   /* ---- talking to the server ---- */
   async function api(path, body) {
@@ -38,7 +38,9 @@
       locked: L('Finish the file before this one first.', 'خلّص الملف اللي قبله الأول.'),
       used: L('This file was already opened. Each file opens once.', 'الملف ده اتفتح قبل كده. كل ملف بيفتح مرة واحدة.'),
       late: L('The time ran out.', 'الوقت خلص.'), closed: L('This attempt is closed.', 'المحاولة دي اتقفلت.'),
+      elsewhere: L('This file was opened in another window or computer, so it is closed here.', 'الملف ده اتفتح في نافذة أو جهاز تاني، فاتقفل هنا.'),
       camera: L('The file does not open without the camera.', 'الملف مش بيفتح من غير كاميرا.'),
+      update: L('A newer version is needed to open files. Update the app, or reload the page.', 'محتاج نسخة أحدث علشان تفتح الملفات. حدّث التطبيق، أو اعمل تحديث للصفحة.'),
       slow_down: L('Too many requests. Wait a minute.', 'طلبات كتير. استنى دقيقة.')
     }[j && j.error] || L('No answer from the server. Check your connection and try again.', 'مفيش رد من السيرفر. اتأكد من النت وجرّب تاني.');
   }
@@ -74,14 +76,15 @@
       '<div class="tr-deal"><div><b>' + L('A file solved, a month added', 'ملف اتحل، شهر زيادة') + '</b><span>' + L('Every answer right adds a month to your student pass.', 'لو كل إجاباتك صح، باقتك بتزيد شهر.') + '</span></div><div><b>' + L('All twenty: Student Pro', 'العشرين كلهم: برو') + '</b><span>' + L('Your account moves up to Pro for the length of your pass, with two gift links for four people.', 'حسابك بيترقى لبرو طول مدة باقتك، ومعاه لينكين هدية لأربع أشخاص.') + '</span></div><div><b>' + L('One opening, camera on', 'فتحة واحدة والكاميرا شغالة') + '</b><span>' + L('Each file opens once, in full screen, after the one before it.', 'كل ملف بيفتح مرة واحدة، ملء الشاشة، وبعد الملف اللي قبله.') + '</span></div></div>';
     if (!j.solving) h += '<div class="tr-note"><span>' + esc(why({ error: 'off' })) + '</span></div>';
     else if (next) h += '<div class="tr-note"><span><b>' + (next.state === 'open' ? L('You have a file open: ', 'عندك ملف مفتوح: ') : L('Next: ', 'اللي عليه الدور: ')) + esc(T(next.title)) + '</b></span><button class="tr-p" type="button" data-open="' + next.n + '">' + (next.state === 'open' ? L('Go back to it', 'ارجع له') : L('Open the file', 'افتح الملف')) + '</button></div>';
-    if (j.pro) h += giftsHtml(j);
+    if (j.waiting) h += '<div class="tr-note"><span><b>' + L(j.waiting === 1 ? 'One month is kept for you' : num(j.waiting) + ' months are kept for you', j.waiting === 1 ? 'لك شهر محفوظ' : j.waiting === 2 ? 'لك شهرين محفوظين' : 'لك ' + num(j.waiting) + (j.waiting <= 10 ? ' شهور محفوظة' : ' شهر محفوظ')) + '</b><br>' + L('They are added by themselves when your student plan runs again.', 'هيتضافوا لوحدهم أول ما باقة الطلاب ترجع تشتغل.') + '</span></div>';
+    if (j.complete) h += giftsHtml(j);
     Object.keys(lv).forEach(function (k) {
       h += '<div class="tr-lv"><h2>' + esc(T(LEVEL[k]) || L('Level ', 'المستوى ') + k) + '</h2><span>' + L('Level ', 'المستوى ') + num(k) + '</span></div><div class="tr-grid">' + lv[k].map(cardHtml).join('') + '</div>';
     });
     root.innerHTML = h + '</div>';
     root.querySelectorAll('[data-read]').forEach(function (b) { b.onclick = function () { read(+b.getAttribute('data-read')); }; });
     root.querySelectorAll('[data-open]').forEach(function (b) { b.onclick = function () { go(+b.getAttribute('data-open')); }; });
-    if (j.pro) gifts(j);
+    if (j.complete) gifts(j);
   }
   function cardHtml(i) {
     var can = i.state === 'ready' || i.state === 'open';
@@ -156,18 +159,37 @@
     var c = pad.getContext('2d', { willReadFrequently: true }), w = video.videoWidth, h = video.videoHeight; if (!w || !h) return false;
     var k = Math.max(480 / w, 360 / h); c.drawImage(video, (480 - w * k) / 2, (360 - h * k) / 2, w * k, h * k); return true;
   }
+  /* a live camera never gives the same picture twice: how much changed since the last look, as a yes or no */
+  var before = null;
+  function still() {
+    var d = pad.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, 480, 360).data, now = new Uint8Array(4800), sum = 0;
+    for (var i = 0; i < 4800; i++) { now[i] = d[i * 144 + 1]; if (before) sum += Math.abs(now[i] - before[i]); }
+    var same = !!before && sum < 48; before = now; return same;
+  }
   /* who and what is in the picture; null when there was no picture to look at */
   function look(video) {
     if (!eye || !frame(video)) return null;
-    var r = { person: false, phone: false };
-    eye.detect(pad).detections.forEach(function (d) { var c = d.categories[0]; if (c.categoryName === 'person' && c.score > 0.35) r.person = true; if (c.categoryName === 'cell phone' && c.score > 0.42) r.phone = true; });
+    var r = { person: false, phone: false, people: false, still: still() }, seen = [];
+    eye.detect(pad).detections.forEach(function (d) { var c = d.categories[0]; if (c.categoryName === 'person' && c.score > 0.35) { r.person = true; if (c.score > 0.55) seen.push(d.boundingBox); } if (c.categoryName === 'cell phone' && c.score > 0.42) r.phone = true; });
+    /* two people: two clear outlines, neither tiny nor mostly the same place as the other */
+    seen = seen.filter(function (b) { return b.width * b.height > pad.width * pad.height * 0.05; });
+    r.people = seen.some(function (a, i) { return seen.slice(i + 1).some(function (b) { var w = Math.min(a.originX + a.width, b.originX + b.width) - Math.max(a.originX, b.originX), h = Math.min(a.originY + a.height, b.originY + b.height) - Math.max(a.originY, b.originY), both = w > 0 && h > 0 ? w * h : 0; return both < 0.5 * Math.min(a.width * a.height, b.width * b.height); }); });
     return r;
   }
   function photo() { try { var q = 0.7, s; do { s = pad.toDataURL('image/jpeg', q); q -= 0.15; } while (s.length > 178000 && q > 0.1); return s.length > 178000 ? '' : s; } catch (e) { return ''; } }
+  /* programs that play a file or a scene as if it were a camera; a phone used as a webcam is a real one */
+  var FAKE = /\b(obs|virtual|manycam|splitcam|xsplit|snap camera|mmhmm|vcam|e2esoft|webcamoid|cyberlink youcam)\b/i;
   async function camera() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('none');
-    return navigator.mediaDevices.getUserMedia({ audio: false, video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' } });
+    var M = navigator.mediaDevices; if (!M || !M.getUserMedia) throw new Error('none');
+    var size = { width: { ideal: 640 }, height: { ideal: 480 } }, get = function (x) { return M.getUserMedia({ audio: false, video: Object.assign({}, size, x) }); };
+    var s = await get({ facingMode: 'user' });
+    if (!FAKE.test(s.getVideoTracks()[0].label)) return s;
+    shut(s);
+    var real = (await M.enumerateDevices()).filter(function (d) { return d.kind === 'videoinput' && d.label && !FAKE.test(d.label); })[0];
+    if (!real) { var e = new Error('fake'); e.name = 'FakeCamera'; throw e; }
+    return get({ deviceId: { exact: real.deviceId } });
   }
+  function screens() { try { return !!window.screen.isExtended; } catch (e) { return false; } }
   function shut(stream) { if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); }
   /* the browser can be told by the site's own settings to refuse the camera; asking would only fail without a prompt */
   function barred() { var p = D.permissionsPolicy || D.featurePolicy; try { return !desktop && !!p && !p.allowsFeature('camera'); } catch (e) { return false; } }
@@ -179,11 +201,11 @@
     if (!f || !f.ok || !f.may.ok) { busy = false; return toast(why(f && f.ok ? { error: f.may.reason } : f)); }
     var stream = null, timer = 0, started = false;
     var d = dialog('<button class="tr-x" type="button" aria-label="' + L('Close', 'اقفل') + '">×</button><div class="tr-rd"><h2>' + esc(T(f.title)) + '</h2><p class="tr-meta">' + (f.may.open ? L('This file is already open. You go back to the same questions, and the time kept running.', 'الملف ده مفتوح خلاص. هترجع لنفس الأسئلة، والوقت كان ماشي.') : L('Read this before you open it. The file opens once.', 'اقرا ده قبل ما تفتحه. الملف بيفتح مرة واحدة.')) + '</p>' +
-      '<ul class="tr-rules"><li><b>' + L('The camera stays on until you send your answers', 'الكاميرا شغالة لحد ما تبعت إجاباتك') + '</b>' + L('The picture is checked on this device and is not recorded.', 'الصورة بتتفحص على جهازك ومش بتتسجل.') + '</li>' +
-      '<li><b>' + L('What takes a photo', 'إمتى بتتاخد صورة') + '</b>' + L('Nobody in front of the camera, a phone in view, leaving full screen, or moving to another window. That photo goes to a TabShark reviewer, and you get an email about it.', 'لو مفيش حد قدام الكاميرا، أو ظهر موبايل، أو خرجت من ملء الشاشة، أو رحت لنافذة تانية. الصورة دي بتروح لمراجع في تابشارك، وبيوصلك إيميل بيها.') + '</li>' +
+      '<ul class="tr-rules"><li><b>' + L('The camera stays on until you send your answers', 'الكاميرا شغالة لحد ما تبعت إجاباتك') + '</b>' + L('The picture is checked on this device and no video is recorded. A few photos are also taken at random times for the reviewer, up to 5.', 'الصورة بتتفحص على جهازك ومفيش فيديو بيتسجل. وكمان بتتاخد كام صورة في أوقات عشوائية للمراجع، بحد أقصى 5.') + '</li>' +
+      '<li><b>' + L('What counts as an incident', 'إيه اللي بيتحسب مخالفة') + '</b>' + L('Leaving the camera, a phone or another person in view, a camera that stops or shows a still picture, a second screen, the screenshot key, leaving full screen, another window, or opening the file in two places. A photo goes to a TabShark reviewer, and you get an email.', 'لو سبت الكاميرا، أو ظهر موبايل أو شخص تاني، أو الكاميرا وقفت أو صورتها ثابتة، أو وصّلت شاشة تانية، أو دوست زرار تصوير الشاشة، أو خرجت من ملء الشاشة، أو رحت لنافذة تانية، أو فتحت الملف في مكانين. بتروح صورة لمراجع في تابشارك، وبيوصلك إيميل.') + '</li><li><b>' + L('The third incident closes the file', 'المخالفة التالتة بتقفل الملف') + '</b>' + L('What you answered by then is sent as it is, and the file does not open again unless the reviewer allows it.', 'اللي جاوبته لحد وقتها بيتبعت زي ما هو، والملف مش بيفتح تاني إلا لو المراجع سمح.') + '</li>' +
       '<li><b>' + L('Your rights', 'حقك') + '</b>' + L('A person decides, not the check. You can see your photos and appeal from the link in the email. Photos are deleted after 3 days.', 'القرار لإنسان، مش للفحص. تقدر تشوف صورك وتتظلم من اللينك اللي في الإيميل. الصور بتتمسح بعد 3 أيام.') + '</li></ul>' +
-      '<label class="tr-ok"><input type="checkbox" data-agree><span>' + L('I agree to the camera check, and that a photo of me is sent to the reviewer in these cases.', 'موافق على فحص الكاميرا، وإن صورة ليا تتبعت للمراجع في الحالات دي.') + '</span></label>' +
-      '<div class="tr-cam" hidden><video muted playsinline autoplay></video><ul class="tr-chk"><li data-c="cam">' + L('The camera is on', 'الكاميرا شغالة') + '</li><li data-c="eye">' + L('The check is ready', 'الفحص جاهز') + '</li><li data-c="you">' + L('You are in the picture', 'إنت ظاهر في الصورة') + '</li><li data-c="phone">' + L('No phone in view', 'مفيش موبايل ظاهر') + '</li></ul></div><p class="tr-err" role="alert" hidden></p>' +
+      '<label class="tr-ok"><input type="checkbox" data-agree><span>' + L('I agree to the camera check, and that photos of me are sent to the reviewer in these cases and at random times.', 'موافق على فحص الكاميرا، وإن صور ليا تتبعت للمراجع في الحالات دي وفي أوقات عشوائية.') + '</span></label>' +
+      '<div class="tr-cam" hidden><video muted playsinline autoplay></video><ul class="tr-chk"><li data-c="cam">' + L('The camera is on', 'الكاميرا شغالة') + '</li><li data-c="eye">' + L('The check is ready', 'الفحص جاهز') + '</li><li data-c="you">' + L('You are in the picture', 'إنت ظاهر في الصورة') + '</li><li data-c="phone">' + L('No phone in view', 'مفيش موبايل ظاهر') + '</li><li data-c="alone">' + L('Nobody else in view', 'مفيش حد تاني ظاهر') + '</li><li data-c="one">' + L('Only one screen', 'شاشة واحدة بس') + '</li></ul></div><p class="tr-err" role="alert" hidden></p>' +
       '<div class="tr-foot"><button class="tr-p" type="button" data-cam disabled>' + L('Turn the camera on', 'شغّل الكاميرا') + '</button><button class="tr-p" type="button" data-start hidden disabled>' + L('Start in full screen', 'ابدأ بملء الشاشة') + '</button></div></div>', T(f.title));
     var q = function (s) { return d.querySelector(s); }, err = q('.tr-err'), v = q('video'), bc = q('[data-cam]'), bs = q('[data-start]'), agree = q('[data-agree]');
     var tick = function (k, on) { q('[data-c=' + k + ']').className = on ? 'y' : ''; };
@@ -196,7 +218,7 @@
       if (barred()) return fail(L('The camera is switched off for this site, so files do not open here. Open them from the TabShark desktop app.', 'الكاميرا مقفولة على الموقع، فالملفات مش هتفتح من هنا. افتحها من تطبيق تابشارك على الكمبيوتر.'));
       try { stream = await camera(); } catch (e) {
         bc.disabled = false;
-        return fail(e && e.name === 'NotAllowedError' ? L('The camera was not allowed, so the file stays closed. Allow it from the address bar or your system settings, then try again.', 'مسمحتش بالكاميرا، فالملف هيفضل مقفول. اسمح بيها من شريط العنوان أو إعدادات الجهاز، وجرّب تاني.') : L('No camera was found, or another program is using it. The file does not open without one.', 'ملقيناش كاميرا، أو برنامج تاني بيستخدمها. الملف مش بيفتح من غيرها.'));
+        return fail(e && e.name === 'FakeCamera' ? L('This is a virtual camera. Close it and use the real one, then try again.', 'دي كاميرا وهمية. اقفلها واستخدم الكاميرا الحقيقية، وجرّب تاني.') : e && e.name === 'NotAllowedError' ? L('The camera was not allowed, so the file stays closed. Allow it from the address bar or your system settings, then try again.', 'مسمحتش بالكاميرا، فالملف هيفضل مقفول. اسمح بيها من شريط العنوان أو إعدادات الجهاز، وجرّب تاني.') : L('No camera was found, or another program is using it. The file does not open without one.', 'ملقيناش كاميرا، أو برنامج تاني بيستخدمها. الملف مش بيفتح من غيرها.'));
       }
       if (!d.isConnected) return shut(stream);
       q('.tr-cam').hidden = false; bc.hidden = true; bs.hidden = false; v.srcObject = stream; try { await v.play(); } catch (e) { } tick('cam', true);
@@ -205,13 +227,13 @@
       timer = setInterval(function () {
         if (started) return;
         var r = null; try { r = look(v); } catch (e) { }
-        tick('you', r && r.person); tick('phone', r && !r.phone); bs.disabled = !(agree.checked && r && r.person && !r.phone && stream.getVideoTracks()[0].readyState === 'live');
+        tick('you', r && r.person); tick('phone', r && !r.phone); tick('alone', r && !r.people); tick('one', !screens()); bs.disabled = !(agree.checked && r && r.person && !r.phone && !r.people && !screens() && stream.getVideoTracks()[0].readyState === 'live');
       }, 700);
     };
     bs.onclick = async function () {
       bs.disabled = true; started = true;
       try { await D.documentElement.requestFullscreen(); } catch (e) { started = false; return fail(L('Full screen was refused, so the file stays closed.', 'المتصفح رفض ملء الشاشة، فالملف هيفضل مقفول.')); }
-      var a = await api('/' + n + '/start', { agree: true, camera: true });
+      var a = await api('/' + n + '/start', { agree: true, camera: true, watch: 2 });
       if (!a || !a.ok) { started = false; if (D.fullscreenElement) D.exitFullscreen(); return fail(why(a)); }
       d.end(); exam(f, a, stream);
     };
@@ -220,16 +242,17 @@
   /* ---- solving ---- */
   var KIND = {
     away: ['Nobody is in front of the camera.', 'مفيش حد قدام الكاميرا.'], phone: ['A phone is in view.', 'فيه موبايل ظاهر.'], fullscreen: ['You left full screen.', 'خرجت من ملء الشاشة.'],
-    window: ['You moved to another window.', 'رحت لنافذة تانية.'], camera: ['The camera stopped.', 'الكاميرا اتقفلت.']
+    window: ['You moved to another window.', 'رحت لنافذة تانية.'], camera: ['The camera stopped.', 'الكاميرا اتقفلت.'], people: ['Another person is in view.', 'فيه شخص تاني ظاهر.'],
+    screen: ['A second screen is connected.', 'فيه شاشة تانية متوصلة.'], still: ['The camera picture is not moving.', 'صورة الكاميرا ثابتة.'], capture: ['The screenshot key was pressed.', 'زرار تصوير الشاشة اتداس.']
   };
   async function exam(f, a, stream) {
     var H = D.documentElement, done = false, skew = Date.now() - a.now, picked = {}, KEY = 'tabshark.training.picks.' + a.attempt;
     try { picked = JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch (e) { }
-    H.classList.add('ts-exam');
+    H.classList.add('ts-exam'); if (desktop && window.tabshark.exam) window.tabshark.exam(true);
     var AI = window.TabSharkAssistant, wasAllowed = AI && AI.allowed; if (AI) AI.allowed = function () { return false; };
     var over = D.querySelector('.tr-over'); if (over) over.remove();
     var w = D.createElement('section'); w.className = 'tr-win'; w.dir = ar() ? 'rtl' : 'ltr'; w.setAttribute('aria-label', L('Questions', 'الأسئلة'));
-    w.innerHTML = '<div class="tr-hd"><video muted playsinline autoplay></video><b>' + esc(T(f.title)) + '</b><time></time><button type="button" data-min aria-label="' + L('Fold the window', 'اطوي النافذة') + '">–</button></div>' +
+    w.innerHTML = '<div class="tr-hd"><video muted playsinline autoplay></video><b>' + esc(T(f.title)) + '</b><span class="tr-st" role="status"></span><time></time><button type="button" data-min aria-label="' + L('Fold the window', 'اطوي النافذة') + '">–</button></div>' +
       '<div class="tr-tabs" role="tablist">' + [['q', L('Questions', 'الأسئلة')], ['r', 'Read me'], ['n', L('Notes', 'ملاحظات')]].map(function (x, i) { return '<button type="button" role="tab" data-tab="' + x[0] + '" aria-selected="' + !i + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div class="tr-pane" data-p="q"><form>' + a.questions.map(function (q, i) { return '<fieldset class="tr-q"><legend>' + (i + 1) + '. ' + esc(T(q.q)) + '</legend>' + q.o.map(function (o, k) { return '<label><input type="radio" name="q' + q.id + '" value="' + k + '"' + (picked[q.id] === k ? ' checked' : '') + '><span dir="auto">' + esc(T(o)) + '</span></label>'; }).join('') + '</fieldset>'; }).join('') + '</form></div>' +
       '<div class="tr-pane" data-p="r" hidden>' + guide(f) + '</div><div class="tr-pane" data-p="n" hidden>' + noteBox(f) + '</div><div class="tr-send"></div>';
@@ -252,20 +275,41 @@
     }
     ask();
 
-    /* what the check noticed: one photo for each moment, at most one of a kind every twenty seconds */
-    var last = {}, sent = 0;
+    /* what the check noticed: one photo for each moment. The server counts the incidents and closes the file. */
+    var last = {}, strikes = a.strikes || 0, over = false;
+    function count(n) { strikes = n; var el = w.querySelector('.tr-st'); el.innerHTML = n ? '<bdi dir="ltr">' + n + '/' + a.max + '</bdi>' : ''; el.title = L('Incidents', 'المخالفات'); el.setAttribute('aria-label', n ? L('Incidents: ', 'المخالفات: ') + n + '/' + a.max : ''); }
+    count(strikes);
     async function noticed(kind) {
-      if (done || Date.now() - (last[kind] || 0) < 20000 || sent >= 6) return; last[kind] = Date.now(); sent++;
+      if (done || over || Date.now() - (last[kind] || 0) < 20000) return; last[kind] = Date.now();
       if (kind !== 'camera') frame(v);
+      var body = { attempt: a.attempt, run: a.run, kind: kind, photo: kind === 'camera' ? '' : photo() }, j = null;
       toast(T(KIND[kind]) + ' ' + L('A photo was sent to the reviewer.', 'اتبعتت صورة للمراجع.'));
-      var body = { attempt: a.attempt, kind: kind, photo: kind === 'camera' ? '' : photo() }, j = null;
       for (var k = 0; k < 4 && !done; k++) { j = await api('/attempt/seen', body); if (j) break; await new Promise(function (r) { setTimeout(r, 3000); }); }
+      if (j && j.ok) heard(j);
     }
+    /* the server's word on the attempt: how many incidents, and whether it ends here */
+    function heard(j) {
+      if (done || over) return;
+      if (j.strikes > strikes) { count(j.strikes); if (!j.closed) toast(j.strikes === a.max - 1 ? L('One more incident closes the file.', 'مخالفة كمان والملف هيتقفل.') : L('Incident ' + j.strikes + ' of ' + a.max + '.', 'مخالفة ' + j.strikes + ' من ' + a.max + '.')); }
+      if (j.closed) { over = true; hold('over', true, L('The file is closed', 'الملف اتقفل'), L('That was incident ' + a.max + '. Your answers are being sent as they are, and a reviewer will look at the photos.', 'دي المخالفة رقم ' + a.max + '. إجاباتك بتتبعت زي ما هي، ومراجع هيبص على الصور.'), L('Send now', 'ابعت دلوقتي'), function () { finish(); }); finish(); }
+    }
+    /* every 15 seconds: still here, still watching. No answer from the server for a minute covers the file. */
+    var spoke = Date.now(), asking = false;
+    async function report() {
+      if (asking || done || over) return; asking = true;
+      var j = await api('/attempt/beat', { attempt: a.attempt, run: a.run }); asking = false; if (done || over) return;
+      if (!j || (!j.ok && j.error === 'slow_down')) { if (Date.now() - spoke > 60000) hold('net', true, L('No connection', 'مفيش اتصال'), L('The file is covered until the connection is back. The time is still running.', 'الملف متغطي لحد ما النت يرجع. الوقت لسه ماشي.'), L('Try again', 'جرّب تاني'), report); return; }
+      if (!j.ok) { if (j.error === 'elsewhere' || j.error === 'closed') { close(); result(f, a, j); } return; }
+      spoke = Date.now(); hold('net', false); heard(j);
+      if (j.snap && !done && frame(v)) api('/attempt/snap', { attempt: a.attempt, run: a.run, photo: photo() });
+    }
+    var talk = setInterval(report, 15000);
     var held = {};
     function hold(kind, on, title, text, label, act) {
+      if (!!on === !!held[kind]) return;
       if (on) held[kind] = [title, text, label, act]; else delete held[kind];
-      var k = Object.keys(held)[0]; c.hidden = !k; if (!k) return;
-      c.innerHTML = '<div><h2>' + held[k][0] + '</h2><p>' + held[k][1] + '</p><button class="tr-p" type="button">' + held[k][2] + '</button></div>'; c.querySelector('button').onclick = held[k][3]; c.querySelector('button').focus();
+      var k = held.over ? 'over' : Object.keys(held)[0]; c.hidden = !k; if (!k) return;
+      c.innerHTML = '<div><h2>' + held[k][0] + '</h2><p>' + held[k][1] + '</p>' + (held[k][2] ? '<button class="tr-p" type="button">' + held[k][2] + '</button>' : '') + '</div>'; var b = c.querySelector('button'); if (b) { b.onclick = held[k][3]; b.focus(); }
     }
     function fs() {
       if (done) return;
@@ -282,27 +326,38 @@
     D.addEventListener('fullscreenchange', fs);
     /* the analyzer's own keys and links that would take the file, or the student, elsewhere */
     var stop = function (e) { e.preventDefault(); e.stopImmediatePropagation(); };
-    var keys = function (e) { if (((e.ctrlKey || e.metaKey) && /^[osp]$/i.test(e.key)) || e.key === 'F1') stop(e); };
+    var keys = function (e) {
+      if (e.key === 'PrintScreen' || (e.metaKey && e.shiftKey && /^[345s]$/i.test(e.key))) { stop(e); return noticed('capture'); }
+      if (((e.ctrlKey || e.metaKey) && /^[acfghjopsu]$/i.test(e.key) && !(/^[ac]$/i.test(e.key) && /^(INPUT|TEXTAREA)$/.test(e.target.tagName))) || ((e.ctrlKey || e.metaKey) && (e.shiftKey || e.altKey) && /^[ijck]$/i.test(e.key)) || /^F(1|3|7|12)$/.test(e.key)) stop(e);
+    };
+    /* Windows tells the page about the screenshot key only when it is let go */
+    var up = function (e) { if (e.key === 'PrintScreen') noticed('capture'); };
     var clicks = function (e) { var t = e.target.closest && e.target.closest('a[target=_blank],a[download],#xb-pcap,#xb-csv,[data-tool="saveview"],#btn-ai'); if (t) stop(e); };
     var leave = function (e) { e.preventDefault(); e.returnValue = ''; };
-    D.addEventListener('keydown', keys, true); D.addEventListener('click', clicks, true); D.addEventListener('drop', stop, true); D.addEventListener('dragover', stop, true); window.addEventListener('beforeunload', leave);
+    D.addEventListener('keydown', keys, true); D.addEventListener('keyup', up, true); D.addEventListener('contextmenu', stop, true); D.addEventListener('copy', stop, true); D.addEventListener('click', clicks, true); D.addEventListener('drop', stop, true); D.addEventListener('dragover', stop, true); window.addEventListener('beforeunload', leave);
     if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(function () { });
-    var gone = 0, phone = 0, out = 0, dead = 0, beat = setInterval(function () {
+    var gone = 0, phone = 0, out = 0, dead = 0, crowd = 0, froze = 0, cov = [L('The file is covered', 'الملف متغطي'), L('It comes back by itself. The time is still running.', 'هيرجع لوحده. الوقت لسه ماشي.')], beat = setInterval(function () {
       if (done) return;
       var left = a.ends + skew - Date.now(), m = Math.max(0, Math.floor(left / 1000));
       clock.textContent = Math.floor(m / 60) + ':' + two(m % 60); clock.className = m < 300 ? 'low' : '';
       if (left <= 3000) return finish();
-      out = D.visibilityState === 'hidden' || !D.hasFocus() ? out + 1 : 0; if (out === 2) noticed('window');
+      out = D.visibilityState === 'hidden' || !D.hasFocus() ? out + 1 : 0; if (out === 2 || (out && D.visibilityState === 'hidden')) noticed('window');
+      if (screens()) { noticed('screen'); hold('screen', true, L('Disconnect the second screen', 'افصل الشاشة التانية'), cov[1]); } else hold('screen', false);
       if (held.cam) return;
       var r = null; try { r = look(v); } catch (e) { }
       /* a check that sees no picture at all is a camera that stopped */
       dead = r ? 0 : dead + 1; if (dead === 6) return camOff(); if (!r) return;
       gone = r.person ? 0 : gone + 1; phone = r.phone ? phone + 1 : 0;
-      if (gone >= 4) { gone = 0; noticed('away'); }
-      if (phone >= 2) { phone = 0; noticed('phone'); }
+      crowd = r.people ? crowd + 1 : 0; froze = r.still ? froze + 1 : 0;
+      if (gone === 4) { noticed('away'); hold('away', true, L('Come back in front of the camera', 'ارجع قدام الكاميرا'), cov[1]); } else if (!gone) hold('away', false);
+      if (phone === 2) { noticed('phone'); hold('phone', true, L('Put the phone away', 'ابعد الموبايل'), cov[1]); } else if (!phone) hold('phone', false);
+      if (crowd === 3) { noticed('people'); hold('people', true, L('You need to be alone', 'لازم تكون لوحدك'), cov[1]); } else if (!crowd) hold('people', false);
+      if (froze === 25) { noticed('still'); hold('still', true, L('The camera picture is not moving', 'صورة الكاميرا ثابتة'), cov[1]); } else if (!froze) hold('still', false);
+      /* still there a minute later is a new incident */
+      if (gone > 60) gone = 3; if (phone > 60) phone = 1; if (crowd > 60) crowd = 2; if (froze > 90) froze = 24;
     }, 1000);
     function close() {
-      done = true; clearInterval(beat); shut(stream); D.removeEventListener('fullscreenchange', fs); D.removeEventListener('keydown', keys, true); D.removeEventListener('click', clicks, true); D.removeEventListener('drop', stop, true); D.removeEventListener('dragover', stop, true); window.removeEventListener('beforeunload', leave);
+      done = true; clearInterval(beat); clearInterval(talk); if (desktop && window.tabshark.exam) window.tabshark.exam(false); shut(stream); D.removeEventListener('fullscreenchange', fs); D.removeEventListener('keydown', keys, true); D.removeEventListener('keyup', up, true); D.removeEventListener('contextmenu', stop, true); D.removeEventListener('copy', stop, true); D.removeEventListener('click', clicks, true); D.removeEventListener('drop', stop, true); D.removeEventListener('dragover', stop, true); window.removeEventListener('beforeunload', leave);
       if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
       if (AI) AI.allowed = wasAllowed; H.classList.remove('ts-exam'); w.remove(); c.remove(); try { sessionStorage.removeItem(KEY); } catch (e) { }
       if (app().closeCapture) app().closeCapture(); if (D.fullscreenElement) D.exitFullscreen().catch(function () { }); busy = false;
@@ -310,8 +365,8 @@
     var sending = false;
     async function finish() {
       if (sending || done) return; sending = true; send.innerHTML = '<p role="status">' + L('Sending your answers...', 'بنبعت إجاباتك...') + '</p>';
-      var j = await api('/attempt/submit', { attempt: a.attempt, answers: picked });
-      if (!j) { sending = false; ask(); return toast(why(null) + ' ' + L('Your answers are still here.', 'إجاباتك لسه موجودة.')); }
+      var j = await api('/attempt/submit', { attempt: a.attempt, run: a.run, answers: picked });
+      if (!j || j.error === 'slow_down') { sending = false; if (over) setTimeout(finish, 5000); ask(); return toast(why(null) + ' ' + L('Your answers are still here.', 'إجاباتك لسه موجودة.')); }
       close(); result(f, a, j);
     }
     try {
@@ -323,7 +378,7 @@
   function result(f, a, j) {
     if (!j.ok) { var x = dialog('<div class="tr-rd"><h2>' + esc(why(j)) + '</h2><div class="tr-foot"><button class="tr-p" type="button">' + L('Back to the shelf', 'ارجع للرف') + '</button></div></div>', ''); x.querySelector('button').onclick = function () { x.end(); back(); }; return; }
     var by = {}; a.questions.forEach(function (q) { by[q.id] = q; });
-    var line = j.review ? (j.passed ? L('Every answer is right. The month waits until a reviewer looks at the photos; you get an email with the decision.', 'كل إجاباتك صح. الشهر مستني مراجعة الصور، وهيوصلك إيميل بالقرار.') : L('A reviewer will look at the photos, and you get an email with the decision.', 'مراجع هيبص على الصور، وهيوصلك إيميل بالقرار.'))
+    var line = j.over ? L('The file was closed at the third incident. A reviewer will look at the photos, and you get an email with the decision.', 'الملف اتقفل عند المخالفة التالتة. مراجع هيبص على الصور، وهيوصلك إيميل بالقرار.') : j.kept ? L('Every answer is right. Your plan is not running now, so the month is kept for you and is added when it does.', 'كل إجاباتك صح. باقتك مش شغالة دلوقتي، فالشهر محفوظ لك وهيتضاف أول ما ترجع.') : j.review ? (j.passed ? L('Every answer is right. The month waits until a reviewer looks at the photos; you get an email with the decision.', 'كل إجاباتك صح. الشهر مستني مراجعة الصور، وهيوصلك إيميل بالقرار.') : L('A reviewer will look at the photos, and you get an email with the decision.', 'مراجع هيبص على الصور، وهيوصلك إيميل بالقرار.'))
       : j.finished ? L('That was the last one. Your account is now Pro, and your two gift links are on the shelf.', 'ده كان آخر ملف. حسابك بقى برو، واللينكين الهدية موجودين على الرف.')
       : j.month ? L('A month was added: your pass runs until ' + day(j.until) + '.', 'باقتك زادت شهر: شغالة لحد ' + day(j.until) + '.')
       : j.passed ? L('Every answer is right.', 'كل إجاباتك صح.') : L('Not all of them were right, so no month this time. The next file is open for you.', 'مش كلهم صح، فمفيش شهر المرة دي. الملف اللي بعده اتفتح لك.');
@@ -337,8 +392,8 @@
   var monthsAr = function (m) { return m === 1 ? 'شهر' : m === 6 ? 'ست شهور' : m + ' شهور'; };
   function giftsHtml(j) {
     return '<section class="tr-gifts"><h2>' + L('You finished all twenty', 'خلّصت العشرين كلهم') + '</h2><p>' + L('Two gifts to pass on. Each link works for two people, once each. A gift account has smaller daily limits, no API keys and no invites of its own.', 'هديتين توزّعهم. كل لينك لشخصين، مرة واحدة لكل شخص. حساب الهدية له ليميت يومي أقل، ومن غير مفاتيح API، ومش بيدعي حد.') + '</p><div class="tr-gg">' +
-      j.gifts.map(function (g, i) { return '<div><canvas data-gift="' + i + '" role="img" aria-label="' + esc(L(T(PN[g.plan]) + ' gift card, ' + g.months + ' months', 'بطاقة هدية ' + T(PN[g.plan]) + '، ' + monthsAr(g.months))) + '"></canvas><div class="tr-act"><button class="tr-p" type="button" data-save="' + i + '">' + L('Save the card', 'نزّل البطاقة') + '</button><button class="tr-s" type="button" data-copy="' + i + '">' + L('Copy the link', 'انسخ اللينك') + '</button></div><small>' + L(num(g.left) + ' of ' + num(g.seats) + ' places left. The link ends on ' + esc(day(g.until)) + '.', 'فاضل ' + num(g.left) + ' من ' + num(g.seats) + '. اللينك بينتهي يوم ' + esc(day(g.until)) + '.') + '</small></div>'; }).join('') +
-      '</div><div class="tr-cert"><label>' + L('Your name on the certificate', 'اسمك على الشهادة') + '<input type="text" maxlength="40" data-name></label><button class="tr-p" type="button" data-cert disabled>' + L('Save the certificate', 'نزّل الشهادة') + '</button></div></section>';
+      j.gifts.map(function (g, i) { return '<div><canvas data-gift="' + i + '" role="img" aria-label="' + esc(L(T(PN[g.plan]) + ' gift card, ' + g.months + ' months', 'بطاقة هدية ' + T(PN[g.plan]) + '، ' + monthsAr(g.months))) + '"></canvas><div class="tr-act"><button class="tr-p" type="button" data-save="' + i + '">' + L('Save the card', 'نزّل البطاقة') + '</button><button class="tr-s" type="button" data-copy="' + i + '">' + L('Copy the link', 'انسخ اللينك') + '</button>' + (g.over && g.left ? '<button class="tr-s" type="button" data-renew="' + g.plan + '">' + L('Get a new link', 'اعمل لينك جديد') + '</button>' : '') + '</div><small>' + (g.over ? L('This link has expired. ', 'اللينك ده انتهى. ') + (g.left ? L('A new one opens for the ' + num(g.left) + ' free places.', 'تقدر تعمل واحد جديد للأماكن الفاضية: ' + num(g.left) + '.') : '') : L(num(g.left) + ' of ' + num(g.seats) + ' places left. The link ends on ' + esc(day(g.until)) + '.', 'فاضل ' + num(g.left) + ' من ' + num(g.seats) + '. اللينك بينتهي يوم ' + esc(day(g.until)) + '.')) + '</small></div>'; }).join('') +
+      '</div>' + certHtml(j) + '</section>';
   }
   function down(cv, name) { cv.toBlob(function (b) { var u = URL.createObjectURL(b), a = D.createElement('a'); a.href = u; a.download = name; D.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(u); }, 5000); }, 'image/png'); }
   function pen(cv, W, H) {
@@ -366,22 +421,41 @@
     p.text(L('Valid until ' + day(g.until), 'صالحة لحد ' + day(g.until)), X, 686, 25, { c: '#C9D8F8', w: 400 });
     p.qr(g.url, qx, H - 70 - Q, Q);
   }
-  function certificate(name) {
+  /* one certificate, with a number and a code anyone can check at tabshark.cv/verify/certificate */
+  function certHtml(j) {
+    var c = j.certificate;
+    if (c && c.revoked) return '<div class="tr-cert"><p>' + L('Your certificate was cancelled after a review.', 'شهادتك اتلغت بعد مراجعة.') + '</p></div>';
+    if (c) return '<div class="tr-cert has"><canvas data-certv role="img" aria-label="' + esc(L('Certificate number ', 'شهادة رقم ') + c.code) + '"></canvas><div><p><b>' + L('Your certificate', 'شهادتك') + '</b><br><bdi dir="ltr">' + esc(c.code) + '</bdi></p><p>' + L('Anyone with the code or the number can see your name, the date and that it is valid.', 'أي حد معاه الكود أو الرقم يقدر يشوف اسمك والتاريخ وإنها سارية.') + '</p><div class="tr-act"><button class="tr-p" type="button" data-cert>' + L('Save the certificate', 'نزّل الشهادة') + '</button><button class="tr-s" type="button" data-certl>' + L('Copy the check link', 'انسخ لينك التحقق') + '</button></div></div></div>';
+    return '<div class="tr-cert">' + (j.card_name ? '<p>' + L('The certificate carries the name on your student application: ', 'الشهادة بتطلع بالاسم اللي في طلب الطلاب: ') + '<b>' + esc(j.card_name) + '</b></p>' : '<label>' + L('Your name on the certificate. It cannot be changed later.', 'اسمك على الشهادة. مش هيتغيّر بعد كده.') + '<input type="text" maxlength="60" data-name></label>') + '<button class="tr-p" type="button" data-issue' + (j.card_name ? '' : ' disabled') + '>' + L('Issue the certificate', 'طلّع الشهادة') + '</button></div>';
+  }
+  function certificate(x) {
+    var name = x.name;
     var cv = D.createElement('canvas'), W = 1600, H = 1130, p = pen(cv, W, H), c = p.c, M = W / 2;
     c.fillStyle = '#fff'; c.fillRect(0, 0, W, H); p.box(0, 0, W, 300, 0, '#0B1020'); c.save(); c.beginPath(); c.rect(0, 0, W, 300); c.clip(); p.dots('#fff', M, 150, 900); c.restore(); c.fillStyle = '#2E6BFF'; c.fillRect(0, 300, W, 14);
     p.text('TabShark', M, 128, 46, { ltr: 1, mid: 1 }); p.text(L('Certificate of completion', 'شهادة إتمام'), M, 232, p.rtl ? 92 : 72, { mid: 1, f: p.BIG, w: p.rtl ? 400 : 700 });
     p.text(L('This is to say that', 'نشهد إن'), M, 440, 36, { mid: 1, c: '#51607F', w: 400 }); p.text(name, M, 560, 88, { mid: 1, c: '#111A2E', max: W - 260 }); c.fillStyle = '#C9D8F8'; c.fillRect(M - 330, 596, 660, 3);
     p.text(L('solved all twenty files of the TabShark training library,', 'حل العشرين ملف في المكتبة العلمية من تابشارك،'), M, 690, 38, { mid: 1, c: '#111A2E' }); p.text(L('from the first ping to a full network investigation.', 'من أول بينج لحد تحقيق شبكة كامل.'), M, 750, 38, { mid: 1, c: '#111A2E' });
     for (var i = 0; i < 20; i++) p.box(M - 398 + i * 40, 820, 30, 30, 15, ['#2E6BFF', '#12A594', '#7C5CFF', '#FF7A3D', '#0EA5E9', '#E5487E'][i % 6]);
-    p.text(day(Date.now()), M, 960, 34, { mid: 1, c: '#111A2E' }); p.text('tabshark.cv', M, 1016, 30, { mid: 1, ltr: 1, c: '#51607F', w: 400 });
+    p.text(day(x.issued), M, 930, 34, { mid: 1, c: '#111A2E' }); p.text(x.code, M, 990, 34, { mid: 1, ltr: 1, c: '#111A2E' }); p.text(L('Check it: scan the code, or tabshark.cv/verify/certificate', 'للتحقق: امسح الكود أو افتح tabshark.cv/verify/certificate'), M, 1046, 26, { mid: 1, c: '#51607F', w: 400 });
+    p.qr(x.url, p.rtl ? 70 : W - 70 - 210, H - 70 - 210, 210);
     return cv;
   }
   function gifts(j) {
     var paint = function () { root.querySelectorAll('[data-gift]').forEach(function (cv) { giftCard(cv, j.gifts[+cv.getAttribute('data-gift')]); }); };
     paint(); if (D.fonts && D.fonts.load) Promise.all([D.fonts.load('700 40px RB', 'هa'), D.fonts.load('400 40px RB', 'هa'), D.fonts.load('400 40px Khalaya', 'ه')]).then(paint, function () { });
     root.querySelectorAll('[data-save]').forEach(function (b) { b.onclick = function () { var g = j.gifts[+b.getAttribute('data-save')]; down(root.querySelector('[data-gift="' + b.getAttribute('data-save') + '"]'), 'tabshark-gift-' + (g.plan === 'pro' ? 'pro' : 'plus') + '.png'); }; });
-    root.querySelectorAll('[data-copy]').forEach(function (b) { b.onclick = function () { var u = j.gifts[+b.getAttribute('data-copy')].url, ok = function () { b.textContent = L('Copied', 'اتنسخ'); setTimeout(function () { b.textContent = L('Copy the link', 'انسخ اللينك'); }, 2000); }; if (desktop) window.tabshark.copyText(u).then(ok); else navigator.clipboard.writeText(u).then(ok, function () { toast(u); }); }; });
-    var n = root.querySelector('[data-name]'), s = root.querySelector('[data-cert]'); n.oninput = function () { s.disabled = n.value.trim().length < 2; }; s.onclick = function () { down(certificate(n.value.trim()), 'tabshark-certificate.png'); };
+    var copy = function (b, u, name) { var ok = function () { b.textContent = L('Copied', 'اتنسخ'); setTimeout(function () { b.textContent = name; }, 2000); }; if (desktop) window.tabshark.copyText(u).then(ok); else navigator.clipboard.writeText(u).then(ok, function () { toast(u); }); };
+    root.querySelectorAll('[data-copy]').forEach(function (b) { var g = j.gifts[+b.getAttribute('data-copy')]; b.disabled = !!g.over; b.onclick = function () { copy(b, g.url, L('Copy the link', 'انسخ اللينك')); }; });
+    root.querySelectorAll('[data-renew]').forEach(function (b) { b.onclick = async function () { b.disabled = true; var r = await api('/gift', { plan: b.getAttribute('data-renew') }); if (r && r.ok) return shelf(); b.disabled = false; toast(r && r.error === 'gift_full' ? L('Both places are taken.', 'المكانين اتاخدوا.') : why(r)); }; });
+    var q = function (x) { return root.querySelector(x); }, n = q('[data-name]'), is = q('[data-issue]'), x = j.certificate;
+    if (n) n.oninput = function () { is.disabled = n.value.trim().length < 2; };
+    if (is) is.onclick = async function () { is.disabled = true; var r = await api('/certificate', { name: n ? n.value.trim() : '' }); if (r && r.ok) return shelf(); is.disabled = false; toast(why(r)); };
+    if (x && !x.revoked) {
+      var show = function () { var a = certificate(x), b = q('[data-certv]'); if (!b) return; b.width = a.width; b.height = a.height; b.getContext('2d').drawImage(a, 0, 0); };
+      show(); if (D.fonts && D.fonts.load) Promise.all([D.fonts.load('700 40px RB', 'هa'), D.fonts.load('400 40px Khalaya', 'ه')]).then(show, function () { });
+      q('[data-cert]').onclick = function () { down(certificate(x), 'tabshark-certificate-' + x.code + '.png'); };
+      q('[data-certl]').onclick = function () { copy(this, x.url, L('Copy the check link', 'انسخ لينك التحقق')); };
+    }
   }
 
   /* ---- where it lives ---- */

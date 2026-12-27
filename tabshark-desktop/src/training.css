@@ -74,3 +74,7 @@ html[lang=en] .tr-hero h1{font-family:"RB",sans-serif;font-weight:700;line-heigh
 html.ts-exam #topbar .actions,html.ts-exam #btn-ai,html.ts-exam #asst,html.ts-exam #asst-hi,html.ts-exam #xb-pcap,html.ts-exam #xb-csv,html.ts-exam [data-tool="saveview"],html.ts-exam #ts79-lang,html.ts-exam .ts-hdr,html.ts-exam .ts-ftr,html.ts-exam #ts-kit,html.ts-exam #ts-plan-card{display:none!important}
 @media (max-width:900px){.tr-path{grid-template-columns:repeat(10,1fr);row-gap:14px}.tr-path li:nth-child(11):before{display:none}.tr-deal{grid-template-columns:1fr}.tr-cam{grid-template-columns:1fr}}
 @media (prefers-reduced-motion:reduce){.tr-card{transition:none}.tr-card:hover{transform:none}}
+
+.tr-win .tr-st{font:700 13px/1 "RB",sans-serif}.tr-win .tr-st:not(:empty){background:#FFC53D;color:#3D2A00;border-radius:999px;padding:6px 10px}
+.tr-cert p{margin:0}.tr-cert.has{display:grid;grid-template-columns:minmax(260px,1.2fr) 1fr;align-items:center;gap:22px}.tr-cert.has>div{display:grid;gap:12px}.tr-cert.has bdi{font-size:20px;font-weight:700}.tr-cert canvas{display:block;width:100%;height:auto;border-radius:14px;box-shadow:0 18px 40px rgba(61,42,0,.18)}
+@media(max-width:760px){.tr-cert.has{grid-template-columns:1fr}}

@@ -2209,6 +2209,15 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   /* the training library: the shelf, a file's guide, notes, and an attempt */
   function training(p, b) { return planToken().then(function (t) { return t ? planCall('/v1/training' + p, b, 45000) : { ok: false, error: 'unauthorized' }; }, function () { return null; }); }
   function askAssistant(b) { return planCall('/v1/app/ai', b, 45000); }
+  /* the students' app: where the application stands, and the personal link to its form */
+  function student(p, b) { return planCall('/v1/student/' + p, b, 20000); }
+  /* one page of a booklet, as an address the page can show; the site checks the plan for each account */
+  async function libraryPage(p) {
+    var tk = await planToken(); if (!tk) throw fail('Sign in', 'nosession');
+    var r = await window.fetch('https://tabshark.cv/library/page/' + p, { headers: devicePair({ Authorization: 'Bearer ' + tk }), cache: 'no-store' });
+    if (!r.ok) throw fail('library', String(r.status));
+    return URL.createObjectURL(await r.blob());
+  }
   async function entitlements() {
     var tk;
     try { tk = await planToken(); } catch (e) { return null; } /* signed out: no plan to read */
@@ -2220,7 +2229,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!res.ok) throw fail('Could not read your plan right now.', String(res.status));
     return res.json();
   }
-  window.TabSharkAccount = { entitlements: entitlements, askAssistant: askAssistant, training: training, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { entitlements: entitlements, words: t, student: student, libraryPage: libraryPage, askAssistant: askAssistant, training: training, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

@@ -1,0 +1,25 @@
+'use strict';
+const test = require('node:test'), assert = require('node:assert/strict'), fs = require('fs'), path = require('path'), { execFileSync } = require('child_process');
+const R = path.resolve(__dirname, '..'), read = (f) => fs.readFileSync(path.join(R, f), 'utf8'), list = (d) => fs.readdirSync(path.join(R, d));
+const D = require('../src/js/data.js');
+
+test('every script parses', () => { for (const f of [...list('src/js').map((x) => 'src/js/' + x), ...list('engine-extra').filter((x) => /js$/.test(x)).map((x) => 'engine-extra/' + x), 'main.js', 'preload.js']) execFileSync(process.execPath, ['--check', path.join(R, f)]); });
+test('every file the page names is there', () => { for (const m of read('src/index.html').matchAll(/(?:src|href)="([^"]+)"/g)) assert.ok(fs.existsSync(path.join(R, 'src', m[1])), m[1]); });
+test('the analyzer copy has the two additions and the hooks this app uses', () => {
+  const h = read('src/engine/index.html'); assert.match(h, /students\.css/); assert.match(h, /students\.js/);
+  assert.match(read('src/engine/training.js'), /TabSharkHost/); for (const k of ['student', 'libraryPage', 'words', 'askAssistant', 'training', 'workerCall']) assert.match(read('src/engine/account.js'), new RegExp('TabSharkAccount = \\{.*\\b' + k + ': '));
+});
+test('questions always have one right answer and no repeats', () => {
+  for (const t of Object.keys(D.make)) for (let s = 0; s < 1500; s++) { const q = D.make[t](D.random(s * 7919 + 1)); assert.ok(q.a >= 0 && q.a < q.o.length, t); assert.equal(new Set(q.o.map(String)).size, q.o.length, t); assert.ok(Array.isArray(q.o[0]) || q.o.length === 4, t); assert.ok(q.q[0] && q.q[1] && q.why[0] && q.why[1]); }
+});
+test('subnet answers agree with a second way of counting', () => {
+  const num = (x) => x.split('.').reduce((a, b) => a * 256 + +b, 0); let seen = 0;
+  for (let s = 0; s < 4000; s++) { const q = D.make.subnet(D.random(s)), m = /network address of ([\d.]+)\/(\d+)/.exec(q.q[0]), b = /broadcast address of ([\d.]+)\/(\d+)/.exec(q.q[0]), y = /^Are ([\d.]+)\/(\d+) and ([\d.]+)/.exec(q.q[0]), z = (p) => 2 ** (32 - p);
+    if (m) { assert.equal(num(q.o[q.a]), Math.floor(num(m[1]) / z(m[2])) * z(m[2])); seen++; } if (b) { assert.equal(num(q.o[q.a]), num(b[1]) + z(b[2]) - 1); seen++; } if (y) { assert.equal(q.a === 0, Math.floor(num(y[1]) / z(y[2])) === Math.floor(num(y[3]) / z(y[2]))); assert.notEqual(y[1], y[3]); seen++; } }
+  assert.ok(seen > 1500);
+});
+test('the challenge of a day is the same everywhere, and has ten different questions', () => { const a = D.set('all', 10, 20270101), b = D.set('all', 10, 20270101); assert.deepEqual(a, b); assert.equal(new Set(a.map((q) => q.q[0] + (q.hex || ''))).size, 10); });
+test('cards and filters are complete in both languages', () => { for (const c of D.cards) { assert.equal(c.length, 5); assert.ok(D.decks[c[0]]); c.forEach((x) => assert.ok(x)); } for (const f of D.filters) assert.equal(f.length, 4); });
+test('pages only reach TabShark and its sign-in', () => { const m = read('main.js'); for (const h of m.match(/https:\/\/[a-z0-9.-]+/g)) assert.match(h, /tabshark\.cv$|googleapis\.com$/); assert.match(m, /enableSandbox/); assert.match(m, /contextIsolation: true/); assert.match(m, /nodeIntegration: false/); });
+test('light only', () => { assert.doesNotMatch(read('src/css/app.css') + read('src/css/pages.css'), /prefers-color-scheme/); });
+test('the Store package has its own identity', () => { const { prepareStore } = require('../scripts/prepare-store.js'), p = prepareStore(JSON.parse(read('package.json'))); assert.equal(p.build.appx.identityName, 'sarmad.eg.TabSharkStudents'); assert.equal(p.build.appx.publisher, 'CN=CDF97DF2-E0EE-4A3C-A2C7-45354751C35D'); assert.throws(() => prepareStore(JSON.parse(read('package.json')), 'bad name')); });

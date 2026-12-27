@@ -1,0 +1,45 @@
+{
+  "name": "tabshark-students",
+  "productName": "TabShark Students",
+  "version": "1.0.0",
+  "description": "TabShark for students: the packet analyzer, the training files, the library and practice in one app.",
+  "main": "main.js",
+  "author": "Khaled Ahmed Abdel Razek",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "engine": "node scripts/build-engine.js",
+    "start": "npm run engine && electron .",
+    "dist:win": "npm run engine && electron-builder --win nsis --x64 --publish never",
+    "test": "npm run engine && node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.khaledahmed.tabshark.students",
+    "productName": "TabShark Students",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "src/**/*", "build/icon.png", "package.json"],
+    "win": { "target": ["nsis"], "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerSidebar": "build/installerSidebar.bmp",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "TabShark Students",
+      "runAfterFinish": true,
+      "artifactName": "TabShark-Students-Setup.${ext}",
+      "unicode": true,
+      "multiLanguageInstaller": true,
+      "installerLanguages": ["en_US", "ar_SA"]
+    }
+  }
+}

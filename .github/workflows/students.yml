@@ -1,0 +1,59 @@
+name: Build TabShark Students (Windows)
+
+# The students' app: the setup exe the site offers and the package for Microsoft Store.
+# Both are published under one fixed release, "students", so the site's links never change.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+        working-directory: tabshark-students
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - name: Tests
+        run: npm test
+      - name: Real Electron smoke (sandboxed)
+        run: npx electron tests/smoke.cjs
+      - name: Setup installer
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npx electron-builder --win nsis --x64 --publish never
+      - name: Store package
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          node scripts/prepare-store.js
+          npx electron-builder --win appx --x64 --publish never
+      - name: Checksums and version
+        run: |
+          mkdir -p out
+          cp dist/TabShark-Students-Setup.exe dist/TabShark-Students-Store.appx out/
+          cd out
+          sha256sum TabShark-Students-Setup.exe TabShark-Students-Store.appx | sed 's/ \*/  /' > SHA256SUMS.txt
+          node -e "const c=require('crypto'),f=require('fs'),b=f.readFileSync('TabShark-Students-Setup.exe');f.writeFileSync('students.json',JSON.stringify({version:require('../package.json').version,file:'TabShark-Students-Setup.exe',size:b.length,sha256:c.createHash('sha256').update(b).digest('hex')}))"
+          cat SHA256SUMS.txt students.json
+      - uses: actions/upload-artifact@v5
+        with:
+          name: students
+          path: tabshark-students/out/*
+          if-no-files-found: error
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # never latest: the site's /downloads.json follows the latest release, and that one is TabShark Desktop
+          gh release view students >/dev/null 2>&1 || gh release create students --title "TabShark Students" --notes "The Windows app for students. The newest build is always here." --latest=false
+          gh release upload students out/* --clobber

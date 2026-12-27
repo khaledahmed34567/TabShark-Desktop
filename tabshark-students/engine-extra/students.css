@@ -1,0 +1,10 @@
+/* the analyzer inside TabShark Students: what the app around it already has is not shown twice */
+html.students :is(#btn-training,#btn-dl-win,#btn-contact,#btn-info,#btn-info2,#xb-community,#xb-theme,#xb-profile,#btn-lang,#ts-plan,#ts-planbox,#btn-home,.brand,#xb-account){display:none!important}
+html.students{--blue:#2563EB}
+html.students #empty{background-color:#FAF7F2;background-image:linear-gradient(rgba(38,35,53,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(38,35,53,.055) 1px,transparent 1px);background-size:44px 44px}
+html.students .drop-target{border:2px solid #262335!important;border-radius:0!important;background:#fff!important;box-shadow:8px 8px 0 #262335!important}
+/* the window a training file is solved in */
+html .tr-dlg,html .tr-win,html .tr-cover{--i:#262335;--m:#5A5668;--b:#2563EB;--l:#DDD6CA;--g:#FAF7F2;--n:#262335}
+.tr-dlg .tr-box,.tr-win{border-radius:0!important;border:2px solid #262335;box-shadow:9px 9px 0 #2563EB!important}
+.tr-dlg button,.tr-win button,.tr-cover button,.tr-dlg .tr-rules li,.tr-dlg .tr-cam video,.tr-win label,.tr-win textarea,.tr-dlg textarea,.tr-win video{border-radius:0!important}
+.tr-dlg .tr-rules li{background:#F3EEE5}

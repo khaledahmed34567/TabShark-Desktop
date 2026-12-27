@@ -1,9 +1,10 @@
 'use strict';
 /* TabShark Students: main process. One window, its pages served from inside the app on app://students, a short
    list of things a page may ask for, and everything else refused. */
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, clipboard, protocol, session } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, clipboard, protocol, session, desktopCapturer, screen, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
+const takeShot = require('./exam-shot')({ desktopCapturer, screen, systemPreferences });
 
 const ORIGIN = 'app://students';
 const ROOT = path.join(__dirname, 'src');
@@ -56,9 +57,12 @@ function bridge() {
   on('version', () => ({ version: app.getVersion(), store: !!process.windowsStore }));
   on('attention', () => { if (win && !win.isFocused()) win.flashFrame(true); return true; });
   /* while a file is being solved: on top of everything and out of screenshots */
+  let solving = false;
+  on('exam-shot', () => takeShot(win, solving));
   on('exam', (e, yes) => {
+    solving = !!yes;
     win.setContentProtection(!!yes); win.setAlwaysOnTop(!!yes, 'screen-saver');
-    if (yes) e.sender.once('did-start-navigation', () => { if (win && !win.isDestroyed()) { win.setContentProtection(false); win.setAlwaysOnTop(false); } });
+    if (yes) e.sender.once('did-start-navigation', () => { if (win && !win.isDestroyed()) { solving = false; win.setContentProtection(false); win.setAlwaysOnTop(false); } });
     return true;
   });
   ipcMain.on('set-language', (e, v) => { if (ours(e) && (v === 'ar' || v === 'en')) lang = v; });

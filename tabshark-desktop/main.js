@@ -1,11 +1,12 @@
 'use strict';
 /* TabShark desktop: main process.
    Window, native file dialog, file association (.pcap / .pcapng / .cap), menu. */
-const { app, BrowserWindow, Menu, dialog, ipcMain, shell, clipboard } = require('electron');
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell, clipboard, desktopCapturer, screen, systemPreferences } = require('electron');
 const path = require('path');
 const fs = require('fs/promises');
 const fsSync = require('fs');
 const { enforceStoreStartup } = require('./store-startup');
+const takeShot = require('./exam-shot')({ desktopCapturer, screen, systemPreferences });
 
 const CAPTURE_RE = /\.(pcap|pcapng|cap)$/i;
 const MAX_BYTES = 1.5 * 1024 * 1024 * 1024; /* the page reads the whole file into memory */
@@ -85,11 +86,14 @@ async function sendFile(filePath) {
 /* the copy button on the in-app account page: the page has no Node access, so it asks here */
 ipcMain.handle('copy-text', (_e, text) => { clipboard.writeText(String(text == null ? '' : text).slice(0, 4096)); return true; });
 
+const inExam = new WeakSet();
+ipcMain.handle('exam-shot', (e) => { const win = BrowserWindow.fromWebContents(e.sender); return takeShot(win, !!win && inExam.has(win)); });
 ipcMain.handle('exam', (e, on) => {
   const win = BrowserWindow.fromWebContents(e.sender); if (!win) return false;
+  if (on) inExam.add(win); else inExam.delete(win);
   win.setContentProtection(!!on); win.setAlwaysOnTop(!!on, 'screen-saver');
   /* a page that is reloaded in the middle starts from an ordinary window again */
-  if (on) e.sender.once('did-start-navigation', () => { if (!win.isDestroyed()) { win.setContentProtection(false); win.setAlwaysOnTop(false); } });
+  if (on) e.sender.once('did-start-navigation', () => { if (!win.isDestroyed()) { inExam.delete(win); win.setContentProtection(false); win.setAlwaysOnTop(false); } });
   return true;
 });
 ipcMain.handle('open-external', (_e, url) => {

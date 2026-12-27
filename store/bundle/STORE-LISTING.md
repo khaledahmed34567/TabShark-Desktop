@@ -29,7 +29,7 @@ TabShark Students puts a packet analyzer and a practice course in one Windows ap
 
 Open your own .pcap and .pcapng files, filter them, follow a conversation and read any packet byte by byte. The files are read on your computer.
 
-Twenty training files start from a first ping and end with a full investigation. They open one after the other, and each has a guide and a place for your notes. Solving a file is full screen with the camera on, and the pictures are reviewed before the certificate is given.
+Twenty training files start from a first ping and end with a full investigation. They open one after the other, and each has a guide and a place for your notes. Solving a file is full screen with the camera on, a picture of the screen goes with each camera photo, and the pictures are reviewed before the certificate is given.
 
 Every day there are ten questions on subnets, ports, TCP flags and reading bytes, and every answer is explained.
 
@@ -60,7 +60,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 
 افتح ملفات ‎.pcap‎ و‎.pcapng‎ بتاعتك، وصفّيها، وتابع أي محادثة، واقرا أي حزمة بايت بايت. الملفات بتتقري على جهازك.
 
-عشرين ملف تدريب، من أول ping لحد تحقيق كامل. بيفتحوا بالترتيب، ومع كل ملف شرح ومكان لملاحظاتك. الحل بشاشة كاملة والكاميرا شغالة، والصور بتتراجع قبل ما الشهادة تطلع.
+عشرين ملف تدريب، من أول ping لحد تحقيق كامل. بيفتحوا بالترتيب، ومع كل ملف شرح ومكان لملاحظاتك. الحل بشاشة كاملة والكاميرا شغالة، ومع كل صورة من الكاميرا صورة للشاشة، والصور بتتراجع قبل ما الشهادة تطلع.
 
 وكل يوم عشر أسئلة عن الشبكات الفرعية والمنافذ وأعلام TCP وقراية البايتات، ومع كل إجابة شرحها.
 
@@ -83,7 +83,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 
 ### Notes for certification
 
-> The app opens only for accounts with an approved student plan. Use the test account given in this submission. Internet access is required to sign in. The camera is used only while a training file is being solved, after the user agrees; everything else works without a camera. The video is checked on the device and is not sent. A few still pictures are sent for the integrity review of the exam. An AI model on TabShark's own hosting writes a note on each one for the human reviewer. A clear note opens a review and emails the student; a person decides. The pictures are deleted after 3 days, and the privacy policy describes this. runFullTrust is needed because this is an Electron desktop app. Layth sends the student's question to an outside AI provider to answer it.
+> The app opens only for accounts with an approved student plan. Use the test account given in this submission. Internet access is required to sign in. The camera is used only while a training file is being solved, after the user agrees; everything else works without a camera. The video is checked on the device and is not sent. A few still pictures, each with a picture of the screen at that moment, are sent for the integrity review of the exam. The screen is never captured outside a training file. An AI model on TabShark's own hosting writes a note on them for the human reviewer. A clear note opens a review and emails the student; a person decides. The pictures are deleted after 3 days, and the privacy policy describes this. runFullTrust is needed because this is an Electron desktop app. Layth sends the student's question to an outside AI provider to answer it.
 
 Add the test account's email and password in Partner Center only, never in this repository.
 
@@ -93,7 +93,7 @@ Add the test account's email and password in Partner Center only, never in this 
 |---|---|
 | Package | `TabShark-Store.appx` |
 | Identity | `sarmad.eg.TabShark` |
-| Version | 1.6.2.0 |
+| Version | 1.6.3.0 |
 
 Leave the rest of the listing as it is and replace "What's new":
 

@@ -193,16 +193,16 @@
     var k = Math.max(480 / w, 360 / h); c.drawImage(video, (480 - w * k) / 2, (360 - h * k) / 2, w * k, h * k); return true;
   }
   /* a live camera never gives the same picture twice: how much changed since the last look, as a yes or no */
-  var before = null;
+  var before = null, glow = 255;
   function still() {
-    var d = pad.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, 480, 360).data, now = new Uint8Array(4800), sum = 0;
-    for (var i = 0; i < 4800; i++) { now[i] = d[i * 144 + 1]; if (before) sum += Math.abs(now[i] - before[i]); }
-    var same = !!before && sum < 48; before = now; return same;
+    var d = pad.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, 480, 360).data, now = new Uint8Array(4800), sum = 0, lit = 0;
+    for (var i = 0; i < 4800; i++) { now[i] = d[i * 144 + 1]; lit += now[i]; if (before) sum += Math.abs(now[i] - before[i]); }
+    var same = !!before && sum < 48; before = now; glow = lit / 4800; return same;
   }
   /* who and what is in the picture; null when there was no picture to look at */
   function look(video) {
     if (!eye || !frame(video)) return null;
-    var r = { person: false, phone: false, people: false, still: still() }, seen = [];
+    var r = { person: false, phone: false, people: false, still: still(), dark: glow < 24 }, seen = [];
     eye.detect(pad).detections.forEach(function (d) { var c = d.categories[0]; if (c.categoryName === 'person' && c.score > 0.35) { r.person = true; if (c.score > 0.55) seen.push(d.boundingBox); } if (c.categoryName === 'cell phone' && c.score > 0.42) r.phone = true; });
     /* two people: two clear outlines, neither tiny nor mostly the same place as the other */
     seen = seen.filter(function (b) { return b.width * b.height > pad.width * pad.height * 0.05; });
@@ -223,6 +223,32 @@
     return get({ deviceId: { exact: real.deviceId } });
   }
   function screens() { try { return !!window.screen.isExtended; } catch (e) { return false; } }
+  /* While a side panel or an assistant is reading the tab, "full screen" fills the tab only and the panel stays beside
+     the file. The page is then a different shape from the screen. A laptop's camera notch makes it a little wider. */
+  function whole() { var W = window.screen.width, H = window.screen.height; if (!W || !H || !innerWidth || !innerHeight) return true; var k = (innerWidth / innerHeight) / (W / H); return k > 0.985 && k < 1.06; }
+  /* The student's own screen, for the reviewer. On the site the browser asks first and only the whole screen will do;
+     the desktop app takes the picture itself. */
+  var sheet = D.createElement('canvas');
+  async function shareScreen() {
+    var M = navigator.mediaDevices; if (!M || !M.getDisplayMedia) throw new Error('none');
+    var s = await M.getDisplayMedia({ audio: false, video: { displaySurface: 'monitor', frameRate: { ideal: 5 } }, monitorTypeSurfaces: 'include', selfBrowserSurface: 'exclude', surfaceSwitching: 'exclude' });
+    var x = s.getVideoTracks()[0].getSettings(), W = window.screen, k = x.width && x.height ? (x.width / x.height) / (W.width / W.height) : 1;
+    /* a browser that does not name what was shared is judged by the shape of the picture */
+    if (x.displaySurface ? x.displaySurface !== 'monitor' : Math.abs(k - 1) > 0.02) { shut(s); var e = new Error('part'); e.name = 'NotWhole'; throw e; }
+    var v = D.createElement('video'); v.muted = true; v.playsInline = true; v.srcObject = s; v.play().catch(function () { });
+    return { stream: s, video: v };
+  }
+  async function screenshot(scr) {
+    try {
+      if (desktop) return window.tabshark.screenshot ? String(await window.tabshark.screenshot() || '') : '';
+      if (!scr || scr.stream.getVideoTracks()[0].readyState !== 'live') return '';
+      var src = scr.video, pic = null, wait = function (p) { return Promise.race([p, new Promise(function (ok) { setTimeout(ok, 1200); })]); };
+      if (window.ImageCapture) try { pic = await wait(new window.ImageCapture(scr.stream.getVideoTracks()[0]).grabFrame()); } catch (e) { }
+      var w = pic ? pic.width : src.videoWidth, h = pic ? pic.height : src.videoHeight; if (!w || !h) return '';
+      var k = Math.min(1, 1280 / w); sheet.width = Math.round(w * k); sheet.height = Math.round(h * k); sheet.getContext('2d').drawImage(pic || src, 0, 0, sheet.width, sheet.height);
+      var q = 0.65, s; do { s = sheet.toDataURL('image/jpeg', q); q -= 0.15; } while (s.length > 350000 && q > 0.1); return s.length > 350000 ? '' : s;
+    } catch (e) { return ''; }
+  }
   function shut(stream) { if (stream) stream.getTracks().forEach(function (t) { t.onended = null; t.stop(); }); }
   /* the browser can be told by the site's own settings to refuse the camera; asking would only fail without a prompt */
   function barred() { var p = D.permissionsPolicy || D.featurePolicy; try { return !desktop && !!p && !p.allowsFeature('camera'); } catch (e) { return false; } }
@@ -232,18 +258,18 @@
     if (busy) return; busy = true;
     var f = await api('/' + n);
     if (!f || !f.ok || !f.may.ok) { busy = false; return toast(why(f && f.ok ? { error: f.may.reason } : f)); }
-    var stream = null, timer = 0, started = false; fetchCheck().catch(function () { });
+    var stream = null, scr = null, timer = 0, started = false; fetchCheck().catch(function () { });
     var d = dialog('<button class="tr-x" type="button" aria-label="' + L('Close', 'اقفل') + '">×</button><div class="tr-rd"><h2>' + esc(T(f.title)) + '</h2><p class="tr-meta">' + (f.may.open ? L('This file is already open. You go back to the same questions, and the time kept running.', 'الملف ده مفتوح خلاص. هترجع لنفس الأسئلة، والوقت كان ماشي.') : L('Read this before you open it. The file opens once.', 'اقرا ده قبل ما تفتحه. الملف بيفتح مرة واحدة.')) + '</p>' +
       '<ul class="tr-rules"><li><b>' + L('The camera stays on until you send your answers', 'الكاميرا شغالة لحد ما تبعت إجاباتك') + '</b>' + L('The picture is checked on this device and no video is recorded. A few photos are also taken at random times for the reviewer, up to 5. Before the reviewer, an AI model on our hosting service looks at each photo and writes them a note. When it clearly sees a phone, another person or an empty chair, a review opens and you get an email.', 'الصورة بتتفحص على جهازك ومفيش فيديو بيتسجل. وكمان بتتاخد كام صورة في أوقات عشوائية للمراجع، بحد أقصى 5. وقبل المراجع، ذكاء اصطناعي على خدمة الاستضافة بتاعتنا بيبص على كل صورة ويكتب له ملاحظة. ولو شاف بوضوح موبايل أو شخص تاني أو مكانك فاضي، بتتفتح مراجعة وبيوصلك إيميل.') + '</li>' +
-      '<li><b>' + L('What counts as an incident', 'إيه اللي بيتحسب مخالفة') + '</b>' + L('Leaving the camera, a phone or another person in view, a camera that stops or shows a still picture, a second screen, the screenshot key, leaving full screen, another window, or opening the file in two places. A photo goes to a TabShark reviewer, and you get an email.', 'لو سبت الكاميرا، أو ظهر موبايل أو شخص تاني، أو الكاميرا وقفت أو صورتها ثابتة، أو وصّلت شاشة تانية، أو دوست زرار تصوير الشاشة، أو خرجت من ملء الشاشة، أو رحت لنافذة تانية، أو فتحت الملف في مكانين. بتروح صورة لمراجع في تابشارك، وبيوصلك إيميل.') + '</li><li><b>' + L('The third incident closes the file', 'المخالفة التالتة بتقفل الملف') + '</b>' + L('What you answered by then is sent as it is, and the file does not open again unless the reviewer allows it.', 'اللي جاوبته لحد وقتها بيتبعت زي ما هو، والملف مش بيفتح تاني إلا لو المراجع سمح.') + '</li>' +
+      '<li><b>' + L('A picture of your screen goes with each photo', 'صورة لشاشتك بتروح مع كل صورة') + '</b>' + L('The whole screen, as it is at that moment. Close your messages and anything private first. The same AI model looks at it for another program, a chat or an assistant, and writes a note. No video of the screen is recorded.', 'الشاشة كلها زي ما هي في اللحظة دي. اقفل رسايلك وأي حاجة خاصة الأول. نفس الذكاء الاصطناعي بيبص عليها يشوف فيه برنامج تاني أو شات أو مساعد، ويكتب ملاحظة. مفيش فيديو للشاشة بيتسجل.') + '</li><li><b>' + L('What counts as an incident', 'إيه اللي بيتحسب مخالفة') + '</b>' + L('Leaving the camera, a phone or another person in view, a camera that stops or shows a still picture, a second screen, a side panel or an assistant beside the file, the screenshot key, leaving full screen, another window, or opening the file in two places. A photo goes to a TabShark reviewer, and you get an email.', 'لو سبت الكاميرا، أو ظهر موبايل أو شخص تاني، أو الكاميرا وقفت أو صورتها ثابتة، أو وصّلت شاشة تانية، أو فتحت لوحة جانبية أو مساعد جنب الملف، أو دوست زرار تصوير الشاشة، أو خرجت من ملء الشاشة، أو رحت لنافذة تانية، أو فتحت الملف في مكانين. بتروح صورة لمراجع في تابشارك، وبيوصلك إيميل.') + '</li><li><b>' + L('The third incident closes the file', 'المخالفة التالتة بتقفل الملف') + '</b>' + L('What you answered by then is sent as it is, and the file does not open again unless the reviewer allows it.', 'اللي جاوبته لحد وقتها بيتبعت زي ما هو، والملف مش بيفتح تاني إلا لو المراجع سمح.') + '</li>' +
       '<li><b>' + L('Your rights', 'حقك') + '</b>' + L('A person decides, not the check and not the AI. You can see your photos and appeal from the link in the email. Photos are deleted after 3 days.', 'القرار لإنسان، مش للفحص ولا للذكاء الاصطناعي. تقدر تشوف صورك وتتظلم من اللينك اللي في الإيميل. الصور بتتمسح بعد 3 أيام.') + '</li></ul>' +
-      '<label class="tr-ok"><input type="checkbox" data-agree><span>' + L('I agree to the camera check, and that photos of me are looked at by the AI model and the reviewer in these cases and at random times.', 'موافق على فحص الكاميرا، وإن صور ليا يشوفها الذكاء الاصطناعي والمراجع في الحالات دي وفي أوقات عشوائية.') + '</span></label>' +
-      '<div class="tr-cam" hidden><video muted playsinline autoplay></video><ul class="tr-chk"><li data-c="cam">' + L('The camera is on', 'الكاميرا شغالة') + '</li><li data-c="eye"><span>' + L('The check is ready', 'الفحص جاهز') + '</span></li><li data-c="you">' + L('You are in the picture', 'إنت ظاهر في الصورة') + '</li><li data-c="phone">' + L('No phone in view', 'مفيش موبايل ظاهر') + '</li><li data-c="alone">' + L('Nobody else in view', 'مفيش حد تاني ظاهر') + '</li><li data-c="one">' + L('Only one screen', 'شاشة واحدة بس') + '</li></ul></div><p class="tr-tip" role="status" hidden></p><p class="tr-err" role="alert" hidden></p>' +
+      '<label class="tr-ok"><input type="checkbox" data-agree><span>' + L('I agree to the camera check, and that photos of me and pictures of my screen are looked at by the AI model and the reviewer in these cases and at random times.', 'موافق على فحص الكاميرا، وإن صور ليا ولشاشتي يشوفها الذكاء الاصطناعي والمراجع في الحالات دي وفي أوقات عشوائية.') + '</span></label>' +
+      '<div class="tr-cam" hidden><video muted playsinline autoplay></video><ul class="tr-chk"><li data-c="cam">' + L('The camera is on', 'الكاميرا شغالة') + '</li><li data-c="eye"><span>' + L('The check is ready', 'الفحص جاهز') + '</span></li><li data-c="you">' + L('You are in the picture', 'إنت ظاهر في الصورة') + '</li><li data-c="phone">' + L('No phone in view', 'مفيش موبايل ظاهر') + '</li><li data-c="alone">' + L('Nobody else in view', 'مفيش حد تاني ظاهر') + '</li><li data-c="one">' + L('Only one screen', 'شاشة واحدة بس') + '</li><li data-c="scr">' + L('Your screen is shared', 'شاشتك متشاركة') + '</li></ul></div><p class="tr-tip" role="status" hidden></p><p class="tr-err" role="alert" hidden></p>' +
       '<div class="tr-foot"><button class="tr-p" type="button" data-cam disabled>' + L('Turn the camera on', 'شغّل الكاميرا') + '</button><button class="tr-p" type="button" data-start hidden disabled>' + L('Start in full screen', 'ابدأ بملء الشاشة') + '</button></div></div>', T(f.title));
     var q = function (s) { return d.querySelector(s); }, err = q('.tr-err'), v = q('video'), bc = q('[data-cam]'), bs = q('[data-start]'), agree = q('[data-agree]');
     var tick = function (k, on) { q('[data-c=' + k + ']').className = on ? 'y' : ''; };
     var fail = function (t) { err.hidden = false; err.textContent = t; };
-    d.onend = function () { clearInterval(timer); onload = null; if (!started) { shut(stream); busy = false; } };
+    d.onend = function () { clearInterval(timer); onload = null; if (!started) { shut(stream); if (scr) shut(scr.stream); busy = false; } };
     q('.tr-x').onclick = d.end;
     agree.onchange = function () { bc.disabled = !agree.checked; if (!agree.checked) bs.disabled = true; };
     bc.onclick = async function () {
@@ -254,9 +280,20 @@
         return fail(e && e.name === 'FakeCamera' ? L('This is a virtual camera. Close it and use the real one, then try again.', 'دي كاميرا وهمية. اقفلها واستخدم الكاميرا الحقيقية، وجرّب تاني.') : e && e.name === 'NotAllowedError' ? L('The camera was not allowed, so the file stays closed. Allow it from the address bar or your system settings, then try again.', 'مسمحتش بالكاميرا، فالملف هيفضل مقفول. اسمح بيها من شريط العنوان أو إعدادات الجهاز، وجرّب تاني.') : L('No camera was found, or another program is using it. The file does not open without one.', 'ملقيناش كاميرا، أو برنامج تاني بيستخدمها. الملف مش بيفتح من غيرها.'));
       }
       if (!d.isConnected) return shut(stream);
-      q('.tr-cam').hidden = false; bc.hidden = true; bs.hidden = false; v.srcObject = stream; try { await v.play(); } catch (e) { } tick('cam', true);
+      q('.tr-cam').hidden = false; bc.hidden = true; v.srcObject = stream; try { await v.play(); } catch (e) { } tick('cam', true);
+      if (desktop) { bs.hidden = false; tick('scr', true); } else { bc.hidden = false; bc.disabled = false; bc.textContent = L('Share your screen', 'شارك شاشتك'); bc.onclick = share1; }
       await ready();
     };
+    async function share1() {
+      err.hidden = true; bc.disabled = true;
+      try { scr = await shareScreen(); } catch (e) {
+        bc.disabled = false;
+        return fail(e && e.name === 'NotWhole' ? L('You shared a tab or a window. Choose "Entire screen", then share.', 'انت شاركت تبويب أو نافذة. اختار «الشاشة كلها» وبعدين شارك.') : e && e.name === 'NotAllowedError' ? L('The screen was not shared, so the file stays closed. Press the button again and choose "Entire screen". On a Mac, allow the browser under Screen Recording in System Settings.', 'الشاشة متشاركتش، فالملف هيفضل مقفول. دوس الزرار تاني واختار «الشاشة كلها». على الماك، اسمح للمتصفح من تسجيل الشاشة في إعدادات النظام.') : L('This browser cannot share the screen. Use the TabShark desktop app, or a current Chrome, Edge or Firefox.', 'المتصفح ده مش بيعرف يشارك الشاشة. استخدم تطبيق تابشارك على الكمبيوتر، أو كروم أو إيدج أو فايرفوكس حديث.'));
+      }
+      if (!d.isConnected) return shut(scr.stream);
+      scr.stream.getVideoTracks()[0].onended = function () { scr = null; if (started || !d.isConnected) return; tick('scr', false); bs.hidden = true; bc.hidden = false; bc.disabled = false; };
+      tick('scr', true); bc.hidden = true; bs.hidden = false; see();
+    }
     var tip = q('.tr-tip'), hint = function (t) { tip.hidden = !t; if (tip.textContent !== t) tip.textContent = t; };
     /* getting the check up: how far it is, and a way to try again without the camera going off */
     async function ready() {
@@ -279,16 +316,19 @@
       var r = null; try { r = look(v); } catch (e) { console.error('training check:', e); }
       if (!r) return hint(L('Waiting for a picture from the camera...', 'مستنيين صورة من الكاميرا...'));
       var one = !screens(), live = stream.getVideoTracks()[0].readyState === 'live', mark = function (k, on) { q('[data-c=' + k + ']').className = on ? 'y' : 'n'; };
-      mark('cam', live); mark('you', r.person); mark('phone', !r.phone); mark('alone', !r.people); mark('one', one);
-      hint(!live ? L('The camera stopped. Close this window and open the file again.', 'الكاميرا وقفت. اقفل النافذة وافتح الملف تاني.') : !r.person ? L('We cannot see you. Sit facing the camera, with light on your face.', 'مش شايفينك. اقعد قدام الكاميرا، والنور على وشك.') : r.phone ? L('A phone is in view. Put it away.', 'فيه موبايل ظاهر. شيله بعيد.') : r.people ? L('Somebody else is in view. You need to be alone.', 'فيه حد تاني ظاهر. لازم تكون لوحدك.') : !one ? L('A second screen is connected. Disconnect it.', 'فيه شاشة تانية متوصلة. افصلها.') : !agree.checked ? L('Tick the agreement to start.', 'علّم على الموافقة علشان تبدأ.') : L('Everything is ready.', 'كله جاهز.'));
-      bs.disabled = !(agree.checked && r.person && !r.phone && !r.people && one && live);
+      mark('cam', live); mark('you', r.person && !r.dark); mark('phone', !r.phone); mark('alone', !r.people); mark('one', one);
+      hint(!live ? L('The camera stopped. Close this window and open the file again.', 'الكاميرا وقفت. اقفل النافذة وافتح الملف تاني.') : r.dark ? L('The picture is too dark to see your face. Turn a light on.', 'الصورة ضلمة ووشك مش باين. افتح نور قدامك.') : !r.person ? L('We cannot see you. Sit facing the camera, with light on your face.', 'مش شايفينك. اقعد قدام الكاميرا، والنور على وشك.') : r.phone ? L('A phone is in view. Put it away.', 'فيه موبايل ظاهر. شيله بعيد.') : r.people ? L('Somebody else is in view. You need to be alone.', 'فيه حد تاني ظاهر. لازم تكون لوحدك.') : !one ? L('A second screen is connected. Disconnect it.', 'فيه شاشة تانية متوصلة. افصلها.') : !desktop && !scr ? L('Now share your screen and choose "Entire screen".', 'دلوقتي شارك شاشتك واختار «الشاشة كلها».') : !agree.checked ? L('Tick the agreement to start.', 'علّم على الموافقة علشان تبدأ.') : L('Everything is ready.', 'كله جاهز.'));
+      bs.disabled = !(agree.checked && r.person && !r.dark && !r.phone && !r.people && one && live && (desktop || !!scr));
     }
     var begin1 = async function () {
       bs.disabled = true; started = true;
       try { await D.documentElement.requestFullscreen(); } catch (e) { started = false; return fail(L('Full screen was refused, so the file stays closed.', 'المتصفح رفض ملء الشاشة، فالملف هيفضل مقفول.')); }
+      /* asked before the file is opened, so an open panel costs the student nothing */
+      await new Promise(function (ok) { setTimeout(ok, 900); });
+      if (D.fullscreenElement && !whole()) { started = false; D.exitFullscreen().catch(function () { }); bs.disabled = false; return fail(L('Something is open beside the page: a side panel, or an assistant that is reading this tab. Close it, stop sharing the tab, then start.', 'فيه حاجة مفتوحة جنب الصفحة: لوحة جانبية، أو مساعد بيقرا التبويب ده. اقفلها ووقّف مشاركة التبويب، وبعدين ابدأ.')); }
       var a = await api('/' + n + '/start', { agree: true, camera: true, watch: 2 });
       if (!a || !a.ok) { started = false; if (D.fullscreenElement) D.exitFullscreen(); return fail(why(a)); }
-      d.end(); exam(f, a, stream);
+      d.end(); exam(f, a, stream, scr);
     };
     bs.onclick = begin1;
   }
@@ -297,9 +337,9 @@
   var KIND = {
     away: ['Nobody is in front of the camera.', 'مفيش حد قدام الكاميرا.'], phone: ['A phone is in view.', 'فيه موبايل ظاهر.'], fullscreen: ['You left full screen.', 'خرجت من ملء الشاشة.'],
     window: ['You moved to another window.', 'رحت لنافذة تانية.'], camera: ['The camera stopped.', 'الكاميرا اتقفلت.'], people: ['Another person is in view.', 'فيه شخص تاني ظاهر.'],
-    screen: ['A second screen is connected.', 'فيه شاشة تانية متوصلة.'], still: ['The camera picture is not moving.', 'صورة الكاميرا ثابتة.'], capture: ['The screenshot key was pressed.', 'زرار تصوير الشاشة اتداس.']
+    panel: ['Something is open beside the file.', 'فيه حاجة مفتوحة جنب الملف.'], screen: ['A second screen is connected.', 'فيه شاشة تانية متوصلة.'], still: ['The camera picture is not moving.', 'صورة الكاميرا ثابتة.'], capture: ['The screenshot key was pressed.', 'زرار تصوير الشاشة اتداس.']
   };
-  async function exam(f, a, stream) {
+  async function exam(f, a, stream, scr) {
     var H = D.documentElement, done = false, skew = Date.now() - a.now, picked = {}, KEY = 'tabshark.training.picks.' + a.attempt;
     try { picked = JSON.parse(sessionStorage.getItem(KEY)) || {}; } catch (e) { }
     H.classList.add('ts-exam'); if (desktop && window.tabshark.exam) window.tabshark.exam(true);
@@ -337,7 +377,8 @@
       if (done || over || Date.now() - (last[kind] || 0) < 20000) return; last[kind] = Date.now();
       if (kind !== 'camera') frame(v);
       var body = { attempt: a.attempt, run: a.run, kind: kind, ai: true, photo: kind === 'camera' ? '' : photo() }, j = null;
-      toast(T(KIND[kind]) + ' ' + L('A photo was sent to the reviewer.', 'اتبعتت صورة للمراجع.'));
+      toast(T(KIND[kind]) + ' ' + L('A photo and your screen were sent to the reviewer.', 'اتبعتت صورتك وصورة شاشتك للمراجع.'));
+      body.screen = await screenshot(scr);
       for (var k = 0; k < 4 && !done; k++) { j = await api('/attempt/seen', body); if (j) break; await new Promise(function (r) { setTimeout(r, 3000); }); }
       if (j && j.ok) heard(j);
     }
@@ -355,7 +396,7 @@
       if (!j || (!j.ok && j.error === 'slow_down')) { if (Date.now() - spoke > 60000) hold('net', true, L('No connection', 'مفيش اتصال'), L('The file is covered until the connection is back. The time is still running.', 'الملف متغطي لحد ما النت يرجع. الوقت لسه ماشي.'), L('Try again', 'جرّب تاني'), report); return; }
       if (!j.ok) { if (j.error === 'elsewhere' || j.error === 'closed') { close(); result(f, a, j); } return; }
       spoke = Date.now(); hold('net', false); heard(j);
-      if (j.snap && !done && frame(v)) api('/attempt/snap', { attempt: a.attempt, run: a.run, ai: true, photo: photo() });
+      if (j.snap && !done && frame(v)) { var p = photo(); api('/attempt/snap', { attempt: a.attempt, run: a.run, ai: true, photo: p, screen: await screenshot(scr) }); }
     }
     var talk = setInterval(report, 15000);
     var held = {};
@@ -368,13 +409,25 @@
     function fs() {
       if (done) return;
       if (D.fullscreenElement) return hold('fs', false);
-      noticed('fullscreen');
+      if (!asked) noticed('fullscreen');
       hold('fs', true, L('The file is covered', 'الملف متغطي'), L('Go back to full screen to continue. The time is still running.', 'ارجع لملء الشاشة علشان تكمّل. الوقت لسه ماشي.'), L('Back to full screen', 'ارجع لملء الشاشة'), function () { H.requestFullscreen().catch(function () { }); });
     }
     function camOff() {
       if (done) return; noticed('camera');
       hold('cam', true, L('The camera stopped', 'الكاميرا اتقفلت'), L('Turn it on again to continue. The time is still running.', 'شغّلها تاني علشان تكمّل. الوقت لسه ماشي.'), L('Turn the camera on', 'شغّل الكاميرا'), async function () { try { var s = await camera(); if (done) return shut(s); shut(stream); stream = s; watch(); v.srcObject = s; v.play().catch(function () { }); hold('cam', false); } catch (e) { toast(why({ error: 'camera' })); } });
     }
+    /* sharing that stops covers the file. The browser's own question about the screen takes the focus, and is not an incident. */
+    var asked = false;
+    function scrOff() {
+      if (done) return; scr = null;
+      hold('scr', true, L('Your screen is not shared any more', 'شاشتك مبقتش متشاركة'), L('Share the whole screen again to continue. The time is still running.', 'شارك الشاشة كلها تاني علشان تكمّل. الوقت لسه ماشي.'), L('Share your screen', 'شارك شاشتك'), async function () {
+        if (asked) return; asked = true;
+        try { var s = await shareScreen(); if (done) return shut(s.stream); scr = s; scrWatch(); hold('scr', false); } catch (e) { toast(L('The whole screen was not shared.', 'الشاشة كلها متشاركتش.')); }
+        setTimeout(function () { asked = false; if (!D.fullscreenElement) hold('fs', true, L('The file is covered', 'الملف متغطي'), L('Go back to full screen to continue. The time is still running.', 'ارجع لملء الشاشة علشان تكمّل. الوقت لسه ماشي.'), L('Back to full screen', 'ارجع لملء الشاشة'), function () { H.requestFullscreen().catch(function () { }); }); }, 1500);
+      });
+    }
+    function scrWatch() { if (scr) scr.stream.getVideoTracks()[0].onended = scrOff; }
+    if (!desktop) { scrWatch(); if (!scr) scrOff(); }
     function watch() { var t = stream.getVideoTracks()[0]; t.onended = camOff; t.onmute = function () { setTimeout(function () { if (!done && t.muted) camOff(); }, 3000); }; }
     watch();
     D.addEventListener('fullscreenchange', fs);
@@ -391,12 +444,14 @@
     D.addEventListener('keydown', keys, true); D.addEventListener('keyup', up, true); D.addEventListener('contextmenu', stop, true); D.addEventListener('copy', stop, true); D.addEventListener('click', clicks, true); D.addEventListener('drop', stop, true); D.addEventListener('dragover', stop, true); window.addEventListener('beforeunload', leave);
     if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(function () { });
     /* a phone in the hand comes and goes from one look to the next: three looks without it is what clears it */
-    var gone = 0, phone = 0, miss = 9, out = 0, dead = 0, crowd = 0, froze = 0, cov = [L('The file is covered', 'الملف متغطي'), L('It comes back by itself. The time is still running.', 'هيرجع لوحده. الوقت لسه ماشي.')], beat = setInterval(function () {
+    var gone = 0, phone = 0, miss = 9, slim = 0, out = 0, dead = 0, crowd = 0, froze = 0, cov = [L('The file is covered', 'الملف متغطي'), L('It comes back by itself. The time is still running.', 'هيرجع لوحده. الوقت لسه ماشي.')], beat = setInterval(function () {
       if (done) return;
       var left = a.ends + skew - Date.now(), m = Math.max(0, Math.floor(left / 1000));
       clock.textContent = Math.floor(m / 60) + ':' + two(m % 60); clock.className = m < 300 ? 'low' : '';
       if (left <= 3000) return finish();
-      out = D.visibilityState === 'hidden' || !D.hasFocus() ? out + 1 : 0; if (out === 2 || (out && D.visibilityState === 'hidden')) noticed('window');
+      out = !asked && (D.visibilityState === 'hidden' || !D.hasFocus()) ? out + 1 : 0; if (out === 2 || (out && D.visibilityState === 'hidden')) noticed('window');
+      slim = D.fullscreenElement && !whole() ? slim + 1 : 0; if (slim > 60) slim = 1;
+      if (slim === 2) { noticed('panel'); hold('panel', true, L('Close what is beside the file', 'اقفل اللي مفتوح جنب الملف'), L('A side panel or an assistant is open. Close it and stop sharing the tab. The time is still running.', 'فيه لوحة جانبية أو مساعد مفتوح. اقفله ووقّف مشاركة التبويب. الوقت لسه ماشي.')); } else if (!slim) hold('panel', false);
       if (screens()) { noticed('screen'); hold('screen', true, L('Disconnect the second screen', 'افصل الشاشة التانية'), cov[1]); } else hold('screen', false);
       if (held.cam) return;
       var r = null; try { r = look(v); } catch (e) { }
@@ -412,7 +467,7 @@
       if (gone > 60) gone = 3; if (phone > 60) phone = 1; if (crowd > 60) crowd = 2; if (froze > 90) froze = 24;
     }, 1000);
     function close() {
-      done = true; clearInterval(beat); clearInterval(talk); if (desktop && window.tabshark.exam) window.tabshark.exam(false); shut(stream); D.removeEventListener('fullscreenchange', fs); D.removeEventListener('keydown', keys, true); D.removeEventListener('keyup', up, true); D.removeEventListener('contextmenu', stop, true); D.removeEventListener('copy', stop, true); D.removeEventListener('click', clicks, true); D.removeEventListener('drop', stop, true); D.removeEventListener('dragover', stop, true); window.removeEventListener('beforeunload', leave);
+      done = true; clearInterval(beat); clearInterval(talk); if (desktop && window.tabshark.exam) window.tabshark.exam(false); shut(stream); if (scr) shut(scr.stream); D.removeEventListener('fullscreenchange', fs); D.removeEventListener('keydown', keys, true); D.removeEventListener('keyup', up, true); D.removeEventListener('contextmenu', stop, true); D.removeEventListener('copy', stop, true); D.removeEventListener('click', clicks, true); D.removeEventListener('drop', stop, true); D.removeEventListener('dragover', stop, true); window.removeEventListener('beforeunload', leave);
       if (navigator.keyboard && navigator.keyboard.unlock) navigator.keyboard.unlock();
       if (AI) AI.allowed = wasAllowed; H.classList.remove('ts-exam'); w.remove(); c.remove(); try { sessionStorage.removeItem(KEY); } catch (e) { }
       if (app().closeCapture) app().closeCapture(); if (D.fullscreenElement) D.exitFullscreen().catch(function () { }); busy = false;

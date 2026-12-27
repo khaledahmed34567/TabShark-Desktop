@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('tabshark', {
   copyText: (text) => ipcRenderer.invoke('copy-text', text),
   /* while a training file is being solved: the window stays on top and cannot be captured */
   exam: (on) => ipcRenderer.invoke('exam', !!on),
+  screenshot: () => ipcRenderer.invoke('exam-shot'),
   /* called with 'sample' | 'close' | 'help' | 'account' | 'features' from the application menu */
   onMenu: (cb) => { ipcRenderer.on('menu', (_e, action) => cb(action)); }
 });

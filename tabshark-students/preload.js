@@ -14,6 +14,7 @@ contextBridge.exposeInMainWorld('tabshark', {
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   copyText: (text) => ipcRenderer.invoke('copy-text', text),
   exam: (on) => ipcRenderer.invoke('exam', !!on),
+  screenshot: () => ipcRenderer.invoke('exam-shot'),
   version: () => ipcRenderer.invoke('version'),
   attention: () => ipcRenderer.invoke('attention')
 });

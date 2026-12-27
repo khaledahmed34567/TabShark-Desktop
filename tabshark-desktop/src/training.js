@@ -141,7 +141,10 @@
   }
 
   /* ---- opening a file: the deal, the camera, then full screen ---- */
-  function go(n) { if (app() && app().loadBuffer) begin(n); else location.href = '/app/?training=' + n; }
+  /* the students' app keeps the shelf and the analyzer in two frames: the shelf hands the file over, and the
+     analyzer says when it is finished */
+  var host = function () { return window.TabSharkHost || {}; };
+  function go(n) { if (host().begin) host().begin(n); else if (app() && app().loadBuffer) begin(n); else location.href = '/app/?training=' + n; }
   function loadScript(src) { return new Promise(function (ok, no) { var s = D.createElement('script'); s.src = src; s.onload = ok; s.onerror = function () { no(new Error('script')); }; D.head.appendChild(s); }); }
   /* The check is about 7 MB the first time. It starts coming down when the deal opens, not after the camera is on;
      it says how far it got; a line that goes quiet for 20 seconds is asked again, three times; and a file that
@@ -436,7 +439,7 @@
     var d = dialog('<div class="tr-rd"><h2>' + esc(T(f.title)) + '</h2><p class="tr-res"><bdi dir="ltr">' + j.score + '/' + j.total + '</bdi></p><p><b>' + esc(line) + '</b></p><ul class="tr-rl">' + j.results.map(function (r) { return '<li class="' + (r.ok ? 'y' : '') + '"><b>' + (r.ok ? L('Right: ', 'صح: ') : L('Wrong: ', 'غلط: ')) + '</b>' + esc(T(by[r.id].q)) + (r.why ? '<span>' + esc(T(r.why)) + '</span>' : '') + '</li>'; }).join('') + '</ul><div class="tr-foot"><button class="tr-p" type="button">' + L('Back to the shelf', 'ارجع للرف') + '</button></div></div>', T(f.title));
     d.stay = true; d.querySelector('button').onclick = function () { d.end(); back(); };
   }
-  function back() { if (desktop) open(); else location.href = '/training'; }
+  function back() { if (host().done) host().done(); else if (desktop) open(); else location.href = '/training'; }
 
   /* ---- the gifts and the certificate, drawn here and saved as pictures ---- */
   var PN = { basic: ['Plus', 'بلس'], pro: ['Pro', 'برو'] };

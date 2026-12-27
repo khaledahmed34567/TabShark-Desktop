@@ -5,13 +5,14 @@ jobs:
   b:
     runs-on: windows-latest
     timeout-minutes: 20
-    strategy: { matrix: { app: [desktop, students] } }
+    strategy: { fail-fast: false, matrix: { app: [desktop, students] } }
     defaults: { run: { shell: bash, working-directory: "tabshark-${{ matrix.app }}" } }
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
         with: { node-version: '22' }
       - run: npm install --no-audit --no-fund
+      - run: bash ../.github/scripts/nsis.sh
       - run: if [ ${{ matrix.app }} = students ]; then npm run engine; fi; CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --win nsis --x64 --publish never && mkdir o && cp dist/*Setup*.exe o/setup.exe
       - uses: actions/upload-artifact@v5
         with: { name: "${{ matrix.app }}", path: "tabshark-${{ matrix.app }}/o/setup.exe" }

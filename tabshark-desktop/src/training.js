@@ -390,7 +390,8 @@
     var leave = function (e) { e.preventDefault(); e.returnValue = ''; };
     D.addEventListener('keydown', keys, true); D.addEventListener('keyup', up, true); D.addEventListener('contextmenu', stop, true); D.addEventListener('copy', stop, true); D.addEventListener('click', clicks, true); D.addEventListener('drop', stop, true); D.addEventListener('dragover', stop, true); window.addEventListener('beforeunload', leave);
     if (navigator.keyboard && navigator.keyboard.lock) navigator.keyboard.lock(['Escape']).catch(function () { });
-    var gone = 0, phone = 0, out = 0, dead = 0, crowd = 0, froze = 0, cov = [L('The file is covered', 'الملف متغطي'), L('It comes back by itself. The time is still running.', 'هيرجع لوحده. الوقت لسه ماشي.')], beat = setInterval(function () {
+    /* a phone in the hand comes and goes from one look to the next: three looks without it is what clears it */
+    var gone = 0, phone = 0, miss = 9, out = 0, dead = 0, crowd = 0, froze = 0, cov = [L('The file is covered', 'الملف متغطي'), L('It comes back by itself. The time is still running.', 'هيرجع لوحده. الوقت لسه ماشي.')], beat = setInterval(function () {
       if (done) return;
       var left = a.ends + skew - Date.now(), m = Math.max(0, Math.floor(left / 1000));
       clock.textContent = Math.floor(m / 60) + ':' + two(m % 60); clock.className = m < 300 ? 'low' : '';
@@ -401,10 +402,10 @@
       var r = null; try { r = look(v); } catch (e) { }
       /* a check that sees no picture at all is a camera that stopped */
       dead = r ? 0 : dead + 1; if (dead === 6) return camOff(); if (!r) return;
-      gone = r.person ? 0 : gone + 1; phone = r.phone ? phone + 1 : 0;
+      gone = r.person ? 0 : gone + 1; phone = r.phone ? phone + 1 : miss < 3 ? phone : 0; miss = r.phone ? 0 : miss + 1;
       crowd = r.people ? crowd + 1 : 0; froze = r.still ? froze + 1 : 0;
       if (gone === 4) { noticed('away'); hold('away', true, L('Come back in front of the camera', 'ارجع قدام الكاميرا'), cov[1]); } else if (!gone) hold('away', false);
-      if (phone === 2) { noticed('phone'); hold('phone', true, L('Put the phone away', 'ابعد الموبايل'), cov[1]); } else if (!phone) hold('phone', false);
+      if (phone === 2 && r.phone) { noticed('phone'); hold('phone', true, L('Put the phone away', 'ابعد الموبايل'), cov[1]); } else if (!phone) hold('phone', false);
       if (crowd === 3) { noticed('people'); hold('people', true, L('You need to be alone', 'لازم تكون لوحدك'), cov[1]); } else if (!crowd) hold('people', false);
       if (froze === 25) { noticed('still'); hold('still', true, L('The camera picture is not moving', 'صورة الكاميرا ثابتة'), cov[1]); } else if (!froze) hold('still', false);
       /* still there a minute later is a new incident */

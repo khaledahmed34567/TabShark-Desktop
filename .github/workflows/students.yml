@@ -22,6 +22,13 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: '22'
+      - name: A version is published once
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # each version keeps its own file, so a page that remembers the last checksum never meets another file
+          v=$(node -p "require('./package.json').version")
+          if gh release view students --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "TabShark-Students-Setup-$v.exe"; then echo "::error::$v is already published: raise the version in package.json"; exit 1; fi
       - run: npm install --no-audit --no-fund
       - name: Tests
         run: npm test
@@ -40,10 +47,12 @@ jobs:
       - name: Checksums and version
         run: |
           mkdir -p out
+          v=$(node -p "require('./package.json').version")
+          cp dist/TabShark-Students-Setup.exe "out/TabShark-Students-Setup-$v.exe"
           cp dist/TabShark-Students-Setup.exe dist/TabShark-Students-Store.appx out/
           cd out
-          sha256sum TabShark-Students-Setup.exe TabShark-Students-Store.appx | sed 's/ \*/  /' > SHA256SUMS.txt
-          node -e "const c=require('crypto'),f=require('fs'),b=f.readFileSync('TabShark-Students-Setup.exe');f.writeFileSync('students.json',JSON.stringify({version:require('../package.json').version,file:'TabShark-Students-Setup.exe',size:b.length,sha256:c.createHash('sha256').update(b).digest('hex')}))"
+          sha256sum *.exe *.appx | sed 's/ \*/  /' > SHA256SUMS.txt
+          node -e "const c=require('crypto'),f=require('fs'),v=require('../package.json').version,n='TabShark-Students-Setup-'+v+'.exe',b=f.readFileSync(n);f.writeFileSync('students.json',JSON.stringify({version:v,file:n,size:b.length,sha256:c.createHash('sha256').update(b).digest('hex')}))"
           cat SHA256SUMS.txt students.json
       - uses: actions/upload-artifact@v5
         with:
@@ -56,4 +65,6 @@ jobs:
         run: |
           # never latest: the site's /downloads.json follows the latest release, and that one is TabShark Desktop
           gh release view students >/dev/null 2>&1 || gh release create students --title "TabShark Students" --notes "The Windows app for students. The newest build is always here." --latest=false
-          gh release upload students out/* --clobber
+          gh release upload students out/*.exe out/*.appx out/SHA256SUMS.txt --clobber
+          # last: whoever reads it finds the file already there
+          gh release upload students out/students.json --clobber

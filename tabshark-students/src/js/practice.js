@@ -36,6 +36,7 @@
     ['binrace', '60 SEC', 'Number race', 'سباق الأرقام', 'Binary, hex and masks against the clock', 'ثنائي وست عشري وأقنعة ضد الوقت'],
     ['explainit', 'WORDS', 'In my own words', 'بكلامي أنا', 'Explain an idea and see what was missed', 'شرح الفكرة، وبعدها بيبان اللي نقص'],
     ['linkcheck', 'LINK', 'Check a link', 'فحص لينك', 'What the parts of a link say, before it is opened', 'أجزاء اللينك بتقول إيه قبل ما يتفتح'],
+    ['github', 'GITHUB', 'GitHub', 'GitHub', 'Open a capture from your repositories, or save one there', 'فتح ملف من مستودعاتك أو حفظه فيها'],
     ['netexplain', 'NETWORK', 'Explain my network', 'شرح شبكتي', 'Paste ipconfig, ping or tracert and read it in plain words', 'ناتج ipconfig أو ping أو tracert بكلام بسيط']
   ];
   function draw(el, tab) {

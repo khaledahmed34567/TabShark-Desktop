@@ -159,7 +159,7 @@
 
   /* ---- a window with one tool in it, for a plan that has no toolbox ---- */
   function alone(id) {
-    var d = T.tools[id]; if (!d || d.group !== 'all') return;
+    var d = T.tools[id]; if (!d || (d.group !== 'all' && d.group !== 'git')) return;
     var old = document.getElementById('xalone'), back = document.activeElement; if (old) old.remove();
     var el = document.createElement('div'); el.id = 'xalone'; el.className = 'xdlg';
     var name = d.n[T.isAr() ? 1 : 0];
@@ -168,12 +168,12 @@
     var shut = function () { document.removeEventListener('keydown', key, true); el.remove(); try { back.focus(); } catch (e) { /* it is gone */ } };
     var key = function (e) {
       if (e.key === 'Escape') { e.stopPropagation(); return shut(); }
-      if (e.key !== 'Tab') return; var f = [].slice.call(el.querySelectorAll('button:not(:disabled),input,textarea')), i = f.indexOf(document.activeElement);
+      if (e.key !== 'Tab') return; var f = [].slice.call(el.querySelectorAll('button:not(:disabled),input,textarea,select,a[href]')), i = f.indexOf(document.activeElement);
       if (e.shiftKey ? i <= 0 : i === f.length - 1) { e.preventDefault(); f[e.shiftKey ? f.length - 1 : 0].focus(); }
     };
     document.addEventListener('keydown', key, true);
     el.addEventListener('click', function (e) {
-      if (e.target.closest('[data-shut]')) return shut();
+      if (e.target.closest('[data-shut],[data-ts-upgrade]')) return shut();
       var c = e.target.closest('[data-copy]'); if (c) { try { navigator.clipboard.writeText(c.getAttribute('data-copy')); c.textContent = L('Copied', 'اتنسخ'); } catch (x) { /* clipboard blocked */ } }
     });
     var f = el.querySelector('input,textarea'); if (f) f.focus();

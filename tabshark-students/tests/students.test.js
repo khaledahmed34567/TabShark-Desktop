@@ -29,6 +29,6 @@ test('GitHub sign-in: the button is on both forms, the code is shown escaped, an
   assert.match(read('src/engine/account.js'), /github: \{ start: githubStart, poll: githubPoll \}/);
 });
 test('every tool the practice page opens is a tool of the analyzer, for students or for everyone', () => {
-  const p = read('src/js/practice.js'), ids = [...p.matchAll(/^    \['([a-z]+)', '[A-Z0-9 ]+', '/gm)].map((m) => m[1]); assert.equal(ids.length, 18);
-  const src = ['pack-student', 'pack-student-lab', 'pack-free'].map((f) => read('src/engine/' + f + '.js')).join(''); for (const i of ids) assert.ok(src.includes("id: '" + i + "'"), i);
+  const p = read('src/js/practice.js'), ids = [...p.matchAll(/^    \['([a-z]+)', '[A-Z0-9 ]+', '/gm)].map((m) => m[1]); assert.equal(ids.length, 19);
+  const src = ['pack-student', 'pack-student-lab', 'pack-free', 'pack-github'].map((f) => read('src/engine/' + f + '.js')).join(''); for (const i of ids) assert.ok(src.includes("id: '" + i + "'"), i);
 });

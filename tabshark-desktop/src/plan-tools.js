@@ -1,10 +1,11 @@
-/* The tools that belong to one kind of plan: seventeen for students, thirteen for Pro, five for companies, and
-   two for everyone. This file is what they share; pack-free.js, pack-student.js, pack-student-lab.js, pack-pro.js,
+/* The tools that belong to one kind of plan: seventeen for students, thirteen for Pro, five for companies, GitHub
+   for all three, and two for everyone. This file is what they share; pack-free.js, pack-student.js, pack-student-lab.js, pack-pro.js,
    pack-pro-more.js and pack-company.js hold the tools, and pack-free.js loads before the Pro ones. The same files
    run in the analyzer on the site, in TabShark Desktop and in TabShark Students.
    Which plan opens a tool is decided by the server (PLAN_TOOLS in api-worker/src/plan.js) and read here through
    the page's gate. A tool the server has not said is open stays locked. Everything runs on this device: nothing
-   from the capture, and nothing typed into these tools, is sent anywhere. */
+   from the capture, and nothing typed into these tools, is sent anywhere, except what the person saves to their
+   own GitHub with pack-github.js. */
 (function () {
   'use strict';
   var App = window.TabSharkInternals, TB = window.TabSharkToolbox; if (!App || !TB || window.TabSharkPlanTools) return;
@@ -23,6 +24,7 @@
   var SOLD = {
     lab: { need: 'lab', href: '/students', t: ['This tool comes with the student pass', 'الأداة دي بتيجي مع باقة الطلاب'], b: ['See the student pass', 'شوف باقة الطلاب'] },
     pro: { need: 'pro', href: '/pricing?need=pro&from=app', t: ['This tool is on the Pro plan', 'الأداة دي في باقة برو'], b: ['See the Pro plan', 'شوف باقة برو'] },
+    git: { need: 'pro', href: '/pricing?need=pro&from=app', t: ['GitHub comes with Pro, the student pass and the company packages', 'GitHub بييجي مع برو وباقة الطلاب وباقات الشركات'], b: ['See the plans', 'شوف الباقات'] },
     team: { need: 'company5', href: '/pricing?need=company5&from=app', t: ['This tool comes with the company packages', 'الأداة دي بتيجي مع باقات الشركات'], b: ['See the company packages', 'شوف باقات الشركات'] }
   };
   function locked(d) {

@@ -3,9 +3,9 @@
 const test = require('node:test'), assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path');
 const { JSDOM } = require('jsdom');
 const SRC = path.join(__dirname, '..', 'src'), read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8'), tick = (ms) => new Promise((r) => setTimeout(r, ms));
-const FILES = ['app.js', 'toolkit.js', 'kit.js', 'extras.js', 'findings.js', 'hunt.js', 'plan-tools.js', 'pack-free.js', 'pack-student.js', 'pack-student-lab.js', 'pack-pro.js', 'pack-pro-more.js', 'pack-company.js', 'plan.js'];
+const FILES = ['app.js', 'toolkit.js', 'kit.js', 'extras.js', 'findings.js', 'hunt.js', 'plan-tools.js', 'pack-free.js', 'pack-student.js', 'pack-student-lab.js', 'pack-pro.js', 'pack-pro-more.js', 'pack-github.js', 'pack-company.js', 'plan.js'];
 const FREE = ['linkcheck', 'netexplain'], LAB = ['subnetgym', 'vlsmplan', 'tcplab', 'packetbuilder', 'packetjourney', 'routepick', 'binrace', 'mockexam', 'explainit', 'findfault'], PRO = ['iocmatch', 'detectrules', 'triage', 'allowlist', 'delaysplit', 'slacheck', 'lookalikes', 'capturecmd'], ALL = [...FREE, ...LAB, ...PRO];
-const ent = (plan, open) => ({ ok: true, plan, plan_name: plan, capabilities: { captures_per_day: 5 }, limits: { app: { plan_tools: ALL.map((id) => ({ id, open: open.includes(id) })) } } });
+const ent = (plan, open) => ({ ok: true, plan, plan_name: plan, capabilities: { captures_per_day: 5 }, limits: { app: { plan_tools: [...ALL, 'github'].map((id) => ({ id, open: open.includes(id) })) } } });
 async function boot(o = {}) {
   const ar = o.lang === 'ar', saved = [], html = read('index.html').replace(/<script[^>]*\bsrc="[^"]+"[^>]*><\/script>/g, '').replace(/<html lang="en">/, `<html lang="${ar ? 'ar' : 'en'}"${ar ? ' class="ar"' : ''}>`);
   const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, beforeParse(w) {
@@ -126,4 +126,33 @@ test('capture command: right for each tool, and text that does not belong is ref
   const x = await boot({ sample: false }), C = x.t.capturecmd.command, b = { tool: 'dumpcap', card: '', host: '10.0.0.5', port: '53', l4: 'udp', size: '100', files: '10', head: '' };
   assert.equal(C(b).run, 'dumpcap -i 1 -b filesize:100000 -b files:10 -w capture.pcapng -f "host 10.0.0.5 and udp port 53"'); assert.match(C({ ...b, tool: 'tcpdump' }).run, /^sudo tcpdump -i any -n -s 0 -C 100 -W 10 -w capture\.pcap 'host 10\.0\.0\.5 and udp port 53'$/); assert.match(C({ ...b, tool: 'pktmon' }).run, /filter add TabShark -i 10\.0\.0\.5 -t UDP -p 53/);
   for (const bad of [{ card: 'eth0; rm -rf' }, { host: '1.1.1.1 $(x)' }, { port: '99999' }, { size: '0' }, { files: '1' }]) assert.ok(C({ ...b, ...bad }).err, JSON.stringify(bad)); x.w.close();
+});
+
+/* ---- GitHub ---- */
+const settle = () => tick(20);
+async function hub(o = {}) {
+  const x = await boot({ plan: ent('pro', ['github']), sample: o.sample, lang: o.lang }), calls = [];
+  x.w.tabshark = { openExternal: (u) => { calls.push(['external', u]); } };
+  x.w.TabSharkAccount.github = async (act, b) => { calls.push([act, b]); return (o.say || {})[act] || { repos: { ok: true, more: false, repos: [{ name: 'me/safe', private: true, write: true }, { name: 'me/site', private: false, write: true }, { name: 'x/read', private: false, write: false }] }, files: { ok: true, repo: { name: 'me/safe', private: true, write: true }, files: [{ path: 'a/<img src=x>.pcap', size: 10 }] }, save: { ok: true, path: 'p', url: 'https://github.com/me/safe/blob/main/p' } }[act]; };
+  x.w.FileReader = class { readAsDataURL(b) { this.result = 'data:;base64,' + Buffer.from(b.text).toString('base64'); this.onload(); } };
+  x.w.localStorage.setItem('ts-github', JSON.stringify({ link: 'g1.a.b', login: 'me', all: true }));
+  return { ...x, calls };
+}
+test('GitHub is locked where the server has not opened it, and closed while a training file is open', async () => {
+  const x = await boot({ plan: ent('basic', []) }); assert.match(x.T.html('github'), /data-ts-upgrade="pro"/); x.w.close();
+  const y = await boot({ plan: ent('student5', ['github']) }); assert.match(y.open('github').textContent, /Connect your GitHub/);
+  y.D.documentElement.classList.add('ts-exam'); y.T.redraw('github'); assert.match(y.host('github').textContent, /closed while a training file is open/); assert.equal(y.host('github').querySelector('[data-pa]'), null); y.w.close();
+});
+test('GitHub: a public repository asks first, a private one does not, and file names are escaped', async () => {
+  const src = read('pack-github.js'); for (const lang of ['en', 'ar']) {
+    const x = await hub({ lang }); x.w.localStorage.setItem('ts-github', JSON.stringify({ link: 'g1.a.b', login: 'me', all: true }));
+    delete x.T.tools.github; x.w.eval(src); x.open('github'); await settle(); await settle();
+    const pick = (k, v) => { const s = x.host('github').querySelector(`select[data-f-key="${k}"]`); s.value = v; s.dispatchEvent(new x.w.Event('change', { bubbles: true })); };
+    pick('repo', 'me/safe'); await settle(); await settle(); assert.equal(x.host('github').querySelector('.gh-files img'), null); assert.match(x.host('github').querySelector('.gh-files').textContent, /<img src=x>/);
+    x.host('github').querySelector('[data-t="save"]').click(); assert.doesNotMatch(x.host('github').querySelector('select[data-f-key="repo"]').textContent, /x\/read/);
+    pick('repo', 'me/site'); pick('what', 'report'); x.press('github', 'save'); await settle(); assert.equal(x.calls.filter((c) => c[0] === 'save').length, 0);
+    x.host('github').querySelector('[data-sure]').checked = true; x.press('github', 'save'); await settle(); await settle();
+    const sent = x.calls.filter((c) => c[0] === 'save'); assert.equal(sent.length, 1); assert.equal(sent[0][1].open, true); assert.match(sent[0][1].path, /-report\.md$/); assert.match(Buffer.from(sent[0][1].data, 'base64').toString(), /^# TabShark sample capture/);
+    x.w.close();
+  }
 });

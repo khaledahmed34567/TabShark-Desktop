@@ -30,12 +30,12 @@
         [L('Follow stream, CSV export and save as pcap', 'تتبع الجلسة وتصدير CSV والحفظ كملف pcap')],
         [L('Watch rules that check every capture you open', 'قواعد مراقبة بتفحص كل ملف تفتحه')],
         [L('Compare two captures', 'مقارنة ملفين')],
-        [L('The TabShark library', 'مكتبة تابشارك')]].concat(own('pro')) },
+        [L('The TabShark library', 'مكتبة تابشارك')]].concat(own('git'), own('pro')) },
       { id: 'student', family: 'lab', name: L('Student', 'الطالب'), sub: L('Four months at no charge after the university card check.', 'أربع شهور ببلاش بعد التحقق من كارنيه الجامعة.'), items: [
         [L('Everything in Plus', 'كل اللي في Plus')],
         [L('Packet quiz made from your own capture', 'اختبار على الحزم من ملفك أنت')],
         [L('Lab: read a capture step by step', 'المعمل: اقرأ الملف خطوة بخطوة')],
-        [L('The TabShark library', 'مكتبة تابشارك')]].concat(own('lab')) },
+        [L('The TabShark library', 'مكتبة تابشارك')]].concat(own('git'), own('lab')) },
       { id: 'teacher', name: L('Teacher', 'المعلم'), need: 'teacher', sub: L('Pro for teachers, after a work ID check.', 'برو للمعلمين، بعد التحقق من بطاقة العمل.'), items: [
         [L('Everything in Pro', 'كل اللي في Pro')],
         [L('Exam in four versions, and marking the answers', 'امتحان بأربع نماذج، وتصحيح الإجابات')],

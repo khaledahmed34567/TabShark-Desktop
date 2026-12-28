@@ -105,3 +105,4 @@ html .xgate .xg-card{background:#fff;color:#111A2E;border:0;border-radius:18px;p
 #empty .drop-target .btn:not(.primary){background:transparent;border-color:rgba(255,255,255,.35);color:#fff}
 #empty .info section{border-radius:16px}#empty .info h2,#empty .detail>h2{font-family:"Khalaya","RB","Segoe UI",sans-serif;font-synthesis:none;font-size:22px}
 #empty .detail details{border-radius:14px}
+.tsplan .tp-free{border:0;background:none;padding:0;color:var(--accent);font:inherit;font-weight:700;text-align:start;text-decoration:underline;text-underline-offset:3px;cursor:pointer}

@@ -1,6 +1,7 @@
-/* The tools that belong to one kind of plan: seven for students, five for Pro, five for companies.
-   This file is what they share; pack-student.js, pack-pro.js and pack-company.js hold the tools. The same four
-   files run in the analyzer on the site, in TabShark Desktop and in TabShark Students.
+/* The tools that belong to one kind of plan: seventeen for students, thirteen for Pro, five for companies, and
+   two for everyone. This file is what they share; pack-free.js, pack-student.js, pack-student-lab.js, pack-pro.js,
+   pack-pro-more.js and pack-company.js hold the tools, and pack-free.js loads before the Pro ones. The same files
+   run in the analyzer on the site, in TabShark Desktop and in TabShark Students.
    Which plan opens a tool is decided by the server (PLAN_TOOLS in api-worker/src/plan.js) and read here through
    the page's gate. A tool the server has not said is open stays locked. Everything runs on this device: nothing
    from the capture, and nothing typed into these tools, is sent anywhere. */
@@ -14,6 +15,7 @@
 
   /* true: open. false: another plan has it. null: the plan is not known yet. */
   function may(id) {
+    if (DEF[id] && DEF[id].group === 'all') return true;
     var P = window.TabSharkPlan, W = window.TabSharkWebGate;
     if (P && P.opens && P.state) return P.state.known ? P.opens(id) : null;
     return W ? W.opens(id) : null;

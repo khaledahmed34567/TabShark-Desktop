@@ -8,7 +8,7 @@ const { JSDOM } = require('jsdom');
 const SRC = path.join(__dirname, '..', 'src');
 const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
-const FILES = ['app.js', 'toolkit.js', 'kit.js', 'extras.js', 'findings.js', 'hunt.js', 'plan-tools.js', 'pack-student.js', 'pack-pro.js', 'pack-company.js', 'plan.js'];
+const FILES = ['app.js', 'toolkit.js', 'kit.js', 'extras.js', 'findings.js', 'hunt.js', 'plan-tools.js', 'pack-free.js', 'pack-student.js', 'pack-pro.js', 'pack-company.js', 'plan.js'];
 const LAB = ['filterdrill', 'nextpacket', 'headertrainer', 'labreport', 'flashcards', 'mistakes', 'studyplan'], PRO = ['baseline', 'casetimeline', 'blockrules', 'indicators', 'attackmap'], TEAM = ['companyreport', 'zonecheck', 'assetregister', 'controls', 'teamkit'], ALL = [...LAB, ...PRO, ...TEAM];
 const ent = (plan, open) => ({ ok: true, plan, plan_name: plan, capabilities: { captures_per_day: 5 }, limits: { app: { plan_tools: ALL.map((id) => ({ id, open: open.includes(id) })) } } });
 
@@ -170,7 +170,7 @@ test('team kit: what one device saves another opens, and a kit that was tampered
 });
 
 test('nothing in these files reaches the network', () => {
-  for (const f of ['plan-tools.js', 'pack-student.js', 'pack-pro.js', 'pack-company.js']) assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|innerText = /.test(read(f)), f);
+  for (const f of ['plan-tools.js', 'pack-free.js', 'pack-student.js', 'pack-pro.js', 'pack-company.js']) assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|innerText = /.test(read(f)), f);
 });
 
 test('a missed question goes in the notebook, comes back, and leaves after two right days', async () => {

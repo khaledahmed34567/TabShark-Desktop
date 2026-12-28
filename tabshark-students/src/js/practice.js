@@ -3,7 +3,7 @@
 (function () {
   'use strict';
   var S = window.S, L = S.L, K = window.TabSharkStudy, DAY = 86400000, keys = null;
-  var tabs = [['quiz', ['Quizzes', 'اختبارات']], ['cards', ['Cards', 'بطاقات']], ['filters', ['Filters', 'فلاتر']], ['tools', ['On a capture', 'على ملف']]];
+  var tabs = [['quiz', ['Quizzes', 'اختبارات']], ['cards', ['Cards', 'بطاقات']], ['filters', ['Filters', 'فلاتر']], ['shop', ['Workshop', 'الورشة']], ['tools', ['On a capture', 'على ملف']]];
   function due(deck) { var b = S.get('box', {}), now = Date.now(); return K.cards.map(function (c, i) { return i; }).filter(function (i) { return (!deck || K.cards[i][0] === deck) && (!b[i] || b[i][1] <= now); }); }
   var score = function (t) { var s = S.get('score', {})[t]; return s ? S.n(Math.round(s[0] / s[1] * 100) + '%') : L('New', 'جديد'); };
   /* a question missed here joins the same notebook the analyzer's drills write to (miss() in plan-tools.js) */
@@ -23,6 +23,21 @@
     ['headertrainer', 'HEX', 'Header trainer', 'مدرّب الهيدر', 'Some bytes are marked. Name the field', 'بايتات متعلّم عليها. قول اسم الخانة'],
     ['labreport', 'REPORT', 'Lab report', 'تقرير المعمل', 'Tables filled from your capture, and you write the rest', 'الجداول بتتملي من ملفك، وإنت تكتب الباقي']
   ];
+  /* these need no file at all */
+  var SHOP = [
+    ['mockexam', 'EXAM', 'Mock exam', 'امتحان تجريبي', 'Twenty questions, 25 minutes, and a mark for each topic', '20 سؤال في 25 دقيقة، ودرجة لكل موضوع'],
+    ['findfault', 'FAULT', 'Find the fault', 'اكتشاف العطل', 'A real complaint, checks to run, and one cause', 'شكوى حقيقية وفحوصات وسبب واحد'],
+    ['subnetgym', 'SUBNET', 'Subnetting gym', 'جيم الشبكات الفرعية', 'Typed answers on three levels, with the working', 'إجابات مكتوبة على 3 مستويات، والحل خطوة بخطوة'],
+    ['vlsmplan', 'VLSM', 'VLSM planner', 'تقسيم VLSM', 'One network shared out, drawn to scale', 'شبكة واحدة متقسمة ومرسومة بمقياسها'],
+    ['tcplab', 'TCP', 'TCP round by round', 'TCP لفة بلفة', 'Lose a segment and watch the window recover', 'سيجمنت بيضيع والنافذة بترجع قدام العين'],
+    ['packetbuilder', 'BYTES', 'Build a packet', 'بناء حزمة', 'Real bytes with real checksums, saved as pcap', 'بايتات حقيقية بـchecksum محسوب، وبتتحفظ pcap'],
+    ['packetjourney', 'HOPS', 'Journey of a packet', 'رحلة الحزمة', 'What changes at every hop, and why', 'إيه اللي بيتغيّر في كل محطة وليه'],
+    ['routepick', 'ROUTE', 'Pick the route', 'اختيار المسار', 'A routing table and a packet: which next hop?', 'جدول توجيه وحزمة: المحطة اللي بعدها مين؟'],
+    ['binrace', '60 SEC', 'Number race', 'سباق الأرقام', 'Binary, hex and masks against the clock', 'ثنائي وست عشري وأقنعة ضد الوقت'],
+    ['explainit', 'WORDS', 'In my own words', 'بكلامي أنا', 'Explain an idea and see what was missed', 'شرح الفكرة، وبعدها بيبان اللي نقص'],
+    ['linkcheck', 'LINK', 'Check a link', 'فحص لينك', 'What the parts of a link say, before it is opened', 'أجزاء اللينك بتقول إيه قبل ما يتفتح'],
+    ['netexplain', 'NETWORK', 'Explain my network', 'شرح شبكتي', 'Paste ipconfig, ping or tracert and read it in plain words', 'ناتج ipconfig أو ping أو tracert بكلام بسيط']
+  ];
   function draw(el, tab) {
     el.innerHTML = S.head(S.track('practice'), 'SYN', L('A few minutes', 'كام دقيقة'), L('of practice', 'تدريب'), 'Small steps, every day.', L('Every question explains its answer, right or wrong.', 'كل سؤال بيشرح إجابته، صح أو غلط.')) +
       '<div class="tabs" role="tablist" data-in>' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-tab="' + t[0] + '">' + S.T(t[1]) + '</button>'; }).join('') + '</div><div id="pane"></div>';
@@ -40,8 +55,8 @@
       p.innerHTML = '<section class="card dark" data-in><span class="track">' + L('DUE', 'عليك دلوقتي') + '</span><h2>' + S.count(n, 'card', 'cards', 'بطاقة واحدة', 'بطاقتين', 'بطاقات', 'بطاقة') + '</h2><p>' + L('A card you know comes back after 1, 3, 7, 16, then 35 days. One you missed comes back now.', 'البطاقة اللي تعرفها بترجع بعد يوم، وبعدها 3 و7 و16 و35 يوم. واللي نسيتها بترجع دلوقتي.') + '</p>' + (n ? '<button class="btn blue" type="button" data-d="">' + L('Review twenty', 'راجع عشرين') + '</button>' : '') + '</section><div class="tiles">' +
         Object.keys(K.decks).map(function (d) { var all = K.cards.filter(function (c) { return c[0] === d; }).length, m = due(d).length; return '<button class="tile" type="button" data-d="' + d + '" data-in' + (m ? '' : ' disabled') + '><span class="track">' + S.n(m + '/' + all) + '</span><b>' + S.T(K.decks[d]) + '</b><span>' + (m ? L('Review', 'راجع') : L('Nothing due', 'مفيش عليك حاجة')) + '</span></button>'; }).join('') + '</div>';
       S.$$('[data-d]', p).forEach(function (b) { b.onclick = function () { cards(b.dataset.d); }; });
-    } else if (tab === 'tools') {
-      p.innerHTML = '<div class="tiles">' + TOOLS.map(function (t) { return '<button class="tile" type="button" data-k="' + t[0] + '" data-in><span class="track">' + t[1] + '</span><b>' + L(t[2], t[3]) + '</b><span>' + L(t[4], t[5]) + '</span></button>'; }).join('') + '</div>';
+    } else if (tab === 'tools' || tab === 'shop') {
+      p.innerHTML = '<div class="tiles">' + (tab === 'shop' ? SHOP : TOOLS).map(function (t) { return '<button class="tile" type="button" data-k="' + t[0] + '" data-in><span class="track">' + t[1] + '</span><b>' + L(t[2], t[3]) + '</b><span>' + L(t[4], t[5]) + '</span></button>'; }).join('') + '</div>';
       S.$$('[data-k]', p).forEach(function (b) { b.onclick = function () { S.tool(b.dataset.k); }; });
     } else {
       p.innerHTML = '<ul class="filters">' + K.filters.map(function (f, i) { return '<li class="card" data-in><span class="track">' + f[0].toUpperCase() + '</span><b>' + L(f[2], f[3]) + '</b><code dir="ltr">' + S.esc(f[1]) + '</code><div class="row"><button class="btn sm" type="button" data-c="' + i + '">' + L('Copy', 'انسخ') + '</button><button class="btn sm blue" type="button" data-t="' + i + '">' + L('Try it', 'جرّبه') + '</button></div></li>'; }).join('') + '</ul>';

@@ -296,6 +296,7 @@
       + '<div><dt>' + L('Largest file', 'أكبر ملف') + '</dt><dd dir="ltr">' + mb + ' MB</dd></div></dl></div>'
       + '<div class="tp-grid"><div class="tp-col free"><h3>' + L('Free', 'المجاني') + '</h3><ul>'
       + [L('One capture a day, up to 5 MB', 'التقاط واحد في اليوم، لحد 5 ميجا'), L('File name', 'اسم الملف'), L('File size', 'حجم الملف'), L('Packet count', 'عدد الحزم'), L('Duration', 'المدة')].map(function (x) { return '<li class="on">' + TICK_SVG + '<span>' + x + '</span></li>'; }).join('')
+      + [['linkcheck', L('Check a link', 'فحص لينك')], ['netexplain', L('Explain my network', 'شرح شبكتي')]].map(function (x) { return '<li class="on">' + TICK_SVG + '<button type="button" class="tp-free" data-free-tool="' + x[0] + '">' + x[1] + '</button></li>'; }).join('')
       + '</ul></div>' + part('basic') + part('pro') + '</div>';
     if (el.__h !== h) { el.__h = h; el.innerHTML = h; }
   }

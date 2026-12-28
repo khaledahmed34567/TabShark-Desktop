@@ -23,3 +23,12 @@ test('cards and filters are complete in both languages', () => { for (const c of
 test('pages only reach TabShark and its sign-in', () => { const m = read('main.js'); for (const h of m.match(/https:\/\/[a-z0-9.-]+/g)) assert.match(h, /tabshark\.cv$|googleapis\.com$/); assert.match(m, /enableSandbox/); assert.match(m, /contextIsolation: true/); assert.match(m, /nodeIntegration: false/); });
 test('light only', () => { assert.doesNotMatch(read('src/css/app.css') + read('src/css/pages.css'), /prefers-color-scheme/); });
 test('the Store package has its own identity', () => { const { prepareStore } = require('../scripts/prepare-store.js'), p = prepareStore(JSON.parse(read('package.json'))); assert.equal(p.build.appx.identityName, 'sarmad.eg.TabSharkStudents'); assert.equal(p.build.appx.publisher, 'CN=CDF97DF2-E0EE-4A3C-A2C7-45354751C35D'); assert.throws(() => prepareStore(JSON.parse(read('package.json')), 'bad name')); });
+
+test('GitHub sign-in: the button is on both forms, the code is shown escaped, and the server is asked until it is done', () => {
+  const a = read('src/js/auth.js'); assert.equal(a.split("'</button></form>' + GIT").length - 1, 2); assert.equal(a.split('wireGit(v)').length - 1, 3); assert.match(a, /S\.esc\(st\.user_code\)/); assert.match(a, /A\.github\.poll\(st\.poll, A\.deviceId\(\)\)/);
+  assert.match(read('src/engine/account.js'), /github: \{ start: githubStart, poll: githubPoll \}/);
+});
+test('every tool the practice page opens is a tool of the analyzer, for students or for everyone', () => {
+  const p = read('src/js/practice.js'), ids = [...p.matchAll(/^    \['([a-z]+)', '[A-Z0-9 ]+', '/gm)].map((m) => m[1]); assert.equal(ids.length, 18);
+  const src = ['pack-student', 'pack-student-lab', 'pack-free'].map((f) => read('src/engine/' + f + '.js')).join(''); for (const i of ids) assert.ok(src.includes("id: '" + i + "'"), i);
+});

@@ -95,14 +95,14 @@ Add the test account's email and password in Partner Center only, never in this 
 |---|---|
 | Package | `TabShark-Store.appx` |
 | Identity | `sarmad.eg.TabShark` |
-| Version | 1.8.0.0 |
+| Version | 1.9.0.0 |
 
 Leave the rest of the listing as it is and replace "What's new":
 
-**English:** Seventeen new tools. Students: a notebook that brings back every missed question, an exam study plan that goes on the calendar, filter drills, what comes next, a header trainer, lab reports and flash cards. Pro: what is normal on this network, an incident timeline, block rules, indicators to share, and findings next to MITRE ATT&CK. Companies: a report with your logo, traffic between zones, an asset register, a controls check and a team kit.
+**English:** Thirty-seven new tools. Everyone, Free too: check a link before you open it, and an explanation of your own network. Students: a mock exam, faults to find, a subnetting gym, a VLSM planner, TCP round by round, a packet builder, the journey of a packet, routing tables, a number race, explaining in your own words, a notebook of mistakes, a study plan, filter drills, flash cards and lab reports. Pro: a threat list matched against the capture, detection rules, a triage board, least-access firewall rules, where the time went, service levels, look-alike names, the next capture command, an incident timeline and findings next to MITRE ATT&CK. Companies: a report with your logo, traffic between zones, an asset register, a controls check and a team kit.
 
 <div dir="rtl">
 
-**العربية:** 17 أداة جديدة. للطلاب: كراسة أخطاء بترجّع كل سؤال غلط، وجدول مذاكرة للامتحان بينزل على التقويم، وتدريب الفلاتر، وإيه اللي هيحصل بعد كده، ومدرّب الهيدر، وتقرير المعمل، وكروت المراجعة. لبرو: الطبيعي في الشبكة، والخط الزمني للحادث، وقواعد الحظر، ومؤشرات للمشاركة، والنتايج على MITRE ATT&CK. للشركات: تقرير باللوجو بتاعك، والحركة بين المناطق، وسجل الأجهزة، ومراجعة الضوابط، وحقيبة الفريق.
+**العربية:** 37 أداة جديدة. للكل، ومع المجاني كمان: فحص اللينك قبل ما يتفتح، وشرح شبكتك. للطلاب والطالبات: امتحان تجريبي، واكتشاف العطل، وجيم الشبكات الفرعية، وتقسيم VLSM، وTCP لفة بلفة، وبناء حزمة، ورحلة الحزمة، واختيار المسار، وسباق الأرقام، وبكلامي أنا، وكراسة الأخطاء، وجدول المذاكرة، وتدريب الفلاتر، وكروت المراجعة، وتقرير المعمل. لبرو: مطابقة قايمة تهديدات، وقواعد كشف، ولوحة الفرز، والسماح للمستخدم فعلًا بس، والوقت راح فين، ومستوى الخدمة، وأسماء متنكرة، والالتقاط الجاي، والخط الزمني للحادث، والنتايج على MITRE ATT&CK. للشركات: تقرير باللوجو بتاعك، والحركة بين المناطق، وسجل الأجهزة، ومراجعة الضوابط، وحقيبة الفريق.
 
 </div>

@@ -17,7 +17,7 @@
     return [
       { id: 'free', name: L('Free', 'المجاني'), sub: L('See what a file is before you analyse it.', 'اعرف الملف ده إيه قبل ما تحلله.'), items: [
         [L('One capture a day, up to 5 MB', 'التقاط واحد في اليوم، لحد 5 ميجا')],
-        [L('File details: name, size, packets, duration', 'بيانات الملف: الاسم والحجم وعدد الحزم والمدة')]] },
+        [L('File details: name, size, packets, duration', 'بيانات الملف: الاسم والحجم وعدد الحزم والمدة')]].concat(own('all')) },
       { id: 'basic', name: 'Plus', need: 'basic', sub: L('The analyzer and the toolbox, for daily work.', 'المحلل وصندوق الأدوات للشغل اليومي.'), items: [
         [L('Packet list, protocol tree, filters and search', 'قائمة الحزم وشجرة البروتوكول والفلاتر والبحث')],
         [L('The toolbox: ' + n + ' tools', 'صندوق الأدوات: ' + n + ' أداة')],

@@ -45,6 +45,35 @@
     b.onclick = async function () { b.disabled = true; try { await fn(); S.toast(L('A new code is on its way', 'الكود الجديد في الطريق')); again(b, fn); } catch (e) { S.toast(S.err(e), 1); b.disabled = false; } };
   }
 
+  /* GitHub, the way the site and TabShark Desktop do it: the app shows a short code, it is typed on GitHub in the
+     person's own browser, and the app asks the server until it is done. No GitHub password passes through here. */
+  var MARK = '<svg viewBox="0 0 16 16" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>';
+  var GIT = '<div class="or"><span>' + L('or', 'أو') + '</span></div><button class="btn big gh" type="button" data-gh>' + MARK + '<span>' + L('Continue with GitHub', 'المتابعة باستخدام GitHub') + '</span></button>';
+  function wireGit(v) {
+    var b = S.$('[data-gh]', v), m = S.$('.msg', v);
+    b.onclick = async function () {
+      if (b.disabled) return; b.disabled = true; m.textContent = '';
+      try { var st = await A.github.start(); if (b.isConnected) github(st); } catch (e) { m.textContent = S.err(e); } finally { b.disabled = false; }
+    };
+  }
+  function github(st) {
+    var back = mode === 'up' ? signUp : signIn, open = function () { window.tabshark.openExternal(st.verification_uri); }, end = Date.now() + (Number(st.expires_in) || 900) * 1000, gap = Math.max(5, Number(st.interval) || 5);
+    var v = screen(null, L('One code, on GitHub', 'كود واحد على GitHub'), L('Your browser opened GitHub. Type this code there and approve. This page moves on by itself.', 'المتصفح فتح GitHub. الكود ده بيتكتب هناك، وبعده الموافقة. الصفحة دي هتكمّل لوحدها.'),
+      '<div class="ghcode" dir="ltr"><b>' + S.esc(st.user_code) + '</b><button class="btn sm" type="button" data-copy>' + L('Copy', 'نسخ') + '</button></div><p class="fine" role="status" data-say>' + L('Waiting for GitHub', 'في انتظار GitHub') + '</p><p class="msg" role="alert"></p><button class="btn blue big" type="button" data-open autofocus>' + L('Open GitHub', 'فتح GitHub') + '</button><p class="fine"><button class="link" type="button" data-b>' + L('Back', 'رجوع') + '</button></p>');
+    var here = S.$('[data-say]', v), stop = function (text) { here.textContent = ''; S.$('.msg', v).textContent = text; var o = S.$('[data-open]', v); o.textContent = L('Start again', 'من الأول'); o.onclick = async function () { o.disabled = true; try { github(await A.github.start()); } catch (e) { S.$('.msg', v).textContent = S.err(e); o.disabled = false; } }; };
+    S.$('[data-copy]', v).onclick = function (e) { S.copy(st.user_code, e.currentTarget); }; S.$('[data-open]', v).onclick = open; S.$('[data-b]', v).onclick = back; open();
+    (function ask() {
+      timer = setTimeout(async function () {
+        var r; try { r = await A.github.poll(st.poll, A.deviceId()); } catch (e) { r = { status: 'pending' }; } /* no internet for a moment: ask again */
+        if (r.done) { told = ''; window.tabshark.attention(); return start(); }
+        if (!here.isConnected) return;
+        if (r.status === 'denied') return stop(L('GitHub says this was cancelled.', 'GitHub بيقول إن الطلب اتلغى.'));
+        if (r.status === 'expired' || Date.now() > end) return stop(L('The code has expired.', 'الكود انتهت مدته.'));
+        if (r.status === 'slow_down') gap += 5; ask();
+      }, gap * 1000);
+    })();
+  }
+
   function welcome() {
     mode = 'welcome';
     var v = screen(null, L('Networks, the way they really look', 'الشبكات زي ما هي فعلًا'), L('An analyzer, training files, a library and daily practice. Made for students, free with the student plan.', 'محلل، وملفات تدريب، ومكتبة، وتدريب كل يوم. معمول للطلاب، ومجاني مع باقة الطلاب.'),
@@ -55,8 +84,8 @@
     mode = 'up';
     var v = screen(0, L('Create your account', 'أنشئ حسابك'), L('First the account, then the student form.', 'الحساب الأول، وبعده نموذج الطلاب.'),
       '<form novalidate>' + field('name', L('Your name, as on your student card', 'اسمك زي ما هو في الكارنيه'), 'text', 'autocomplete="name" maxlength="80" autofocus') + field('email', L('Email', 'الإيميل'), 'email', 'autocomplete="email" dir="ltr" value="' + S.esc(mail) + '"') + pass('pw', L('Password, 8 characters or more', 'كلمة السر، 8 حروف أو أكتر'), 'autocomplete="new-password"') +
-      '<div class="meter" aria-hidden="true"><i></i></div>' + MSG + '<button class="btn blue big" type="submit">' + L('Create the account', 'أنشئ الحساب') + '</button></form><p class="fine"><button class="link" type="button" data-in2>' + L('I already have an account', 'عندي حساب خلاص') + '</button> · <button class="link" type="button" data-u="https://tabshark.cv/terms">' + L('Terms', 'الشروط') + '</button> · <button class="link" type="button" data-u="https://tabshark.cv/privacy">' + L('Privacy', 'الخصوصية') + '</button></p>');
-    var p = S.$('#pw', v), bar = S.$('.meter i', v);
+      '<div class="meter" aria-hidden="true"><i></i></div>' + MSG + '<button class="btn blue big" type="submit">' + L('Create the account', 'أنشئ الحساب') + '</button></form>' + GIT + '<p class="fine"><button class="link" type="button" data-in2>' + L('I already have an account', 'عندي حساب خلاص') + '</button> · <button class="link" type="button" data-u="https://tabshark.cv/terms">' + L('Terms', 'الشروط') + '</button> · <button class="link" type="button" data-u="https://tabshark.cv/privacy">' + L('Privacy', 'الخصوصية') + '</button></p>');
+    wireGit(v); var p = S.$('#pw', v), bar = S.$('.meter i', v);
     p.oninput = function () { var x = p.value, n = (x.length >= 8) + (x.length >= 12) + (/\d/.test(x) && /\D/.test(x)) + /[^\w\s]|[A-Z].*[a-z]|[a-z].*[A-Z]/.test(x); bar.style.width = x ? 10 + n * 22.5 + '%' : 0; };
     S.$('[data-in2]', v).onclick = signIn;
     form(v, async function (f) { mail = S.$('#email', f).value; await A.signUpFull(mail, p.value, { name: S.$('#name', f).value, phone: '', consent: false }); told = 'verify'; await start(); });
@@ -64,8 +93,8 @@
   function signIn() {
     mode = 'in';
     var v = screen(null, L('Welcome back', 'أهلًا بيك تاني'), L('The same account you use on tabshark.cv.', 'نفس حسابك على tabshark.cv.'),
-      '<form novalidate>' + field('email', L('Email', 'الإيميل'), 'email', 'autocomplete="email" dir="ltr" autofocus value="' + S.esc(mail) + '"') + pass('pw', L('Password', 'كلمة السر'), 'autocomplete="current-password"') + MSG + '<button class="btn blue big" type="submit">' + L('Sign in', 'سجّل الدخول') + '</button></form><p class="fine"><button class="link" type="button" data-f>' + L('I forgot my password', 'نسيت كلمة السر') + '</button> · <button class="link" type="button" data-up>' + L('Create an account', 'أنشئ حساب') + '</button></p>');
-    S.$('[data-up]', v).onclick = signUp; S.$('[data-f]', v).onclick = forgot;
+      '<form novalidate>' + field('email', L('Email', 'الإيميل'), 'email', 'autocomplete="email" dir="ltr" autofocus value="' + S.esc(mail) + '"') + pass('pw', L('Password', 'كلمة السر'), 'autocomplete="current-password"') + MSG + '<button class="btn blue big" type="submit">' + L('Sign in', 'سجّل الدخول') + '</button></form>' + GIT + '<p class="fine"><button class="link" type="button" data-f>' + L('I forgot my password', 'نسيت كلمة السر') + '</button> · <button class="link" type="button" data-up>' + L('Create an account', 'أنشئ حساب') + '</button></p>');
+    S.$('[data-up]', v).onclick = signUp; S.$('[data-f]', v).onclick = forgot; wireGit(v);
     form(v, async function (f) { mail = S.$('#email', f).value; await A.signIn(mail, S.$('#pw', f).value); await start(); });
   }
   function forgot() {

@@ -29,7 +29,7 @@ TabShark Students puts a packet analyzer and a practice course in one Windows ap
 
 Open your own .pcap and .pcapng files, filter them, follow a conversation and read any packet byte by byte. The files are read on your computer.
 
-Twenty training files start from a first ping and end with a full investigation. They open one after the other, and each has a guide and a place for your notes. Solving a file is full screen with the camera on, a picture of the screen goes with each camera photo, and the pictures are reviewed before the certificate is given.
+Twenty training files start from a first ping and end with a full investigation. They open one after the other, and each has a guide and a place for your notes. At least three right answers out of five add a month to your student plan. Solving a file is full screen with the camera on, a picture of the screen goes with each camera photo, and the pictures are reviewed before the certificate is given.
 
 Every day there are ten questions on subnets, ports, TCP flags and reading bytes, and every answer is explained.
 
@@ -40,6 +40,9 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - Twenty training files with guides and questions
 - Ten questions a day and review cards
 - A notebook of missed questions and an exam study plan
+- Ten hands-on tools: a mock exam, faults to find, a subnetting gym, a VLSM planner and TCP round by round
+- Also a packet builder, the journey of a packet, routing tables, a number race and explaining in your own words
+- Open a capture from GitHub, or save one there
 - Booklets to read in the app
 - Layth, an assistant for studying networks
 - Community and support inside the app
@@ -61,7 +64,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 
 افتح ملفات ‎.pcap‎ و‎.pcapng‎ بتاعتك، وصفّيها، وتابع أي محادثة، واقرا أي حزمة بايت بايت. الملفات بتتقري على جهازك.
 
-عشرين ملف تدريب، من أول ping لحد تحقيق كامل. بيفتحوا بالترتيب، ومع كل ملف شرح ومكان لملاحظاتك. الحل بشاشة كاملة والكاميرا شغالة، ومع كل صورة من الكاميرا صورة للشاشة، والصور بتتراجع قبل ما الشهادة تطلع.
+عشرين ملف تدريب، من أول ping لحد تحقيق كامل. بيفتحوا بالترتيب، ومع كل ملف شرح ومكان لملاحظاتك. وتلات إجابات صح من خمسة على الأقل بيزوّدوا شهر في باقة الطلاب. الحل بشاشة كاملة والكاميرا شغالة، ومع كل صورة من الكاميرا صورة للشاشة، والصور بتتراجع قبل ما الشهادة تطلع.
 
 وكل يوم عشر أسئلة عن الشبكات الفرعية والمنافذ وأعلام TCP وقراية البايتات، ومع كل إجابة شرحها.
 
@@ -72,6 +75,8 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - عشرين ملف تدريب بالشرح والأسئلة
 - عشر أسئلة كل يوم وبطاقات مراجعة
 - كراسة أخطاء وجدول مذاكرة للامتحان
+- عشر أدوات عملية: امتحان تجريبي، واكتشاف العطل، وجيم الشبكات الفرعية، وتقسيم VLSM، وTCP لفة بلفة، وبناء حزمة، ورحلة الحزمة، واختيار المسار، وسباق الأرقام، وبكلامي أنا
+- فتح ملف التقاط من GitHub أو حفظه عليه
 - كتيبات بتتقري جوه التطبيق
 - ليث، مساعد لمذاكرة الشبكات
 - المجتمع والدعم من جوه التطبيق

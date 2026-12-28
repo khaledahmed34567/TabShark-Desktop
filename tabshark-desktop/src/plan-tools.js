@@ -1,4 +1,4 @@
-/* The tools that belong to one kind of plan: five for students, five for Pro, five for companies.
+/* The tools that belong to one kind of plan: seven for students, five for Pro, five for companies.
    This file is what they share; pack-student.js, pack-pro.js and pack-company.js hold the tools. The same four
    files run in the analyzer on the site, in TabShark Desktop and in TabShark Students.
    Which plan opens a tool is decided by the server (PLAN_TOOLS in api-worker/src/plan.js) and read here through
@@ -56,7 +56,7 @@
   }
   /* every button in these tools carries data-pa="tool:action"; the tool that drew it answers */
   function fire(e, kind) {
-    var b = e.target.closest && e.target.closest('[data-pa]'); if (!b) return;
+    var b = e.target.closest && e.target.closest('[data-pa]'); if (!b || b.disabled) return;
     if ((kind === 'click') !== /^(BUTTON|A)$/.test(b.tagName)) return;
     var a = b.getAttribute('data-pa').split(':'), d = DEF[a[0]];
     if (d && d.on && d.on[a[1]] && may(a[0])) d.on[a[1]](b, host(a[0]));
@@ -76,7 +76,7 @@
     var at = ' data-f-key="' + key + '"' + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.enter ? ' data-enter="' + o.enter + '"' : '');
     var c = o.opts ? '<select' + at + '>' + o.opts.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (x[0] === val ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select>'
       : o.rows ? '<textarea' + at + ' rows="' + o.rows + '" dir="' + (o.dir || 'auto') + '" spellcheck="false">' + esc(val || '') + '</textarea>'
-      : '<input' + at + ' type="text" dir="' + (o.dir || 'auto') + '" value="' + esc(val || '') + '" autocomplete="off" spellcheck="false" maxlength="' + (o.max || 200) + '">';
+      : '<input' + at + ' type="' + (o.type || 'text') + '" dir="' + (o.dir || 'auto') + '" value="' + esc(val || '') + '" autocomplete="off" spellcheck="false" maxlength="' + (o.max || 200) + '">';
     return '<label class="xfield' + (o.wide || o.rows ? ' pt-wide' : '') + '"><span>' + esc(label) + '</span>' + c + '</label>';
   }
   function read(h) { var v = {}; if (h) [].forEach.call(h.querySelectorAll('[data-f-key]'), function (x) { v[x.getAttribute('data-f-key')] = x.value; }); return v; }
@@ -159,6 +159,21 @@
     return '<table><thead><tr>' + cols.map(function (c) { return '<th>' + esc(c) + '</th>'; }).join('') + '</tr></thead><tbody>' + rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + (c && c.h !== undefined ? c.h : esc(c)) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table>';
   }
 
+  /* ---- a question that was missed goes in the notebook (the mistakes tool in pack-student.js) ----
+     Only plain text is kept. The marked bytes of a header sit between two control characters. */
+  var MISS = 'tabshark.mistakes.v1';
+  function plain(h) {
+    if (!h) return '';
+    var d = new DOMParser().parseFromString(String(h).replace(/<mark>/g, '\u0001').replace(/<\/mark>/g, '\u0002').replace(/<br>|<\/li>/g, '\n'), 'text/html');
+    return d.body.textContent.replace(/\s+$/, '').slice(0, 1200);
+  }
+  function miss(x) {
+    var l = load(MISS, []), k = x.src + '|' + x.q + '|' + x.right; if (!Array.isArray(l)) l = [];
+    l = l.filter(function (o) { return o.k !== k; });
+    l.unshift({ k: k, src: x.src, q: x.q, pre: plain(x.pre), right: x.right, opts: x.opts || null, why: x.why || '', ar: isAr(), at: Date.now(), n: 0, due: 0 });
+    store(MISS, l.slice(0, 150));
+  }
+
   /* ---- a round of questions with one right answer each ----
      make(seed) -> [{ q, pre, right, wrong: [], why, no }]; every question comes from the open capture. */
   function rand(seed) { var s = (seed * 2654435761) >>> 0 || 1; return function () { s ^= s << 13; s >>>= 0; s ^= s >>> 17; s ^= s << 5; s >>>= 0; return s / 4294967296; }; }
@@ -182,7 +197,7 @@
         (done ? '<p role="status"><b>' + esc(q.opts[run.picked] === q.right ? L('Right.', 'صح.') : L('Not quite.', 'مش مظبوط.')) + '</b> ' + esc(q.why) + '</p><div class="xactions">' + btn(d.id, 'next', run.at + 1 < n ? L('Next question', 'السؤال التالي') : L('See your score', 'شوف نتيجتك'), 1) + (q.no ? ' ' + go(q.no) : '') + '</div>' : '');
     };
     d.on = {
-      pick: function (b) { if (run.picked !== null) return; run.picked = Number(b.getAttribute('data-i')); var q = run.qs[run.at]; if (q.opts[run.picked] === q.right) run.score++; redraw(d.id, '[data-pa$=":next"]'); },
+      pick: function (b) { if (run.picked !== null) return; run.picked = Number(b.getAttribute('data-i')); var q = run.qs[run.at]; if (q.opts[run.picked] === q.right) run.score++; else miss({ src: d.id, q: q.q, pre: q.pre, right: q.right, opts: q.opts, why: q.why }); redraw(d.id, '[data-pa$=":next"]'); },
       next: function () { run.at++; run.picked = null; redraw(d.id, '.qz-opts button,[data-pa$=":again"]'); },
       again: function () { seed++; start(); redraw(d.id, '.qz-opts button'); }
     };
@@ -195,7 +210,7 @@
     '.pt .qz-opts{display:grid;gap:8px;margin:14px 0}.pt .qz-opts button{text-align:start;padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--elevated);color:var(--text);font:inherit}.pt .qz-opts button:not(:disabled):hover{border-color:var(--accent)}.pt .qz-opts .right{border-color:#22A06B;background:rgba(34,160,107,.16)}.pt .qz-opts .wrong{border-color:#f87171;background:rgba(248,113,113,.13)}.pt .qz-bar{height:5px;border-radius:3px;background:var(--elevated);overflow:hidden}.pt .qz-bar i{display:block;height:100%;background:var(--accent)}.pt .qz-score{font-size:44px;font-weight:700;line-height:1.2;margin:8px 0}' +
     'html .xtbout .pt .xtable td:first-child{font-family:inherit;font-size:inherit;direction:inherit;text-align:start}.pt h4{margin:18px 0 8px}.pt-ok{color:#22A06B;font-weight:700}.pt-bad{color:var(--c-err);font-weight:700}.pt-hex{direction:ltr;text-align:left;font-family:var(--mono);font-size:13px;line-height:1.9;padding:12px 14px;border:1px solid var(--border);border-radius:12px;overflow-x:auto;white-space:pre;margin:0 0 6px}.pt-hex mark{background:var(--accent);color:#fff;border-radius:3px;padding:2px 0}' +
     '.pt-code{direction:ltr;text-align:left;font-family:var(--mono);font-size:12.5px;line-height:1.7;padding:12px 14px;border:1px solid var(--border);border-radius:12px;background:var(--bg);white-space:pre-wrap;overflow-wrap:anywhere;margin:0 0 8px}.pt-card{display:grid;place-items:center;text-align:center;min-height:170px;padding:22px;border:1px solid var(--border);border-radius:14px;background:var(--elevated);gap:10px}.pt-card b{font-size:19px;line-height:1.6}.pt-card p{margin:0;color:var(--text-2);max-width:60ch}' +
-    '.pt-seq{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}.pt-seq li{padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--elevated);font-size:13px}.pt-matrix td{text-align:center}.pt input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}@media(max-width:700px){.pt-form{grid-template-columns:1fr}}';
+    '.pt-day{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;padding:10px 14px;border:1px solid var(--border);border-radius:12px;background:var(--elevated);margin:0 0 6px;cursor:pointer}.pt-day input{margin-top:5px}.pt-day b{font-weight:600}.pt-day small{display:block;color:var(--text-2);font-size:13px}.pt-day.on b{text-decoration:line-through;opacity:.65}.pt-day.now{border-color:var(--accent)}.pt-seq{list-style:none;margin:0 0 12px;padding:0;display:grid;gap:6px}.pt-seq li{padding:8px 12px;border:1px solid var(--border);border-radius:10px;background:var(--elevated);font-size:13px}.pt-matrix td{text-align:center}.pt input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}@media(max-width:700px){.pt-form{grid-template-columns:1fr}}';
   document.head.appendChild(st);
   /* the list shows which of them are locked, with the same small lock as the buttons */
   var locks = document.createElement('style'); document.head.appendChild(locks);
@@ -207,5 +222,5 @@
   setTimeout(paint, 0); addEventListener('load', paint);
 
   window.TabSharkPlanTools = { L: L, esc: esc, isAr: isAr, packets: packets, may: may, define: define, quiz: quiz, redraw: redraw, html: html, btn: btn, field: field, read: read, ltr: ltr, go: go, show: show, table: table, ptable: ptable, page: page, csv: csv, save: save, base: base,
-    load: load, store: store, mb: mb, inside: inside, group: group, when: when, bare: bare, facts: read0, values: values, sevName: sevName, say: say, shuffle: shuffle, tools: DEF };
+    load: load, store: store, miss: miss, MISS: MISS, mb: mb, inside: inside, group: group, when: when, bare: bare, facts: read0, values: values, sevName: sevName, say: say, shuffle: shuffle, tools: DEF };
 })();

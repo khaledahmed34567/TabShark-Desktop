@@ -7,7 +7,7 @@
   function L(en, ar) { return document.documentElement.lang === 'ar' ? ar : en; }
   var TICK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
 
-  /* the five tools of one kind of plan, by the names the toolbox gives them */
+  /* the tools of one kind of plan, by the names the toolbox gives them */
   function own(g) {
     var T = window.TabSharkPlanTools; if (!T) return [];
     return Object.keys(T.tools).filter(function (k) { return T.tools[k].group === g; }).map(function (k) { return [L(T.tools[k].n[0], T.tools[k].n[1]), 1]; });

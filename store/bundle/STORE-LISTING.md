@@ -39,6 +39,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - Packet analyzer for .pcap and .pcapng files
 - Twenty training files with guides and questions
 - Ten questions a day and review cards
+- A notebook of missed questions and an exam study plan
 - Booklets to read in the app
 - Layth, an assistant for studying networks
 - Community and support inside the app
@@ -70,6 +71,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - محلل حزم لملفات ‎.pcap‎ و‎.pcapng‎
 - عشرين ملف تدريب بالشرح والأسئلة
 - عشر أسئلة كل يوم وبطاقات مراجعة
+- كراسة أخطاء وجدول مذاكرة للامتحان
 - كتيبات بتتقري جوه التطبيق
 - ليث، مساعد لمذاكرة الشبكات
 - المجتمع والدعم من جوه التطبيق
@@ -93,14 +95,14 @@ Add the test account's email and password in Partner Center only, never in this 
 |---|---|
 | Package | `TabShark-Store.appx` |
 | Identity | `sarmad.eg.TabShark` |
-| Version | 1.7.0.0 |
+| Version | 1.8.0.0 |
 
 Leave the rest of the listing as it is and replace "What's new":
 
-**English:** Fifteen new tools. Students: filter drills, what comes next, a header trainer, lab reports and flash cards. Pro: what is normal on this network, an incident timeline, block rules, indicators to share, and findings next to MITRE ATT&CK. Companies: a report with your logo, traffic between zones, an asset register, a controls check and a team kit.
+**English:** Seventeen new tools. Students: a notebook that brings back every missed question, an exam study plan that goes on the calendar, filter drills, what comes next, a header trainer, lab reports and flash cards. Pro: what is normal on this network, an incident timeline, block rules, indicators to share, and findings next to MITRE ATT&CK. Companies: a report with your logo, traffic between zones, an asset register, a controls check and a team kit.
 
 <div dir="rtl">
 
-**العربية:** 15 أداة جديدة. للطلاب: تدريب الفلاتر، وإيه اللي هيحصل بعد كده، ومدرّب الهيدر، وتقرير المعمل، وكروت المراجعة. لبرو: الطبيعي في الشبكة، والخط الزمني للحادث، وقواعد الحظر، ومؤشرات للمشاركة، والنتايج على MITRE ATT&CK. للشركات: تقرير باللوجو بتاعك، والحركة بين المناطق، وسجل الأجهزة، ومراجعة الضوابط، وحقيبة الفريق.
+**العربية:** 17 أداة جديدة. للطلاب: كراسة أخطاء بترجّع كل سؤال غلط، وجدول مذاكرة للامتحان بينزل على التقويم، وتدريب الفلاتر، وإيه اللي هيحصل بعد كده، ومدرّب الهيدر، وتقرير المعمل، وكروت المراجعة. لبرو: الطبيعي في الشبكة، والخط الزمني للحادث، وقواعد الحظر، ومؤشرات للمشاركة، والنتايج على MITRE ATT&CK. للشركات: تقرير باللوجو بتاعك، والحركة بين المناطق، وسجل الأجهزة، ومراجعة الضوابط، وحقيبة الفريق.
 
 </div>

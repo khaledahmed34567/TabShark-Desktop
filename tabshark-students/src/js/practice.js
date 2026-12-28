@@ -6,8 +6,18 @@
   var tabs = [['quiz', ['Quizzes', 'اختبارات']], ['cards', ['Cards', 'بطاقات']], ['filters', ['Filters', 'فلاتر']], ['tools', ['On a capture', 'على ملف']]];
   function due(deck) { var b = S.get('box', {}), now = Date.now(); return K.cards.map(function (c, i) { return i; }).filter(function (i) { return (!deck || K.cards[i][0] === deck) && (!b[i] || b[i][1] <= now); }); }
   var score = function (t) { var s = S.get('score', {})[t]; return s ? S.n(Math.round(s[0] / s[1] * 100) + '%') : L('New', 'جديد'); };
+  /* a question missed here joins the same notebook the analyzer's drills write to (miss() in plan-tools.js) */
+  function miss(q) {
+    try {
+      var k = 'quiz|' + S.T(q.q) + '|' + S.T(q.o[q.a]), l = JSON.parse(localStorage.getItem('tabshark.mistakes.v1') || '[]').filter(function (x) { return x.k !== k; });
+      l.unshift({ k: k, src: 'quiz', q: S.T(q.q), pre: q.hex || '', right: S.T(q.o[q.a]), opts: q.o.map(function (o) { return S.T(o); }), why: S.T(q.why), ar: S.ar, at: Date.now(), n: 0, due: 0 });
+      localStorage.setItem('tabshark.mistakes.v1', JSON.stringify(l.slice(0, 150)));
+    } catch (e) { /* no room: the quiz goes on without it */ }
+  }
   /* these run in the analyzer, on the file that is open there or on the sample */
   var TOOLS = [
+    ['studyplan', 'PLAN', 'Study plan', 'جدول المذاكرة', 'From today to the exam, day by day, and onto your calendar', 'من النهارده لحد الامتحان، يوم بيوم، وعلى التقويم'],
+    ['mistakes', 'RETRY', 'My mistakes', 'كراسة الأخطاء', 'Every question missed comes back until it is right', 'كل سؤال غلط بيرجع لحد ما يتحل صح'],
     ['filterdrill', 'FILTER', 'Filter drills', 'تدريب الفلاتر', 'Write the filter, and it is checked by the packets it finds', 'اكتب الفلتر، والتصحيح على الحزم اللي بيطلعها'],
     ['nextpacket', 'TCP', 'What comes next?', 'إيه اللي هيحصل بعد كده؟', 'Follow a real conversation and say what the next packet is', 'امشي مع محادثة حقيقية وقول الحزمة اللي بعدها إيه'],
     ['headertrainer', 'HEX', 'Header trainer', 'مدرّب الهيدر', 'Some bytes are marked. Name the field', 'بايتات متعلّم عليها. قول اسم الخانة'],
@@ -51,7 +61,7 @@
       function pick(i) {
         if (done || i >= q.o.length) return; done = true; var ok = i === q.a; if (ok) right++;
         S.$$('[data-o]', el).forEach(function (b, k) { b.disabled = true; if (k === q.a) b.classList.add('yes'); else if (k === i) b.classList.add('no'); });
-        S.log('asked'); if (ok) S.log('right'); var s = S.get('score', {}), x = s[q.topic] || [0, 0]; x[0] += ok ? 1 : 0; x[1]++; if (x[1] > 100) { x[0] *= .5; x[1] *= .5; } s[q.topic] = x; S.set('score', s);
+        S.log('asked'); if (ok) S.log('right'); else miss(q); var s = S.get('score', {}), x = s[q.topic] || [0, 0]; x[0] += ok ? 1 : 0; x[1]++; if (x[1] > 100) { x[0] *= .5; x[1] *= .5; } s[q.topic] = x; S.set('score', s);
         S.$('.why', el).innerHTML = '<b>' + (ok ? L('Right.', 'صح.') : L('Not this one.', 'مش دي.')) + '</b> <span>' + S.esc(S.T(q.why)) + '</span><button class="btn blue" type="button" data-n>' + (at < 9 ? L('Next', 'اللي بعده') : L('See the result', 'شوف النتيجة')) + '</button>';
         var n = S.$('[data-n]', el); n.onclick = function () { at++; if (at < 10) show(); else end(); }; n.focus();
       }

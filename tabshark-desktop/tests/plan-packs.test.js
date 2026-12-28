@@ -1,5 +1,5 @@
 'use strict';
-/* The fifteen tools that belong to one kind of plan: who can open them, and that what they say about a capture is true. */
+/* The seventeen tools that belong to one kind of plan: who can open them, and that what they say about a capture is true. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -9,7 +9,7 @@ const SRC = path.join(__dirname, '..', 'src');
 const read = (f) => fs.readFileSync(path.join(SRC, f), 'utf8');
 const tick = (ms) => new Promise((r) => setTimeout(r, ms));
 const FILES = ['app.js', 'toolkit.js', 'kit.js', 'extras.js', 'findings.js', 'hunt.js', 'plan-tools.js', 'pack-student.js', 'pack-pro.js', 'pack-company.js', 'plan.js'];
-const LAB = ['filterdrill', 'nextpacket', 'headertrainer', 'labreport', 'flashcards'], PRO = ['baseline', 'casetimeline', 'blockrules', 'indicators', 'attackmap'], TEAM = ['companyreport', 'zonecheck', 'assetregister', 'controls', 'teamkit'], ALL = [...LAB, ...PRO, ...TEAM];
+const LAB = ['filterdrill', 'nextpacket', 'headertrainer', 'labreport', 'flashcards', 'mistakes', 'studyplan'], PRO = ['baseline', 'casetimeline', 'blockrules', 'indicators', 'attackmap'], TEAM = ['companyreport', 'zonecheck', 'assetregister', 'controls', 'teamkit'], ALL = [...LAB, ...PRO, ...TEAM];
 const ent = (plan, open) => ({ ok: true, plan, plan_name: plan, capabilities: { captures_per_day: 5 }, limits: { app: { plan_tools: ALL.map((id) => ({ id, open: open.includes(id) })) } } });
 
 async function boot(o = {}) {
@@ -61,7 +61,7 @@ test('every tool draws in both languages, with no English sentence left in Arabi
     x.w.close();
   }
   const x = await boot({ sample: false });
-  for (const id of ALL) assert.equal(/Open a capture first/.test(x.T.html(id)), !['flashcards', 'teamkit'].includes(id), id); x.w.close();
+  for (const id of ALL) assert.equal(/Open a capture first/.test(x.T.html(id)), !['flashcards', 'mistakes', 'studyplan', 'teamkit'].includes(id), id); x.w.close();
 });
 
 test('filter drills: every stored answer is right by its own check, and another way to write it is right too', async () => {
@@ -171,4 +171,45 @@ test('team kit: what one device saves another opens, and a kit that was tampered
 
 test('nothing in these files reaches the network', () => {
   for (const f of ['plan-tools.js', 'pack-student.js', 'pack-pro.js', 'pack-company.js']) assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket|innerText = /.test(read(f)), f);
+});
+
+test('a missed question goes in the notebook, comes back, and leaves after two right days', async () => {
+  const x = await boot(), KEY = x.T.MISS, get = () => JSON.parse(x.w.localStorage.getItem(KEY) || '[]');
+  x.open('mistakes'); assert.match(x.host('mistakes').textContent, /Nothing here yet/);
+  x.open('headertrainer'); const h = x.host('headertrainer'), q = h.querySelector('h4').textContent;
+  let wrong = null; for (const b of h.querySelectorAll('.qz-opts button')) { b.click(); wrong = !/Right\./.test(x.host('headertrainer').textContent); break; }
+  if (!wrong) { while (!get().length) { x.press('headertrainer', 'next'); const o = x.host('headertrainer').querySelectorAll('.qz-opts button'); o[o.length - 1].click(); } }
+  const m = get()[0]; assert.equal(get().length, 1); assert.ok(m.opts.includes(m.right)); assert.match(m.pre, /\u0001[^\u0002]+\u0002/); assert.ok(!/</.test(m.pre)); assert.ok(q);
+  const answer = (ok) => { const b = [...x.host('mistakes').querySelectorAll('.qz-opts button')].find((o) => (o.textContent === m.right) === ok); b.click(); };
+  x.open('mistakes'); assert.ok(x.host('mistakes').querySelector('mark')); answer(false); assert.equal(get()[0].n, 0); x.press('mistakes', 'next');
+  answer(true); assert.equal(get()[0].n, 1); x.press('mistakes', 'next'); assert.match(x.host('mistakes').textContent, /all for today/);
+  { const l = get(); l[0].due--; x.w.localStorage.setItem(KEY, JSON.stringify(l)); } x.T.redraw('mistakes'); answer(true); assert.equal(get().length, 0); assert.match(x.host('mistakes').textContent, /leaves the notebook/); x.press('mistakes', 'next'); assert.match(x.host('mistakes').textContent, /Nothing here yet/);
+  x.open('filterdrill'); x.press('filterdrill', 'answer'); assert.equal(get()[0].src, 'filterdrill');
+  x.open('mistakes'); x.press('mistakes', 'flip'); assert.ok(x.host('mistakes').textContent.includes(get()[0].right)); x.press('mistakes', 'no'); assert.equal(get().length, 1);
+  x.w.localStorage.setItem(KEY, JSON.stringify([{ k: 'a', src: 'zz', q: '<img src=x onerror=1>', pre: '<b>x</b>', right: '<i>r</i>', why: '<u>', n: 0, due: 0 }])); x.press('mistakes', 'next'); assert.equal(x.host('mistakes').querySelectorAll('img,i,u').length, 0);
+  x.press('mistakes', 'print'); assert.ok(!/<img/.test(x.saved.at(-1)));
+  x.w.localStorage.setItem(KEY, '{"bad":1}'); x.T.redraw('mistakes'); x.w.close();
+});
+
+test('study plan: every topic has a day, nothing lands on a day off or on the exam, and review days follow', async () => {
+  const x = await boot(), S = x.w.TabSharkStudentTools, plus = (s, n) => { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  for (let t = 1; t <= 14; t++) for (const len of [1, 2, 3, 5, 8, 13, 21, 40, 120]) for (const off of [[], [5], [5, 6]]) {
+    const topics = Array.from({ length: t }, (_, i) => 'T' + i), from = '2027-02-20', to = plus(from, len), l = S.spread(topics, from, to, off);
+    const free = Array.from({ length: len }, (_, i) => plus(from, i)).filter((d) => !off.includes(new Date(d + 'T12:00:00Z').getUTCDay()));
+    assert.equal(l.length > 0, free.length > 0, [t, len, off].join()); if (!l.length) continue;
+    const days = l.map((d) => d.d); assert.deepEqual([...days], [...new Set(days)].sort()); assert.ok(days.every((d) => free.includes(d)));
+    const got = l.filter((d) => d.kind === 'learn').flatMap((d) => [...d.t]); assert.deepEqual([...new Set(got)], topics, [t, len, off].join()); assert.ok(l.every((d) => d.t.length));
+    if (free.length >= 3) assert.equal(l.at(-1).kind, 'final'); if (free.length >= 3) assert.equal(l.length, free.length, 'an idle day ' + [t, len, off].join());
+  }
+  x.open('studyplan'); x.press('studyplan', 'make'); assert.match(x.host('studyplan').textContent, /Choose the exam date/);
+  const now = new x.w.Date(), key = (n) => { const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + n, 12); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
+  x.set('studyplan', 'exam', key(20)); x.set('studyplan', 'off', 'none'); x.press('studyplan', 'course'); assert.equal(x.host('studyplan').querySelector('[data-f-key=exam]').value, key(20)); x.set('studyplan', 'time', '23:30'); x.press('studyplan', 'make');
+  assert.equal(x.host('studyplan').querySelectorAll('.pt-day').length, 20); assert.match(x.host('studyplan').textContent, /20 days to the exam/);
+  const box = x.host('studyplan').querySelector('.pt-day input'); box.checked = true; box.dispatchEvent(new x.w.Event('change', { bubbles: true })); assert.match(x.host('studyplan').textContent, /Done: 1 of 20/);
+  x.press('studyplan', 'ics'); const c = x.saved.at(-1); assert.equal(x.saved.name, 'study-plan.ics'); assert.equal((c.match(/BEGIN:VEVENT/g) || []).length, 20); assert.ok(c.includes('DTSTART;VALUE=DATE:' + key(20).replace(/-/g, '')));
+  for (const l of c.split('\r\n')) assert.ok(Buffer.byteLength(l) <= 75, l); assert.ok(!/[^\r]\n/.test(c)); assert.match(c, new RegExp('DTSTART:' + key(1).replace(/-/g, '') + 'T233000\r\nDTEND:' + key(2).replace(/-/g, '') + 'T003000'));
+  /* three days pass with nothing ticked: what is left is spread again from today */
+  const p = JSON.parse(x.w.localStorage.getItem('tabshark.studyplan.v1')); p.days.forEach((d, i) => { d.d = key(i - 3); }); p.exam = key(17); p.done = { [key(-3)]: 1 }; x.w.localStorage.setItem('tabshark.studyplan.v1', JSON.stringify(p));
+  x.T.redraw('studyplan'); x.press('studyplan', 'move'); const m = JSON.parse(x.w.localStorage.getItem('tabshark.studyplan.v1')); assert.ok(m.days.every((d) => d.d >= key(0) || m.done[d.d])); assert.ok(m.topics.every((t) => m.days.some((d) => d.kind === 'learn' && d.t.includes(t)))); assert.ok(!x.host('studyplan').querySelector('[data-pa$=":move"]'));
+  x.press('studyplan', 'edit'); x.set('studyplan', 'topics', '<img src=x>'); x.press('studyplan', 'make'); assert.equal(x.host('studyplan').querySelectorAll('img').length, 0); x.press('studyplan', 'print'); assert.ok(!/<img/.test(x.saved.at(-1))); x.w.close();
 });

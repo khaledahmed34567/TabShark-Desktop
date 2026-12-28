@@ -1,4 +1,4 @@
-/* Five tools of the student pass. The questions, drills and reports are made from the open capture. */
+/* Seven tools of the student pass. The questions, drills and reports are made from the open capture. */
 (function () {
   'use strict';
   var T = window.TabSharkPlanTools, App = window.TabSharkInternals; if (!T) return;
@@ -56,7 +56,7 @@
     on: {
       check: function (b, h) { typed = T.read(h).f; res = judge(drills()[at], typed); if (res.ok) solved[at] = 1; T.redraw('filterdrill', res.ok ? '[data-pa$=":next"]' : 'input'); },
       hint: function (b, h) { typed = T.read(h).f; res = { hint: 1 }; T.redraw('filterdrill', 'input'); },
-      answer: function (b, h) { typed = T.read(h).f; res = { show: 1 }; T.redraw('filterdrill', '[data-pa$=":next"]'); },
+      answer: function (b, h) { typed = T.read(h).f; res = { show: 1 }; var k = drills()[at]; T.miss({ src: 'filterdrill', q: k.q, right: k.a, why: k.hint }); T.redraw('filterdrill', '[data-pa$=":next"]'); },
       next: function () { at++; typed = ''; res = null; T.redraw('filterdrill', 'input,[data-pa$=":again"]'); },
       again: function () { at = 0; typed = ''; res = null; solved = {}; T.redraw('filterdrill', 'input'); }
     }
@@ -205,5 +205,130 @@
     },
     on: { flip: function () { up = true; T.redraw('flashcards', '[data-pa$=":yes"]'); }, yes: function () { mark(true); }, no: function () { mark(false); } }, due: due, deck: DECK
   });
-  window.TabSharkStudentTools = { drills: drills, judge: judge, hits: hits, leaves: leaves, kind: kind };
+
+  /* ---- 6. the notebook of mistakes: a question missed in any drill waits here until it is right on two different days ---- */
+  var seen = null, late = [];
+  function book() { var l = T.load(T.MISS, []); return Array.isArray(l) ? l.filter(function (x) { return x && x.k && x.q; }) : []; }
+  function from(x) { var d = T.tools[x.src]; return d ? d.n[T.isAr() ? 1 : 0] : L('Quizzes', 'الاختبارات'); }
+  function waiting() { var d = day(); return book().filter(function (x) { return x.due <= d && late.indexOf(x.k) < 0; }).concat(book().filter(function (x) { return x.due <= d && late.indexOf(x.k) >= 0; }).sort(function (a, b) { return late.indexOf(a.k) - late.indexOf(b.k); })); }
+  function shot(t) { return t ? '<pre class="pt-hex">' + esc(t).replace(/\u0001/g, '<mark>').replace(/\u0002/g, '</mark>') + '</pre>' : ''; }
+  function grade(x, ok) {
+    var l = book(), y = l.filter(function (o) { return o.k === x.k; })[0]; if (!y) return '';
+    late = late.filter(function (k) { return k !== x.k; });
+    if (!ok) { y.n = 0; y.due = 0; late.push(x.k); } else { y.n++; y.due = day() + 1; if (y.n >= 2) l = l.filter(function (o) { return o !== y; }); }
+    T.store(T.MISS, l); return ok ? (y.n >= 2 ? 'out' : 'once') : 'no';
+  }
+  function verdict(v) {
+    return v === 'out' ? '<b class="pt-ok">' + esc(L('Right again.', 'صح تاني.')) + '</b> ' + esc(L('This one leaves the notebook.', 'السؤال ده خرج من الكراسة.'))
+      : v === 'once' ? '<b class="pt-ok">' + esc(L('Right.', 'صح.')) + '</b> ' + esc(L('It comes back tomorrow once more, to be sure.', 'هيرجع بكرة مرة كمان للتأكيد.'))
+      : '<b class="pt-bad">' + esc(L('Not this time.', 'مش المرة دي.')) + '</b> ' + esc(L('It stays in the notebook.', 'فاضل في الكراسة.'));
+  }
+  function printed() {
+    return T.page(L('My mistakes', 'كراسة الأخطاء'), '<h1>' + esc(L('My mistakes', 'كراسة الأخطاء')) + '</h1>' + book().map(function (x, i) {
+      return '<h2 dir="auto">' + (i + 1) + '. ' + esc(x.q) + '</h2><p class="sub">' + esc(from(x)) + '</p>' + (x.pre ? '<pre dir="ltr" style="font:12px/1.7 Consolas,monospace;white-space:pre-wrap;border:1px solid #DDD6CA;padding:10px">' + esc(x.pre).replace(/\u0001/g, '<b><u>').replace(/\u0002/g, '</u></b>') + '</pre>' : '') +
+        '<p dir="auto"><b>' + esc(x.right) + '</b></p>' + (x.why && x.why !== x.right ? '<p dir="auto">' + esc(x.why) + '</p>' : ''); }).join(''));
+  }
+  T.define({ id: 'mistakes', group: 'lab', capture: false, n: ['My mistakes', 'كراسة الأخطاء'], about: ['Every question missed in the drills and quizzes is kept here with its explanation. It comes back until it is answered right on two different days.', 'كل سؤال غلط في التدريبات والاختبارات بيتحفظ هنا بشرحه، وبيرجع لحد ما يتحل صح في يومين مختلفين.'],
+    draw: function () {
+      var all = book(), l = waiting(), x = seen ? seen.x : l[0], done = seen && seen.v;
+      var head = '<p class="note">' + esc(L('Waiting now: ' + l.length + '. In the notebook: ' + all.length + '.', 'مستني دلوقتي: ' + l.length + '. في الكراسة: ' + all.length + '.')) + '</p>';
+      var foot = all.length ? '<div class="xactions">' + T.btn('mistakes', 'print', L('Save the notebook to print', 'حفظ الكراسة للطباعة')) + '<span class="note">' + esc(L('It is kept on this device only.', 'محفوظة على الجهاز ده بس.')) + '</span></div>' : '';
+      if (!all.length && !seen) return '<div class="pt-card"><b>' + esc(L('Nothing here yet.', 'لسه مفيش أخطاء.')) + '</b><p>' + esc(L('Start with Header trainer or What comes next. Anything missed there appears here by itself.', 'البداية من مدرّب الهيدر أو «إيه اللي هيحصل بعد كده؟». أي سؤال يتغلط فيه هناك بيظهر هنا لوحده.')) + '</p></div>';
+      if (!x) return head + '<div class="pt-card"><b>' + esc(L('That is all for today.', 'كده خلصنا النهارده.')) + '</b><p>' + esc(L('What was right today comes back tomorrow.', 'اللي اتحل صح النهارده هيرجع بكرة.')) + '</p></div>' + foot;
+      var opts = x.opts && x.opts.length > 1 ? x.opts : null;
+      return head + '<p class="note">' + esc(from(x)) + '</p>' + shot(x.pre) + '<h4 dir="auto">' + esc(x.q) + '</h4>' +
+        (opts ? '<div class="qz-opts">' + opts.map(function (o, i) { return '<button type="button" dir="auto" data-pa="mistakes:pick" data-i="' + i + '"' + (done ? ' disabled' : '') + ' class="' + (done && o === x.right ? 'right' : done && i === seen.i ? 'wrong' : '') + '">' + esc(o) + '</button>'; }).join('') + '</div>'
+          : seen ? '<div class="pt-code">' + esc(x.right) + '</div>' : '') +
+        (done ? '<p role="status">' + verdict(seen.v) + '</p>' : '') + (seen && x.why ? '<p dir="auto">' + esc(x.why) + '</p>' : '') +
+        '<div class="xactions">' + (done ? T.btn('mistakes', 'next', L('Next one', 'اللي بعده'), 1) : opts ? '' : seen ? T.btn('mistakes', 'yes', L('I had it right', 'كانت صح معايا'), 1) + T.btn('mistakes', 'no', L('Not yet', 'لسه')) : T.btn('mistakes', 'flip', L('Show the answer', 'عرض الإجابة'), 1)) + '</div>' + foot;
+    },
+    on: {
+      pick: function (b) { if (seen) return; var x = waiting()[0], i = Number(b.getAttribute('data-i')); if (!x) return; seen = { x: x, i: i, v: grade(x, x.opts[i] === x.right) }; T.redraw('mistakes', '[data-pa$=":next"]'); },
+      flip: function () { seen = { x: waiting()[0] }; T.redraw('mistakes', '[data-pa$=":yes"]'); },
+      yes: function () { if (seen && !seen.v) seen.v = grade(seen.x, true); T.redraw('mistakes', '[data-pa$=":next"]'); }, no: function () { if (seen && !seen.v) seen.v = grade(seen.x, false); T.redraw('mistakes', '[data-pa$=":next"]'); },
+      next: function () { seen = null; T.redraw('mistakes', '.qz-opts button,[data-pa]'); },
+      print: function () { T.save(printed(), 'text/html;charset=utf-8', 'tabshark-my-mistakes.html'); }
+    }
+  });
+
+  /* ---- 7. study plan: the topics spread over the days before the exam, with days kept for going back over them ---- */
+  var PK = 'tabshark.studyplan.v1', draft = null, oops = '';
+  var OFF = { none: [], fri: [5], frisat: [5, 6], satsun: [6, 0] };
+  function pad(n) { return ('0' + n).slice(-2); }
+  function iso(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function dateOf(s) { var m = /^(\d{4})-(\d\d)-(\d\d)$/.exec(s || ''), d = m && new Date(+m[1], m[2] - 1, +m[3], 12); return d && iso(d) === s ? d : null; }
+  function today() { return iso(new Date()); }
+  /* topics + the days there are -> [{ d, kind: 'learn' | 'review' | 'final', t: [topics] }] */
+  function spread(topics, start, exam, off) {
+    var days = [], d = dateOf(start), z = dateOf(exam);
+    for (var g = 0; d && z && d < z && g < 400; g++) { if (off.indexOf(d.getDay()) < 0) days.push(iso(d)); d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12); }
+    if (!days.length || !topics.length) return [];
+    var last = days.length >= 3 ? days.pop() : null, n = topics.length, back = Math.floor((n - 1) / 3), rev = days.length >= n + back ? back : 0, room = days.length - rev, out = [], i;
+    if (room >= n) {
+      for (i = 0; i < n; i++) {
+        for (var k = Math.floor(i * room / n); k < Math.floor((i + 1) * room / n); k++) out.push({ kind: 'learn', t: [topics[i]] });
+        if (rev && (i + 1) % 3 === 0 && i + 1 < n) out.push({ kind: 'review', t: topics.slice(i - 2, i + 1) });
+      }
+    } else for (i = 0; i < room; i++) out.push({ kind: 'learn', t: topics.slice(Math.floor(i * n / room), Math.floor((i + 1) * n / room)) });
+    out = out.slice(0, days.length); out.forEach(function (x, j) { x.d = days[j]; });
+    if (last) out.push({ kind: 'final', t: topics.slice(), d: last });
+    return out;
+  }
+  function linesOf(s) { var h = {}; return String(s || '').split(/\r?\n/).map(function (x) { return x.trim().slice(0, 120); }).filter(function (x) { return x && !h[x] && (h[x] = 1); }).slice(0, 60); }
+  function nice(s) { return dateOf(s).toLocaleDateString(T.isAr() ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); }
+  function titleOf(x) { return x.kind === 'final' ? L('Final review', 'المراجعة النهائية') : x.kind === 'review' ? L('Review: ', 'مراجعة: ') + x.t.join(L(', ', '، ')) : x.t.join(L(', ', '، ')); }
+  /* a topic is finished when every day given to it is ticked */
+  function left(p) { return p.topics.filter(function (t) { var l = p.days.filter(function (x) { return x.kind === 'learn' && x.t.indexOf(t) >= 0; }); return !l.length || l.some(function (x) { return !p.done[x.d]; }); }); }
+  function calendar(p) {
+    var bytes = function (s) { return new TextEncoder().encode(s).length; }, fold = function (s) { var o = '', cur = ''; Array.from(s).forEach(function (c) { if (bytes(cur + c) > 73) { o += cur + '\r\n '; cur = ''; } cur += c; }); return o + cur; };
+    var txt = function (s) { return String(s).replace(/\\/g, '\\\\').replace(/[;,]/g, '\\$&').replace(/\r?\n/g, '\\n'); }, stamp = new Date().toISOString().replace(/[-:]|\.\d+/g, '');
+    var at = function (d, min) { var h = p.time.split(':'), x = dateOf(d); x.setHours(+h[0], +h[1] + min, 0, 0); return iso(x).replace(/-/g, '') + 'T' + pad(x.getHours()) + pad(x.getMinutes()) + '00'; };
+    var o = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TabShark//Study plan//EN', 'CALSCALE:GREGORIAN'];
+    p.days.forEach(function (x) { if (p.done[x.d]) return; o.push('BEGIN:VEVENT', 'UID:' + x.d + '-study@tabshark.cv', 'DTSTAMP:' + stamp, 'DTSTART:' + at(x.d, 0), 'DTEND:' + at(x.d, +p.mins), 'SUMMARY:' + txt((p.name ? p.name + ': ' : '') + titleOf(x)), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + txt(titleOf(x)), 'TRIGGER:-PT10M', 'END:VALARM', 'END:VEVENT'); });
+    var e = dateOf(p.exam), n = new Date(e.getFullYear(), e.getMonth(), e.getDate() + 1, 12);
+    o.push('BEGIN:VEVENT', 'UID:' + p.exam + '-exam@tabshark.cv', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + p.exam.replace(/-/g, ''), 'DTEND;VALUE=DATE:' + iso(n).replace(/-/g, ''), 'SUMMARY:' + txt(L('Exam: ', 'امتحان: ') + (p.name || '')), 'END:VEVENT', 'END:VCALENDAR');
+    return o.map(fold).join('\r\n') + '\r\n';
+  }
+  function plan0() { var p = T.load(PK, null); return p && p.days && p.days.length && p.topics && p.done && dateOf(p.exam) ? p : null; }
+  function keep(p) { T.store(PK, p); }
+  var COURSE = [['Layers and how a packet is built', 'الطبقات وتركيب الحزمة'], ['Ethernet and ARP', 'شبكة Ethernet وARP'], ['IP addresses and subnets', 'عناوين IP والشبكات الفرعية'], ['Routing and ICMP', 'التوجيه وICMP'], ['TCP: opening, closing and flags', 'بروتوكول TCP: الفتح والقفل والأعلام'], ['TCP: windows and lost packets', 'بروتوكول TCP: النافذة والحزم اللي بتضيع'], ['UDP and DNS', 'بروتوكولات UDP وDNS'], ['HTTP and TLS', 'بروتوكولات HTTP وTLS'], ['Network security', 'أمان الشبكات']];
+  T.define({ id: 'studyplan', group: 'lab', capture: false, n: ['Study plan', 'جدول المذاكرة'], about: ['The exam date and the topics become a plan, day by day, with review days in it. It can go on the calendar of any phone, and it works for any subject.', 'تاريخ الامتحان والمواضيع بيتحولوا لجدول يوم بيوم وفيه أيام مراجعة. بينزل على تقويم أي موبايل، وينفع لأي مادة.'],
+    draw: function () {
+      var p = plan0();
+      if (!p || draft) {
+        var v = draft || { name: '', exam: '', topics: '', off: 'fri', mins: '60', time: '18:00' };
+        return (oops ? '<p role="alert"><b class="pt-bad">' + esc(oops) + '</b></p>' : '') + '<div class="pt-form">' + T.field('name', L('Subject', 'المادة'), v.name, { max: 80 }) + T.field('exam', L('Exam date', 'تاريخ الامتحان'), v.exam, { type: 'date', dir: 'ltr' }) +
+          T.field('off', L('Days off', 'أيام الراحة'), v.off, { opts: [['none', L('None', 'مفيش')], ['fri', L('Friday', 'الجمعة')], ['frisat', L('Friday and Saturday', 'الجمعة والسبت')], ['satsun', L('Saturday and Sunday', 'السبت والأحد')]] }) +
+          T.field('mins', L('Each day', 'وقت كل يوم'), v.mins, { opts: [['30', L('30 minutes', 'نص ساعة')], ['60', L('1 hour', 'ساعة')], ['90', L('1 hour and a half', 'ساعة ونص')], ['120', L('2 hours', 'ساعتين')], ['180', L('3 hours', '3 ساعات')]] }) + T.field('time', L('Starting at', 'بداية من الساعة'), v.time, { type: 'time', dir: 'ltr' }) +
+          T.field('topics', L('Topics, one on each line, in the order to study them', 'المواضيع، كل موضوع في سطر، بترتيب المذاكرة'), v.topics, { rows: 8 }) + '</div><div class="xactions">' + T.btn('studyplan', 'make', L('Make the plan', 'عمل الجدول'), 1) + T.btn('studyplan', 'course', L('Use a networks course', 'مواضيع مادة الشبكات')) + (p ? T.btn('studyplan', 'back', L('Cancel', 'إلغاء')) : '') + '</div>';
+      }
+      var now = today(), to = Math.round((dateOf(p.exam) - dateOf(now)) / 86400000), n = p.days.filter(function (x) { return p.done[x.d]; }).length, missed = p.days.some(function (x) { return x.d < now && !p.done[x.d]; });
+      return '<h4 dir="auto">' + esc(p.name || L('Study plan', 'جدول المذاكرة')) + '</h4><p class="note">' + esc((to > 1 ? L(to + ' days to the exam', 'فاضل ' + to + (to < 11 ? ' أيام' : ' يوم') + ' على الامتحان').replace('2 أيام', 'يومين') : to === 1 ? L('The exam is tomorrow', 'الامتحان بكرة') : to === 0 ? L('The exam is today', 'الامتحان النهارده') : L('The exam has passed', 'الامتحان عدّى')) + L('. Done: ', '. اللي خلص: ') + n + L(' of ', ' من ') + p.days.length + '.') + '</p><div class="qz-bar"><i style="width:' + Math.round(n / p.days.length * 100) + '%"></i></div>' +
+        (missed && to > 0 ? '<div class="xactions">' + T.btn('studyplan', 'move', L('Some days passed. Spread what is left', 'في أيام فاتت. توزيع اللي باقي من جديد'), 1) + '</div>' : '') + '<div style="margin-top:14px">' +
+        p.days.map(function (x) { return '<label class="pt-day' + (p.done[x.d] ? ' on' : '') + (x.d === now ? ' now' : '') + '"><input type="checkbox" data-pa="studyplan:tick" data-d="' + esc(x.d) + '"' + (p.done[x.d] ? ' checked' : '') + '><span><b dir="' + (/[\u0600-\u06ff]/.test(titleOf(x)) ? 'rtl' : 'auto') + '">' + esc(titleOf(x)) + '</b><small>' + esc((x.d === now ? L('Today, ', 'النهارده، ') : '') + nice(x.d)) + '</small></span></label>'; }).join('') + '</div><div class="xactions">' +
+        (to >= 0 ? T.btn('studyplan', 'ics', L('Add it to a calendar', 'إضافة للتقويم'), 1) : '') + T.btn('studyplan', 'print', L('Save to print', 'حفظ للطباعة')) + T.btn('studyplan', 'edit', L('Change the plan', 'تعديل الجدول')) + '</div>';
+    },
+    on: {
+      course: function (b, h) { draft = T.read(h); oops = ''; draft.topics = COURSE.map(function (x) { return L(x[0], x[1]); }).join('\n'); if (!draft.name) draft.name = L('Computer networks', 'شبكات الحاسب'); T.redraw('studyplan', draft.exam ? '[data-pa$=":make"]' : '[data-f-key=exam]'); },
+      make: function (b, h) {
+        draft = T.read(h); var l = linesOf(draft.topics), e = dateOf(draft.exam), days = [];
+        oops = !e ? L('Choose the exam date.', 'تاريخ الامتحان ناقص.') : draft.exam <= today() ? L('The exam date has to be after today.', 'تاريخ الامتحان لازم يكون بعد النهارده.') : (e - dateOf(today())) / 86400000 > 366 ? L('Choose a date within a year.', 'التاريخ لازم يكون خلال سنة.') : !l.length ? L('Write at least one topic.', 'لازم موضوع واحد على الأقل.') : '';
+        if (!oops) { days = spread(l, today(), draft.exam, OFF[draft.off] || []); if (!days.length) oops = L('Every day before the exam is a day off. Change the days off.', 'كل الأيام قبل الامتحان راحة. لازم تتغير أيام الراحة.'); }
+        if (oops) return T.redraw('studyplan', !e ? '[data-f-key=exam]' : '[data-f-key=topics]');
+        keep({ name: draft.name.trim(), exam: draft.exam, off: draft.off, mins: draft.mins, time: /^\d\d:\d\d$/.test(draft.time) ? draft.time : '18:00', topics: l, days: days, done: {} }); draft = null; T.redraw('studyplan', '[data-pa$=":ics"]');
+      },
+      edit: function () { var p = plan0(); draft = { name: p.name, exam: p.exam, off: p.off, mins: p.mins, time: p.time, topics: p.topics.join('\n') }; oops = ''; T.redraw('studyplan', 'input'); },
+      back: function () { draft = null; oops = ''; T.redraw('studyplan', '[data-pa]'); },
+      tick: function (b) { var p = plan0(), d = b.getAttribute('data-d'); if (b.checked) p.done[d] = 1; else delete p.done[d]; keep(p); T.redraw('studyplan', '[data-d="' + d + '"]'); },
+      move: function () {
+        var p = plan0(), l = left(p), was = p.days.filter(function (x) { return p.done[x.d]; }), from = p.done[today()] ? iso(new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate() + 1, 12)) : today();
+        var next = spread(l.length ? l : p.topics, from, p.exam, OFF[p.off] || []); if (!next.length) return App.toast(L('There is no study day left before the exam.', 'مفيش يوم مذاكرة فاضل قبل الامتحان.'));
+        next.forEach(function (x) { if (x.kind === 'final') x.t = p.topics.slice(); }); p.days = was.filter(function (x) { return x.d < from; }).concat(next); keep(p); T.redraw('studyplan', '[data-pa$=":ics"]');
+      },
+      ics: function () { T.save(calendar(plan0()), 'text/calendar;charset=utf-8', 'study-plan.ics'); },
+      print: function () { var p = plan0(); T.save(T.page(p.name || L('Study plan', 'جدول المذاكرة'), '<h1 dir="auto">' + esc(p.name || L('Study plan', 'جدول المذاكرة')) + '</h1><p class="sub">' + esc(L('Exam: ', 'الامتحان: ') + nice(p.exam)) + '</p>' + T.ptable([L('Day', 'اليوم'), L('Topic', 'الموضوع'), L('Done', 'خلص')], p.days.map(function (x) { return [nice(x.d), titleOf(x), p.done[x.d] ? '✓' : '']; }))), 'text/html;charset=utf-8', 'study-plan.html'); }
+    }
+  });
+
+  window.TabSharkStudentTools = { spread: spread, calendar: calendar, left: left,  drills: drills, judge: judge, hits: hits, leaves: leaves, kind: kind };
 })();

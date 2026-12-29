@@ -16,6 +16,10 @@ contextBridge.exposeInMainWorld('tabshark', {
   onFileOpened: (cb) => { ipcRenderer.on('file-opened', (_e, payload) => cb(payload)); },
   /* called with { go: 'open' | 'account' | 'plans' | 'refresh' } or { go: 'tool', id } from a tabshark:// link */
   onLink: (cb) => { ipcRenderer.on('link', (_e, link) => cb(link)); },
+  /* the site's own pages in a window of the app: 'workspace', 'learn', 'ambassadors' */
+  openSite: (place) => ipcRenderer.invoke('site-open', String(place || '')),
+  siteAccount: (uid) => ipcRenderer.send('site-uid', String(uid || '')),
+  onSiteWho: (cb) => { ipcRenderer.on('site-who', async (_e, id) => { let a = null; try { a = await cb(); } catch (_) { a = null; } ipcRenderer.send('site-who-is', id, a); }); },
   /* open a web link in the system browser, never inside the app window */
   openExternal: (url) => ipcRenderer.invoke('open-external', url),
   /* copy text to the system clipboard (the Telegram link code) */

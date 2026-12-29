@@ -60,6 +60,42 @@
     else if (l.go === 'tool' && T && T.open && T.tools.some(function (x) { return x.id === l.id; })) T.open(l.id);
   });
 
+  /* The workspace, the lessons and the ambassadors open in a window of the app, signed in with this account. The page
+     tells the main process who that is when it asks, and when it changes. */
+  if (bridge.openSite) (function () {
+    var acc = window.TabSharkAccount, actions = document.querySelector('#topbar .actions'), was = null;
+    var ar = function () { return document.documentElement.lang === 'ar'; };
+    /* the lessons are for the student plan and whoever has its library: the button shows when the server says so */
+    function lessons(uid) {
+      var b = document.getElementById('btn-learn'); if (!b) return;
+      b.hidden = true; if (!uid || !acc.student) return;
+      acc.student('status').then(function (n) { if (uid === was) b.hidden = !(n && n.ok && n.training); }, function () { /* no answer: it stays hidden */ });
+    }
+    if (acc && acc.hosted) {
+      bridge.onSiteWho(function () { return acc.hosted(); });
+      var tell = function () {
+        var s = acc.session(), uid = s ? s.uid : '';
+        if (s && app.signedIn && !app.signedIn()) uid = was || '';   /* still on the sign-in screen */
+        if (uid !== was) { was = uid; bridge.siteAccount(uid); lessons(uid); }
+      };
+      tell(); setInterval(tell, 1500);
+    }
+    if (!actions) return;
+    [['btn-space', 'workspace', 'Workspace', 'المساحة', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M12.500 9H18M12.500 13H16"/>'],
+      ['btn-learn', 'learn', 'Learn programming', 'تعلّم البرمجة', '<path d="m8 8-5 4 5 4M16 8l5 4-5 4M13.500 5l-3 14"/>'],
+      ['btn-clubs', 'ambassadors', 'Ambassadors', 'سفراء تابشارك', '<path d="M5 21V4M5 5c5-3 8 3 14 0v9c-6 3-9-3-14 0"/>']].forEach(function (x) {
+      var b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.id = x[0];
+      b.innerHTML = '<svg class="ic ts-mi" viewBox="0 0 24 24" aria-hidden="true">' + x[4] + '</svg><span></span>';
+      var name = function () { b.lastChild.textContent = ar() ? x[3] : x[2]; };
+      name(); new MutationObserver(name).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
+      b.addEventListener('click', function () { bridge.openSite(x[1]); });
+      if (x[1] === 'learn') b.hidden = true;
+      actions.appendChild(b);
+    });
+    lessons(was);
+    if (window.TabSharkShell) window.TabSharkShell.arrange();
+  })();
+
   /* The download button is pinned to a release when the app is built, and a pinned link goes stale the moment a
      newer build ships. Ask GitHub once for the newest release: its installer replaces the pin, and a release with
      no installer sends the person to the releases page instead of handing them a 404. The pinned link stays as the

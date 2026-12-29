@@ -43,6 +43,8 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - Ten hands-on tools: a mock exam, faults to find, a subnetting gym, a VLSM planner and TCP round by round
 - Also a packet builder, the journey of a packet, routing tables, a number race and explaining in your own words
 - Open a capture from GitHub, or save one there
+- Programming lessons in Java, C# and C++, with exams and a certificate
+- Your own workspace: pages, tables, boards and mind maps
 - Booklets to read in the app
 - Layth, an assistant for studying networks
 - Community and support inside the app
@@ -77,6 +79,8 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - كراسة أخطاء وجدول مذاكرة للامتحان
 - عشر أدوات عملية: امتحان تجريبي، واكتشاف العطل، وجيم الشبكات الفرعية، وتقسيم VLSM، وTCP لفة بلفة، وبناء حزمة، ورحلة الحزمة، واختيار المسار، وسباق الأرقام، وبكلامي أنا
 - فتح ملف التقاط من GitHub أو حفظه عليه
+- دروس برمجة بـJava وC# وC++، ومعاها امتحانات وشهادة
+- مساحتك الخاصة: صفحات وجداول وبوردات وخرايط ذهنية
 - كتيبات بتتقري جوه التطبيق
 - ليث، مساعد لمذاكرة الشبكات
 - المجتمع والدعم من جوه التطبيق
@@ -100,14 +104,14 @@ Add the test account's email and password in Partner Center only, never in this 
 |---|---|
 | Package | `TabShark-Store.appx` |
 | Identity | `sarmad.eg.TabShark` |
-| Version | 1.9.1.0 |
+| Version | 1.10.0.0 |
 
 Leave the rest of the listing as it is and replace "What's new":
 
-**English:** Thirty-seven new tools, and GitHub: open a capture from your repositories or save one there, with Pro, the student pass and the company packages. Everyone, Free too: check a link before you open it, and an explanation of your own network. Students: a mock exam, faults to find, a subnetting gym, a VLSM planner, TCP round by round, a packet builder, the journey of a packet, routing tables, a number race, explaining in your own words, a notebook of mistakes, a study plan, filter drills, flash cards and lab reports. Pro: a threat list matched against the capture, detection rules, a triage board, least-access firewall rules, where the time went, service levels, look-alike names, the next capture command, an incident timeline and findings next to MITRE ATT&CK. Companies: a report with your logo, traffic between zones, an asset register, a controls check and a team kit.
+**English:** Your TabShark workspace opens inside the app: pages, tables, boards, calendars and mind maps, with the account you already use. A shared workspace link now asks where to open: in the app or in the browser. Students get the programming lessons with their exams and certificate, and everyone can open the ambassadors page from the More menu. The camera check in training exams is more accurate. Everything is in Arabic and English.
 
 <div dir="rtl">
 
-**العربية:** 37 أداة جديدة، ومعاهم GitHub: فتح ملف التقاط من مستودعاتك أو حفظه فيها، مع برو وباقة الطلاب وباقات الشركات. للكل، ومع المجاني كمان: فحص اللينك قبل ما يتفتح، وشرح شبكتك. للطلاب والطالبات: امتحان تجريبي، واكتشاف العطل، وجيم الشبكات الفرعية، وتقسيم VLSM، وTCP لفة بلفة، وبناء حزمة، ورحلة الحزمة، واختيار المسار، وسباق الأرقام، وبكلامي أنا، وكراسة الأخطاء، وجدول المذاكرة، وتدريب الفلاتر، وكروت المراجعة، وتقرير المعمل. لبرو: مطابقة قايمة تهديدات، وقواعد كشف، ولوحة الفرز، والسماح للمستخدم فعلًا بس، والوقت راح فين، ومستوى الخدمة، وأسماء متنكرة، والالتقاط الجاي، والخط الزمني للحادث، والنتايج على MITRE ATT&CK. للشركات: تقرير باللوجو بتاعك، والحركة بين المناطق، وسجل الأجهزة، ومراجعة الضوابط، وحقيبة الفريق.
+**العربية:** مساحة تابشارك بقت جوه التطبيق: صفحات وجداول وبوردات وتقويم وخرايط ذهنية، بنفس حسابك. وأي لينك مساحة بيسألك تفتحه فين: في التطبيق ولا في المتصفح. للطلاب والطالبات: دروس البرمجة بامتحاناتها وشهادتها. وصفحة سفراء تابشارك من قايمة «المزيد». وفحص الكاميرا في امتحانات التدريب بقى أدق. وكل حاجة بالعربي والإنجليزي.
 
 </div>

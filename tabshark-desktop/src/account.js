@@ -2209,6 +2209,11 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   /* the training library: the shelf, a file's guide, notes, and an attempt */
   function training(p, b) { return planToken().then(function (t) { return t ? planCall('/v1/training' + p, b, 45000) : { ok: false, error: 'unauthorized' }; }, function () { return null; }); }
   /* GitHub: an answer, or the bytes of a file that was asked for */
+  /* what the window that opens the site's pages needs to sign in as this account (site-window.js) */
+  async function hosted() {
+    var s = session(); if (!s) return null;
+    try { return { uid: s.uid, token: await token(), deviceId: deviceId() || '', deviceToken: devTok() || '' }; } catch (e) { return null; }
+  }
   async function github(act, b) {
     try {
       var tk = await planToken(); if (!tk) return { ok: false, error: 'unauthorized' };
@@ -2237,7 +2242,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!res.ok) throw fail('Could not read your plan right now.', String(res.status));
     return res.json();
   }
-  window.TabSharkAccount = { entitlements: entitlements, words: t, student: student, libraryPage: libraryPage, askAssistant: askAssistant, github: github, training: training, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: { start: githubStart, poll: githubPoll }, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { entitlements: entitlements, words: t, student: student, libraryPage: libraryPage, askAssistant: askAssistant, training: training, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: Object.assign(github, { start: githubStart, poll: githubPoll }), hosted: hosted, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

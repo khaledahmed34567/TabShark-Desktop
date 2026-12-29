@@ -26,7 +26,7 @@ test('the Store package has its own identity', () => { const { prepareStore } = 
 
 test('GitHub sign-in: the button is on both forms, the code is shown escaped, and the server is asked until it is done', () => {
   const a = read('src/js/auth.js'); assert.equal(a.split("'</button></form>' + GIT").length - 1, 2); assert.equal(a.split('wireGit(v)').length - 1, 3); assert.match(a, /S\.esc\(st\.user_code\)/); assert.match(a, /A\.github\.poll\(st\.poll, A\.deviceId\(\)\)/);
-  assert.match(read('src/engine/account.js'), /github: \{ start: githubStart, poll: githubPoll \}/);
+  assert.match(read('src/engine/account.js'), /github: Object\.assign\(github, \{ start: githubStart, poll: githubPoll \}\)/);
 });
 test('every tool the practice page opens is a tool of the analyzer, for students or for everyone', () => {
   const p = read('src/js/practice.js'), ids = [...p.matchAll(/^    \['([a-z]+)', '[A-Z0-9 ]+', '/gm)].map((m) => m[1]); assert.equal(ids.length, 19);

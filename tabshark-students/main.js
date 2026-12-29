@@ -5,6 +5,7 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, shell, clipboard, protocol, s
 const path = require('path');
 const fs = require('fs/promises');
 const takeShot = require('./exam-shot')({ desktopCapturer, screen, systemPreferences });
+const siteWindow = require('./site-window');
 
 const ORIGIN = 'app://students';
 const ROOT = path.join(__dirname, 'src');
@@ -17,6 +18,13 @@ const csp = (engine) => `default-src 'none'; script-src 'self'${engine ? " 'wasm
 let win = null;
 const words = () => (lang === 'ar' ? { open: 'فتح ملف التقاط', big: 'الملف كبير جدًا', bigText: 'أكبر حجم للملف 1.5 جيجابايت.', fail: 'الملف معرفش يتفتح' } : { open: 'Open a capture', big: 'File too large', bigText: 'The largest file is 1.5 GB.', fail: 'Could not open the file' });
 let lang = 'ar';
+const site = siteWindow({ main: () => win, lang: () => lang, shot: takeShot, icon: path.join(__dirname, 'build', 'icon.png'), title: 'TabShark Students' });
+
+/* tabshark-students://<place>: a place in the workspace, the lessons or the ambassadors (the list is in site-window.js).
+   The TabShark app answers tabshark://, so somebody with both chooses which one opens. */
+let ready = false, pending = '';
+function placeFrom(list) { for (const x of list) { const m = /^tabshark-students:\/\/(.+)$/i.exec(String(x || '')); if (m && siteWindow.PLACE_RE.test(m[1])) return m[1]; } return ''; }
+function follow(place) { if (!place) return; if (win && ready) site.open(place); else pending = place; }
 
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true, codeCache: true } }]);
@@ -78,8 +86,9 @@ function createWindow() {
   });
   win.once('ready-to-show', () => win.show());
   win.on('focus', () => win.flashFrame(false));
-  win.on('closed', () => { win = null; });
+  win.on('closed', () => { win = null; ready = false; const s = site.window(); if (s && !s.isDestroyed()) s.close(); });
   const wc = win.webContents;
+  wc.on('did-finish-load', () => { ready = true; const p = pending; pending = ''; follow(p); });
   wc.setWindowOpenHandler(({ url }) => { if (/^https:\/\//i.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   const stay = (e, url) => { if (!String(url).startsWith(ORIGIN + '/')) e.preventDefault(); };
   wc.on('will-navigate', stay);
@@ -89,13 +98,16 @@ function createWindow() {
 
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on('second-instance', (_e, argv) => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } follow(placeFrom(argv)); });
+  app.on('open-url', (e, url) => { e.preventDefault(); follow(placeFrom([url])); });
   app.whenReady().then(() => {
     protocol.handle('app', serve);
     /* the picture from the camera, full screen, and a notice when the application is answered. No microphone. */
     const allowed = (p, d) => (p === 'media' ? !((d && (d.mediaTypes || [d.mediaType])) || []).includes('audio') : ['fullscreen', 'clipboard-sanitized-write', 'keyboardLock', 'notifications'].includes(p));
     session.defaultSession.setPermissionRequestHandler((wc, p, done, d) => done(!!win && wc === win.webContents && String((d && d.requestingUrl) || ORIGIN + '/').startsWith(ORIGIN) && allowed(p, d)));
     Menu.setApplicationMenu(app.isPackaged ? null : Menu.buildFromTemplate([{ role: 'viewMenu' }, { role: 'editMenu' }]));
+    pending = pending || placeFrom(process.argv);
+    if (app.isPackaged && process.platform === 'win32' && !process.windowsStore) { try { app.setAsDefaultProtocolClient('tabshark-students'); } catch (_) { /* the link is a shortcut, not a need */ } }
     bridge(); createWindow();
     app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
   });

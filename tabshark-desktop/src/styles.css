@@ -692,3 +692,6 @@ html[data-theme="light"] { --accent-fill: #2563EB; }
   .split.v::after { left: 0; right: 0; }
   html #split-v::before { inset: -5px 0; cursor: row-resize; }
 }
+
+/* the opening screen and the side of the sign-in card: a fin crossing the water, in place of the old rings */
+.radar,.xg-radar,.xgate .xg-radar{background:url("sea.svg") center/contain no-repeat;aspect-ratio:2;height:auto;opacity:1;animation:none}.radar>*,.xg-radar>*{display:none}.radar{width:min(300px,64vw)}.xg-radar{width:min(320px,100%)}

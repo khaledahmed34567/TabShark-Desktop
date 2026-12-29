@@ -7,6 +7,7 @@ const fs = require('fs/promises');
 const fsSync = require('fs');
 const { enforceStoreStartup } = require('./store-startup');
 const takeShot = require('./exam-shot')({ desktopCapturer, screen, systemPreferences });
+const siteWindow = require('./site-window');
 
 const CAPTURE_RE = /\.(pcap|pcapng|cap)$/i;
 const MAX_BYTES = 1.5 * 1024 * 1024 * 1024; /* the page reads the whole file into memory */
@@ -15,6 +16,7 @@ let win = null;
 let pageReady = false;
 let pendingPath = null;
 let lang = 'en';
+const site = siteWindow({ main: () => win, lang: () => lang, shot: takeShot, icon: path.join(__dirname, 'build', 'icon.png'), title: 'TabShark' });
 /* true until the main window exists: closing the update-check window must not quit the app (that was the open-then-close bug) */
 let starting = true;
 
@@ -50,20 +52,22 @@ function pathFromArgv(argv) {
   return args.find((a) => !a.startsWith('-') && CAPTURE_RE.test(a)) || null;
 }
 
-/* tabshark:// links from the site. A link can name one of these words and nothing else: it never carries a
-   file, an address or a command, and whatever does not match is dropped here. */
+/* tabshark:// links from the site. A link can name one of these words, or a place in the workspace, the lessons or the
+   ambassadors by its id (site-window.js has that list), and nothing else: it never carries a file, an address or a
+   command, and whatever does not match is dropped here. */
 const LINK_RE = /^tabshark:\/\/(open|account|plans|refresh|tool\/([a-z][a-z0-9]{1,30}))\/?$/i;
 let pendingLink = null;
 function linkFrom(text) {
   const m = LINK_RE.exec(String(text || ''));
-  if (!m) return null;
+  if (!m) { const p = /^tabshark:\/\/(.+)$/i.exec(String(text || '')); return p && siteWindow.PLACE_RE.test(p[1]) ? { go: 'site', place: p[1] } : null; }
   return m[2] ? { go: 'tool', id: m[2].toLowerCase() } : { go: m[1].toLowerCase() };
 }
 function linkFromArgv(argv) { return argv.map(linkFrom).find(Boolean) || null; }
 function sendLink(link) {
   if (!link) return;
-  if (win) { if (win.isMinimized()) win.restore(); win.focus(); }
-  if (win && pageReady) win.webContents.send('link', link); else pendingLink = link;
+  if (win && link.go !== 'site') { if (win.isMinimized()) win.restore(); win.focus(); }
+  if (!win || !pageReady) { pendingLink = link; return; }
+  if (link.go === 'site') site.open(link.place); else win.webContents.send('link', link);
 }
 
 async function sendFile(filePath) {
@@ -182,7 +186,7 @@ function createWindow() {
   win.webContents.on('will-navigate', (e, url) => {
     if (url !== win.webContents.getURL()) e.preventDefault();
   });
-  win.on('closed', () => { win = null; pageReady = false; });
+  win.on('closed', () => { win = null; pageReady = false; const s = site.window(); if (s && !s.isDestroyed()) s.close(); });
 }
 
 function buildMenu() {

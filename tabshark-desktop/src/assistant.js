@@ -126,7 +126,7 @@
   }
 
   /* ---- the panel ---- */
-  var panel = null, log = null, talk = [], busy = false, left = null, limit, quizzes = false, asked = false;
+  var panel = null, log = null, talk = [], busy = false, left = null, meter = false, shown = 100, limit, quizzes = false, asked = false;
   var QUICK = [
     ['summary', 'Summarise the capture', 'لخّص الالتقاط'], ['problem', 'What is wrong, and how do I fix it?', 'إيه المشكلة وأحلها إزاي؟'],
     ['steps', 'What should I check first?', 'أراجع إيه الأول؟'],
@@ -136,7 +136,7 @@
     if ($('asst-css')) return;
     var s = document.createElement('style'); s.id = 'asst-css';
     s.textContent = '#asst{position:fixed;inset-block:0;inset-inline-end:0;width:min(420px,100vw);z-index:70;display:flex;flex-direction:column;background:var(--surface);color:var(--text);border-inline-start:1px solid var(--border);box-shadow:0 0 60px rgba(8,6,18,.35);font-size:14px}#asst[hidden]{display:none}'
-      + '#asst header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border)}#asst header h2{margin:0;font-size:16px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:0}#asst .ic{width:18px;height:18px}#asst header .ic{color:var(--accent)}#asst .as-lim{margin:12px 16px 0;font-size:12.5px;color:var(--text-2)}#asst .as-lim>div{display:flex;justify-content:space-between;gap:10px;align-items:baseline}#asst .as-lim b{color:var(--text);font-size:13px}#asst .as-bar{display:flex;gap:4px;margin-top:7px}#asst .as-bar i{flex:1;height:7px;border-radius:4px;background:var(--border)}#asst .as-bar i.on{background:#2563eb}#asst .as-bar.low i.on{background:#d97706}#asst .as-up{color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:0;font:inherit}'
+      + '#asst header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid var(--border)}#asst header h2{margin:0;font-size:16px;font-weight:700;color:var(--text);text-transform:none;letter-spacing:0}#asst .ic{width:18px;height:18px}#asst header .ic{color:var(--accent)}#asst .as-lim{margin:12px 16px 0;font-size:12.5px;color:var(--text-2)}#asst .as-met{height:10px;border-radius:6px;background:var(--border);overflow:hidden;margin:7px 0 5px}#asst .as-met i{display:block;height:100%;border-radius:6px;background:var(--accent)}#asst .as-met.low i{background:#F0803C}#asst .as-met.go i{background-image:repeating-linear-gradient(115deg,rgba(255,255,255,.28) 0 8px,transparent 8px 18px);background-size:200% 100%;animation:asmet .9s linear}@keyframes asmet{to{background-position:-60px 0}}#asst .as-lim>div{display:flex;justify-content:space-between;gap:10px;align-items:baseline}#asst .as-lim b{color:var(--text);font-size:13px}#asst .as-bar{display:flex;gap:4px;margin-top:7px}#asst .as-bar i{flex:1;height:7px;border-radius:4px;background:var(--border)}#asst .as-bar i.on{background:#2563eb}#asst .as-bar.low i.on{background:#d97706}#asst .as-up{color:var(--accent);cursor:pointer;text-decoration:underline;text-underline-offset:3px;background:none;border:0;padding:0;font:inherit}'
       + '#asst .as-x{margin-inline-start:auto;border:0;background:transparent;color:var(--text-2);width:32px;height:32px;border-radius:8px;font-size:20px;line-height:1;cursor:pointer}#asst .as-x:hover{background:var(--elevated);color:var(--text)}'
       + '#asst .as-quick{display:flex;flex-wrap:wrap;gap:8px;padding:14px 16px 0}#asst .as-quick button{border:1px solid var(--border);background:var(--elevated);color:var(--text);border-radius:999px;padding:7px 13px;font:inherit;font-size:13px;cursor:pointer}#asst .as-quick button:hover:not(:disabled){border-color:var(--accent)}#asst button:disabled{opacity:.5;cursor:default}'
       + '#asst .as-log{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:12px}#asst .as-q{align-self:flex-end;max-width:88%;background:#2563eb;color:#fff;border-radius:14px;padding:8px 13px;overflow-wrap:anywhere}#asst .as-a{background:var(--elevated);border:1px solid var(--border);border-radius:14px;padding:12px 14px;line-height:1.75;user-select:text;-webkit-user-select:text;overflow-wrap:anywhere}'
@@ -197,7 +197,7 @@
   function resets() { var d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toLocaleTimeString(ar() ? 'ar-EG-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }); }
   function badge() {
     var n = document.querySelector('#btn-ai .as-n'); if (!n) return; var on = typeof limit === 'number' && typeof left === 'number';
-    n.hidden = !on; if (!on) return; n.textContent = left; n.className = 'as-n' + (left <= limit * .3 ? ' low' : ''); n.title = L(left + ' of ' + limit + ' answers left today', 'باقي ' + left + ' من ' + limit + ' إجابات النهارده');
+    n.hidden = !on; if (!on) return; n.textContent = left; n.className = 'as-n' + (left <= limit * .3 ? ' low' : ''); if (meter) n.textContent = left + '%'; n.title = meter ? L(left + '% of today is left', 'باقي ' + left + '% من النهارده') : L(left + ' of ' + limit + ' answers left today', 'باقي ' + left + ' من ' + limit + ' إجابات النهارده');
   }
   function state() {
     badge(); if (!panel) return;
@@ -208,6 +208,7 @@
     if (l.hidden) return;
     var t = el('div'); l.appendChild(t);
     if (limit === null) { t.appendChild(el('b', '', L('No daily limit on your plan', 'من غير حد يومي في باقتك'))); return; }
+    if (meter) { drawMeter(l, t); return; }
     var k = left == null ? limit : left, bar = el('div', 'as-bar' + (k <= limit * .3 ? ' low' : '')), cells = Math.min(limit, 20), on = Math.ceil(k / limit * cells);
     t.appendChild(el('b', '', k ? L(k + ' of ' + limit + ' answers left today', 'باقي ' + k + ' من ' + limit + ' إجابات النهارده') : L('Today\'s answers are used up', 'خلصت إجابات النهارده')));
     var up = btn(L('No limit on Pro', 'برو من غير حد'), '', function () { plans('pro'); }); up.className = 'as-up'; t.appendChild(up);
@@ -215,7 +216,17 @@
     for (var i = 0; i < cells; i++) bar.appendChild(el('i', i < on ? 'on' : '')); l.appendChild(bar);
     l.appendChild(el('div', 'as-reset', L('Your ' + limit + ' answers come back at ', 'الـ' + limit + ' إجابات بيرجعوا الساعة ') + resets()));
   }
-  function count(j) { if (!j) return; if (j.limit === null || typeof j.limit === 'number' && j.limit > 0) limit = j.limit; if (typeof j.left === 'number') left = j.left; if (typeof j.quiz === 'boolean') quizzes = j.quiz; state(); }
+  /* one line that shrinks as the day is used: it runs from where it stood to where it is now, and the figure with it */
+  function drawMeter(l, t) {
+    var to = left == null ? 100 : left, from = shown, fig = el('b', '', ''), up = L('Layth today', 'ليث النهارده'), bar = el('div', 'as-met'), fill = el('i');
+    t.appendChild(el('span', '', up)); fig.dir = 'ltr'; t.appendChild(fig); bar.appendChild(fill); bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', up + ' ' + to + '%'); l.appendChild(bar);
+    var put = function (v) { fig.textContent = Math.round(v) + '%'; fill.style.width = v + '%'; bar.classList.toggle('low', v <= 20); };
+    l.appendChild(el('div', 'as-reset', to ? L('Full again at ', 'بيرجع كامل الساعة ') + resets() : L('That is all for today. Full again at ', 'خلص نصيب النهارده. بيرجع كامل الساعة ') + resets()));
+    if (from === to || window.matchMedia('(prefers-reduced-motion:reduce)').matches) { shown = to; put(to); return; }
+    var t0 = 0; put(from); bar.classList.add('go');
+    requestAnimationFrame(function step(n) { t0 = t0 || n; var x = Math.min(1, (n - t0) / 900), v = from + (to - from) * (1 - Math.pow(1 - x, 3)); shown = v; put(v); if (x < 1 && fill.isConnected) requestAnimationFrame(step); else { bar.classList.remove('go'); if (x >= 1) shown = to; } });
+  }
+  function count(j) { if (!j) return; if (typeof j.limit === 'number') meter = !!j.meter; if (j.limit === null || typeof j.limit === 'number' && j.limit > 0) limit = j.limit; if (typeof j.left === 'number') left = j.left; if (typeof j.quiz === 'boolean') quizzes = j.quiz; state(); }
   /* Free has no Layth at all: no button, no panel. A plan that is not known yet counts as closed. */
   function allowed() {
     try {

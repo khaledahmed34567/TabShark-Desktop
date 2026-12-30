@@ -1,8 +1,14 @@
 <p align="center">
-  <img src="https://i.ibb.co/VYPDC0j7/banner.png" alt="TabShark banner" width="100%">
+  <img src="docs/banner.png" alt="TabShark Desktop: double-click, it opens" width="100%">
 </p>
 
-# TabShark
+<p align="center">
+  <a href="https://tabshark.cv"><b>tabshark.cv</b></a> ·
+  <a href="https://github.com/khaledahmed34567/tabshark">Web version</a> ·
+  <a href="https://apis.tabshark.cv/docs">API docs</a>
+</p>
+
+# TabShark Desktop
 
 TabShark opens packet capture files (`.pcap` and `.pcapng`) and shows what is inside: every packet, every protocol layer, every field, and the raw bytes behind it.
 
@@ -29,7 +35,7 @@ Captures are read on your device, in the browser or as a desktop app, and are ne
 ## How to use
 
 1. Open the app.
-2. Drag a capture file onto the page, or press **Open capture**. To try it first, press **Load Sample Capture**.
+2. Drag a capture file onto the window, or press **Open capture**. To try it first, press **Load Sample Capture**.
 3. Click a packet in the list, then expand its layers in the protocol tree.
 4. Click any field to see its bytes in the hex pane. Click a byte to jump to its field.
 5. Type a filter, for example `tcp.port == 80`, or press a chip such as **Errors**.
@@ -49,7 +55,7 @@ The home page also has a detailed guide that explains every part of the screen.
 | `frame.len > 200` | Packets longer than 200 bytes |
 | `dns.qry.name contains "example"` | DNS queries by name |
 | `http.request.method == "GET"` | HTTP requests by method |
-| `(tcp || udp) && !dns` | Grouping and negation |
+| `(tcp \|\| udp) && !dns` | Grouping and negation |
 | `example.com` | Any bare word searches the list text |
 
 Operators: `==`, `!=`, `>`, `<`, `>=`, `<=`, `contains`. Combine with `&&`, `||`, `!` and parentheses.
@@ -101,6 +107,6 @@ Installers are unsigned, so Windows SmartScreen and macOS Gatekeeper warn on fir
 
 ## Author
 
-Khaled Ahmed Abdel Razek, second-year student, Faculty of Computers and Information.
+Khaled Ahmed, cybersecurity and software developer.
 
-LinkedIn: [linkedin.com/in/khaled-ahmed-241002386](https://www.linkedin.com/in/khaled-ahmed-241002386)
+[Portfolio](https://khaled3hmed.me) · [LinkedIn](https://www.linkedin.com/in/khaled-ahmed-abdelrazek)

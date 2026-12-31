@@ -1,0 +1,67 @@
+WHAT'S NEW IN THIS VERSION
+
+New in 1.13.0
+
+• For everyone: take the noise out. The everyday talk of a network is counted, and you choose what to hide.
+• Pro: what limits the speed of a transfer, the network over the days, and your filter rewritten for tcpdump and Wireshark.
+• Companies: a handover note ready for the next colleague.
+• Students: eleven hands-on tools with the working step by step, from IPv6 addresses to key exchange, plus packet hunt and a filter in plain words.
+• Your workspace inside the app: pages, tables, boards and mind maps, with the same account.
+• Classes, the weekly contest, the library and the ambassadors page from the More menu.
+• Any TabShark page can open in the app from its link.
+• Layth shows what is left of today's share and says when he opens again.
+• Fixes across the analyzer tools, and one font for all code.
+
+Your captures are read on your device. A file leaves it only if you choose to save or share it.
+
+==================================================
+SHORT DESCRIPTION
+
+A packet analyzer for capture files, in English and Arabic: see every packet, find the problem and hand over a report.
+
+==================================================
+DESCRIPTION
+
+TabShark opens network capture files (.pcap and .pcapng) and shows you what is inside them.
+
+See every packet, protocol layer, field and raw byte. Filter the list, follow a conversation, and read a list of the problems found in the capture. Reports carry a code that anyone can check.
+
+Your captures are read on your own device. A file leaves it only if you choose to save it to GitHub or share it.
+
+Layth, the built-in AI assistant, can summarise a capture, explain a packet and write a filter from your words. Addresses and names are swapped for stand-ins before a question is sent. Layth depends on your plan and is not part of Free.
+
+You need a TabShark account. The Free plan opens one capture a day and shows its basic details, with tools such as checking a link and explaining your network. Paid plans open the analysis, the tools, and more and larger files. The student plan is free with a checked university card and adds a training library.
+
+The whole app is in English and Arabic.
+
+==================================================
+PRODUCT FEATURES (one per box)
+
+Packet analyzer for .pcap and .pcapng files
+Every packet with its layers, fields and raw bytes
+Quick filters, saved filters and follow a conversation
+DNS, TLS and TCP connection health analysis
+Signs of threats, next to MITRE ATT&CK techniques
+Match a threat list, and detection rules for Suricata, Zeek and Sigma
+What limits the speed, and where the time went in each connection
+Compare captures over days
+Your filter rewritten for tcpdump and Wireshark
+Reports and PDFs with a QR code to check them
+Open a capture from GitHub, or save one there
+Layth, an AI assistant that summarises captures and explains packets
+Company tools: a report under your name, traffic between zones, an asset register and a handover note
+Hands-on tools and a training library for the student plan
+A workspace: pages, tables, boards and mind maps
+Classes and the weekly contest inside the app
+Check a link before you open it, and your network explained in plain words
+Community and support inside the app
+Full English and Arabic
+
+==================================================
+SEARCH TERMS (one per box)
+
+packet analyzer
+pcap
+network analysis
+TCP/IP
+cybersecurity

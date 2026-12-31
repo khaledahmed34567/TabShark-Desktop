@@ -145,6 +145,7 @@
       + '#asst .as-steps{margin:0 0 6px;padding:0;list-style:none;counter-reset:s}#asst .as-steps li{counter-increment:s;margin:0;padding:10px 0;border-top:1px solid var(--border)}#asst .as-steps li:first-child{border:0;padding-top:0}#asst .as-steps li>p:first-child{font-weight:600}#asst .as-steps li>p:first-child::before{content:counter(s) ". "}#asst .as-steps .as-why{color:var(--text-2);font-size:13px}'
       + '#asst .as-qz{border:0;margin:0 0 14px;padding:0;min-width:0}#asst .as-qz legend{padding:0;font-weight:600;margin-bottom:8px}#asst .as-qz button{display:block;width:100%;text-align:start;margin:0 0 6px;padding:9px 12px;border:1px solid var(--border);border-radius:9px;background:var(--surface);color:var(--text);font:inherit;font-size:13.5px;cursor:pointer;overflow-wrap:anywhere}#asst .as-qz button:hover:not(:disabled){border-color:var(--accent)}#asst .as-qz button:disabled{opacity:1}#asst .as-qz .yes{background:#15803d;border-color:#15803d;color:#fff}#asst .as-qz .no{background:#b42318;border-color:#b42318;color:#fff}#asst .as-score{font-weight:700;font-size:16px}'
       + '#btn-ai .as-n{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:99px;background:#2563eb;color:#fff;font:700 11.5px/1 "RB",sans-serif}#btn-ai .as-n.low{background:#b45309}@media(max-width:1180px){#topbar #btn-ai .as-n:not([hidden]){display:inline-grid}}#btn-ai .as-n[hidden]{display:none}#asst .as-reset{margin-top:6px}'
+      + 'body:has(#asst:not([hidden])) #ts79-lang{display:none!important}#btn-ai .as-n svg{width:12px;height:12px}#btn-ai.as-shut .as-face{filter:grayscale(1);opacity:.65}#asst .as-lock{display:flex;align-items:center;gap:12px;margin:0 16px;padding:13px 15px;border-radius:12px;background:#0B1020;color:#fff}#asst .as-lock[hidden]{display:none}#asst .as-lock svg{flex:none;color:#FFC53D}#asst .as-lock div{flex:1;min-width:0}#asst .as-lock b{display:block;font-size:14px;color:#fff}#asst .as-lock .as-clock{display:inline-block;font:700 20px/1.4 "RB",sans-serif;font-variant-numeric:tabular-nums;color:#9DBEFF}#asst .as-lock .as-up{flex:none;color:#fff}#asst.as-shut form textarea{cursor:not-allowed;opacity:.55}#asst.as-shut .as-a .as-act button{opacity:1}'
       + '#asst .as-act{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:4px}#asst .as-act button,#asst .as-act a{border:1px solid var(--border);background:transparent;color:var(--text);border-radius:8px;padding:5px 11px;font:inherit;font-size:12.5px;cursor:pointer;text-decoration:none}#asst .as-act .pri,#asst form .pri{background:#2563eb;border-color:#2563eb;color:#fff}'
       + '#asst details{margin-top:8px;font-size:12px;color:var(--text-2)}#asst summary{cursor:pointer}#asst pre{white-space:pre-wrap;overflow-wrap:anywhere;direction:ltr;text-align:left;font:11.5px/1.6 ui-monospace,Consolas,monospace;margin:6px 0 0;max-height:220px;overflow:auto}'
       + '#asst form{padding:12px 16px 8px;border-top:1px solid var(--border)}#asst textarea{width:100%;box-sizing:border-box;resize:none;height:64px;border-radius:10px;border:1px solid var(--border);background:var(--elevated);color:var(--text);font:inherit;padding:9px 11px}#asst form .as-act{margin-top:8px}#asst form .as-act button{padding:7px 15px;font-size:13px}#asst .as-note{margin:0;padding:0 16px 12px;font-size:11.5px;color:var(--text-2);line-height:1.6}'
@@ -184,6 +185,7 @@
     var z = btn(L('Quiz me on this capture', 'اسألني في الملف ده'), 'as-quiz', function () { ask('quiz', '', L('Quiz me on this capture', 'اسألني في الملف ده')); }); z.hidden = !quizzes; q.appendChild(z);
     if (window.TabSharkToolbox && window.TabSharkToolbox.open) q.appendChild(btn(L('Compare two captures', 'قارن التقاطين'), '', function () { close(); window.TabSharkToolbox.open('comparecaps'); }));
     log = old || el('div', 'as-log'); log.setAttribute('aria-live', 'polite'); panel.appendChild(log);
+    var lk = el('div', 'as-lock'); lk.hidden = true; lk.setAttribute('role', 'status'); panel.appendChild(lk);
     var f = el('form'), t = el('textarea'); t.maxLength = 500; t.placeholder = L('Ask about this capture, or describe the packets you want to see', 'اسأل عن الالتقاط، أو اوصف الحزم اللي عاوز تشوفها'); t.setAttribute('aria-label', t.placeholder);
     var go = function (tool) { var v = t.value.trim(); if (v.length < 2) { t.focus(); return; } if (ask(tool, v, v)) t.value = ''; };
     t.addEventListener('keydown', function (e) { e.stopPropagation(); if (e.key === 'Escape') close(); if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); go('ask'); } });
@@ -195,14 +197,35 @@
   }
   /* the count starts again at midnight UTC: said in the clock of whoever is reading */
   function resets() { var d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)).toLocaleTimeString(ar() ? 'ar-EG-u-nu-latn' : 'en-US', { hour: 'numeric', minute: '2-digit' }); }
+  /* the day's share is used: everything that asks is shut until midnight UTC, and the clock runs down to it */
+  var LOCK = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>', tick = 0;
+  function spent() { return typeof limit === 'number' && left === 0; }
+  function togo() { var s = Math.max(0, Math.ceil((86400000 - Date.now() % 86400000) / 1000)), z = function (v) { return (v < 10 ? '0' : '') + v; }; return z(Math.floor(s / 3600)) + ':' + z(Math.floor(s / 60) % 60) + ':' + z(s % 60); }
+  function lock() {
+    var on = spent(), b = $('btn-ai'), c = panel && panel.querySelector('.as-lock');
+    if (b) { b.classList.toggle('as-shut', on); if (on) b.title = L('Layth is closed for today. He opens again at ', 'ليث قفل النهارده. بيفتح تاني الساعة ') + resets(); else label(b); }
+    if (panel) { panel.classList.toggle('as-shut', on); var t = panel.querySelector('textarea'); if (t) t.disabled = on; }
+    if (c) {
+      c.hidden = !on; c.textContent = '';
+      if (on) {
+        c.innerHTML = LOCK; var w = el('div'); w.appendChild(el('b', '', L('Layth is closed until ', 'ليث مقفول لحد الساعة ') + resets())); var k = el('span', 'as-clock', togo()); k.dir = 'ltr'; w.appendChild(k); c.appendChild(w);
+        if (!meter) { var u = btn(L('No limit on Pro', 'برو من غير حد'), 'as-up', function () { plans('pro'); }); c.appendChild(u); }
+      }
+    }
+    if (on && !tick) { var day = Math.floor(Date.now() / 86400000); tick = setInterval(function () {
+      if (Math.floor(Date.now() / 86400000) !== day) { clearInterval(tick); tick = 0; left = limit; state(); post({ tool: 'status' }).then(function (j) { if (j && j.ok) count(j); }); return; }
+      var x = panel && panel.querySelector('.as-clock'); if (x) x.textContent = togo();
+    }, 1000); }
+    if (!on && tick) { clearInterval(tick); tick = 0; }
+  }
   function badge() {
     var n = document.querySelector('#btn-ai .as-n'); if (!n) return; var on = typeof limit === 'number' && typeof left === 'number';
-    n.hidden = !on; if (!on) return; n.textContent = left; n.className = 'as-n' + (left <= limit * .3 ? ' low' : ''); if (meter) n.textContent = left + '%'; n.title = meter ? L(left + '% of today is left', 'باقي ' + left + '% من النهارده') : L(left + ' of ' + limit + ' answers left today', 'باقي ' + left + ' من ' + limit + ' إجابات النهارده');
+    n.hidden = !on; if (!on) return; if (spent()) { n.className = 'as-n low'; n.innerHTML = LOCK; n.title = ''; return; } n.textContent = left; n.className = 'as-n' + (left <= limit * .3 ? ' low' : ''); if (meter) n.textContent = left + '%'; n.title = meter ? L(left + '% of today is left', 'باقي ' + left + '% من النهارده') : L(left + ' of ' + limit + ' answers left today', 'باقي ' + left + ' من ' + limit + ' إجابات النهارده');
   }
   function state() {
     badge(); if (!panel) return;
     var z = panel.querySelector('.as-quiz'), sv = panel.querySelector('.as-save'); if (z) z.hidden = !quizzes; if (sv) sv.hidden = !log.querySelector('[data-done]'); panel.classList.toggle('as-on', !!log.firstChild);
-    [].forEach.call(panel.querySelectorAll('.as-quick button, form button'), function (b) { b.disabled = busy; });
+    [].forEach.call(panel.querySelectorAll('.as-quick button, form button, .as-more'), function (b) { b.disabled = busy || spent() && !b.classList.contains('as-save'); }); lock();
     /* the day's answers, one cell each: a full bar in the morning, empty when they are used. No limit, no bar. */
     var l = panel.querySelector('.as-lim'); if (!l) return; l.textContent = ''; l.hidden = limit === undefined;
     if (l.hidden) return;
@@ -272,7 +295,7 @@
   function close() { if (panel) panel.hidden = true; if (opener && opener.focus && opener.isConnected) opener.focus(); }
 
   function ask(tool, q, shown, ready) {
-    fresh(); if (busy) return false;
+    fresh(); if (busy) return false; if (spent()) { state(); return false; }
     if (tool === 'readfilter') { q = ($('filter-field') && $('filter-field').value || '').trim(); if (q) shown = L('Explain my filter: ', 'اشرح الفلتر بتاعي: ') + q; }
     var data = ready || (tool === 'readfilter' ? '' : tool === 'packet' ? packet() : tool === 'filter' ? '' : digest()), said = mask(q), lang = ar() ? 'ar' : 'en', mine = forRaw;
     var box = el('div', 'as-a'); log.appendChild(el('div', 'as-q', shown)); log.appendChild(box);
@@ -295,7 +318,7 @@
       if (j.steps) steps(box, j.steps); else if (j.questions) quiz(box, j.questions); else into(box, j.text || '');
       var act = el('div', 'as-act'), f = j.filter ? unmask(j.filter) : '';
       if (f) { box.insertBefore(el('code', 'as-f', f), box.firstChild); act.appendChild(btn(L('Apply the filter', 'طبّق الفلتر'), 'pri', function () { apply(f, box); })); }
-      if (j.text && !f && !j.steps && !j.questions) [[L('Simpler', 'أبسط من كده'), L('Say your last answer again in simpler words, for someone new to networks.', 'اشرح إجابتك الأخيرة تاني بكلام أبسط، لحد لسه بيبدأ في الشبكات.')], [L('More detail', 'بتفصيل أكتر'), L('Go deeper into your last answer, with the evidence from the capture.', 'ادخل في إجابتك الأخيرة بتفصيل أكتر، ومعاها الدليل من الملف.')]].forEach(function (x) { act.appendChild(btn(x[0], '', function () { ask('ask', x[1], x[0]); })); });
+      if (j.text && !f && !j.steps && !j.questions) [[L('Simpler', 'أبسط من كده'), L('Say your last answer again in simpler words, for someone new to networks.', 'اشرح إجابتك الأخيرة تاني بكلام أبسط، لحد لسه بيبدأ في الشبكات.')], [L('More detail', 'بتفصيل أكتر'), L('Go deeper into your last answer, with the evidence from the capture.', 'ادخل في إجابتك الأخيرة بتفصيل أكتر، ومعاها الدليل من الملف.')]].forEach(function (x) { var m = btn(x[0], 'as-more', function () { ask('ask', x[1], x[0]); }); m.disabled = spent(); act.appendChild(m); });
       act.appendChild(btn(L('Copy', 'نسخ'), '', function () { var b = this; copy(f || unmask(j.text)).then(function (k) { b.textContent = k ? L('Copied', 'اتنسخ') : L('Could not copy', 'معرفناش ننسخ'); }); }));
       box.appendChild(act);
       var d = el('details'); d.appendChild(el('summary', '', L('What was sent', 'النص اللي اتبعت'))); d.appendChild(el('pre', '', [data, said].filter(Boolean).join('\n\n'))); box.appendChild(d);

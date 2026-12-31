@@ -1,5 +1,5 @@
 'use strict';
-/* TabShark's own online pages in a window of the app: the workspace, the lessons and the ambassadors. They are the
+/* TabShark's own online pages in a window of the app: the workspace, the lessons, the classes and the rest. They are the
    site's pages, so what is new there is new here on the same day. The window is signed in with the app's account and
    has a session of its own, kept apart from the app's pages. It opens the places listed here and nothing else: any
    other address goes to the system browser. The same file is in TabShark and in TabShark Students. */
@@ -9,12 +9,16 @@ const path = require('path');
 const WORK = 'workspace.tabshark.cv', SITE = 'tabshark.cv', CLUB = 'ambassadors.tabshark.cv';
 const ID = '[A-Za-z0-9_-]{6,80}';
 /* what a link may name: tabshark://workspace, /p/<page>, /s/<share>, /f/<form>, /join/<invitation>; learn, learn/java,
-   learn/java/<lesson>; ambassadors */
-const PLACE_RE = new RegExp('^(?:workspace(?:/(p|s|f|join)/(' + ID + '))?|learn(?:/([a-z]{2,8})(?:/([a-z0-9]{2,16}))?)?|ambassadors)/?$');
+   learn/java/<lesson>; ambassadors; page/<site or a subdomain below>/<path> for every other page of ours */
+const PLACE_RE = new RegExp('^(?:workspace(?:/(p|s|f|join)/(' + ID + '))?|learn(?:/([a-z][a-z0-9-]{0,15})(?:/([a-z0-9][a-z0-9-]{0,31}))?)?|ambassadors|page/(site|ambassadors|class|ctf|docs|detect|status|support)((?:/[A-Za-z0-9][A-Za-z0-9_-]{0,79}){0,5}))/?$');
+const MORE = /^(?:class|ctf|docs|detect|status|support)\.tabshark\.cv$/;
+/* money, sign-in, requests and private links stay in the system browser, and so does the front page */
+const NOT = /^\/(?:$|(?:api|v1|app\/(?:account|sso|link)|request|checkout|pay|pricing|case|learn-case|ctf-case|invite|gift|students|session|auth|login|signup|join|workspace)(?:\/|$))/;
 
 function addressOf(place) {
   const text = String(place || ''), m = PLACE_RE.exec(text);
   if (!m) return null;
+  if (m[5]) { if (m[5] === 'site' && NOT.test(m[6] || '/')) return null; return 'https://' + (m[5] === 'site' ? SITE : m[5] + '.' + SITE) + (m[6] || '/'); }
   if (text.startsWith('ambassadors')) return 'https://' + CLUB + '/';
   if (text.startsWith('learn')) return 'https://' + SITE + '/learn' + (m[3] ? '/' + m[3] : '') + (m[4] ? '/' + m[4] : '');
   if (!m[1]) return 'https://' + WORK + '/';
@@ -25,8 +29,15 @@ function addressOf(place) {
 function inside(url) {
   let u; try { u = new URL(url); } catch (_) { return false; }
   if (u.protocol !== 'https:' || u.port || u.username) return false;
-  return u.hostname === WORK || u.hostname === CLUB || (u.hostname === SITE && /^\/(?:learn(?:\/|$)|verify\/certificate(?:\/|$))/.test(u.pathname));
+  return u.hostname === WORK || u.hostname === CLUB || MORE.test(u.hostname) || (u.hostname === SITE && !NOT.test(u.pathname));
 }
+/* the pages that need to know who is signed in, and the camera in an exam: the rest are pages to read */
+function trusted(url) {
+  if (!inside(url)) return false; const u = new URL(url);
+  return u.hostname === WORK || u.hostname === CLUB || /^(?:class|ctf)\./.test(u.hostname) || (u.hostname === SITE && /^\/(?:learn|verify\/certificate|app|contest|class|training|library|settings)(?:\/|$)/.test(u.pathname));
+}
+/* a shared page, a form and what is only read open for anybody; the rest needs the account */
+const needs = (url) => trusted(url) && !/\/(?:s|f)\//.test(url);
 /* the site sends somebody without a session to /#/auth?next=<address>; that address, when it is one of ours */
 function wantsSignIn(url) {
   let u; try { u = new URL(url); } catch (_) { return null; }
@@ -61,12 +72,12 @@ module.exports = function siteWindow({ main, lang, shot, icon, title }) {
 
   function setUp() {
     if (ready) return; ready = true;
-    const s = store(), fine = (wc) => !!win && !win.isDestroyed() && wc === win.webContents && inside(wc.getURL());
+    const s = store(), fine = (wc) => !!win && !win.isDestroyed() && wc === win.webContents && trusted(wc.getURL());
     /* the exam uses the camera, the picture only; nothing else a page can ask for is given */
     const ok = (p, d) => (p === 'media' ? !((d && (d.mediaTypes || [d.mediaType])) || []).includes('audio') : ['fullscreen', 'clipboard-sanitized-write', 'keyboardLock'].includes(p));
     s.setPermissionRequestHandler((wc, p, done, d) => done(fine(wc) && ok(p, d)));
     s.setPermissionCheckHandler((wc, p, _o, d) => !!wc && fine(wc) && ok(p, d));
-    const from = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents && !!e.senderFrame && inside(e.senderFrame.url);
+    const from = (e) => !!win && !win.isDestroyed() && e.sender === win.webContents && !!e.senderFrame && trusted(e.senderFrame.url);
     ipcMain.handle('site-account', async (e) => {
       if (!from(e)) return null;
       const a = await account(); if (!a) return null;
@@ -153,8 +164,7 @@ module.exports = function siteWindow({ main, lang, shot, icon, title }) {
     if (solving) { win.show(); win.focus(); return false; }   /* an exam is never replaced by a link */
     let ok = false, off = false;
     try { ok = await enter(false); } catch (_) { off = true; }
-    /* a shared page or a form opens for anybody; the rest needs the account */
-    if (!ok && !off && !/\/(?:s|f)\//.test(url)) { needAccount(place); return false; }
+    if (!ok && !off && needs(url)) { needAccount(place); return false; }
     try { await speak(); } catch (_) { /* the page's own language then */ }
     if (!win || win.isDestroyed()) make(); else { if (win.isMinimized()) win.restore(); win.show(); win.focus(); }
     const here = win.webContents.getURL();
@@ -173,4 +183,4 @@ module.exports = function siteWindow({ main, lang, shot, icon, title }) {
   }
   return { open, changed, window: () => win };
 };
-Object.assign(module.exports, { PLACE_RE, addressOf, inside, wantsSignIn });
+Object.assign(module.exports, { PLACE_RE, addressOf, inside, trusted, wantsSignIn });

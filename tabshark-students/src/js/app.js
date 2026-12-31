@@ -14,7 +14,7 @@
   /* Ctrl+K: any page, any action, any filter */
   function finder() {
     if (S.$('.dlg') || !S.status || !S.status.open || S.busy()) return;
-    var acts = S.shown().map(function (p) { return [S.T(p.name), function () { S.go(p.id); }]; }).concat([[L('Today\'s challenge', 'تحدي النهارده'), function () { S.go('practice', 'day'); }], [L('Review cards', 'راجع البطاقات'), function () { S.go('practice', 'cards'); }]], window.TabSharkStudy.filters.map(function (f) { return [L(f[2], f[3]), function () { S.lab(f[1]); }, f[1]]; }));
+    var acts = S.shown().map(function (p) { return [S.T(p.name), function () { S.go(p.id); }]; }).concat(S.deskTools.map(function (x) { return [L(x[2], x[3]), function () { S.go('desk', x[0]); }]; })).concat([[L('Today\'s challenge', 'تحدي النهارده'), function () { S.go('practice', 'day'); }], [L('Review cards', 'راجع البطاقات'), function () { S.go('practice', 'cards'); }]], window.TabSharkStudy.filters.map(function (f) { return [L(f[2], f[3]), function () { S.lab(f[1]); }, f[1]]; }));
     var d = S.dialog(L('Go to', 'روح لـ'), '<input class="find" type="search" autofocus aria-label="' + L('Search', 'بحث') + '" placeholder="' + L('A page or a filter', 'صفحة أو فلتر') + '"><ul class="go"></ul>'), i = S.$('.find', d), ul = S.$('.go', d), at = 0, l = [];
     d.classList.add('finder');
     function list() { var q = i.value.trim().toLowerCase(); l = acts.filter(function (a) { return !q ? !a[2] : (a[0] + ' ' + (a[2] || '')).toLowerCase().indexOf(q) >= 0; }).slice(0, 9); at = 0; paint(); }

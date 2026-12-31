@@ -83,7 +83,12 @@
     if (!actions) return;
     [['btn-space', 'workspace', 'Workspace', 'المساحة', '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16M12.500 9H18M12.500 13H16"/>'],
       ['btn-learn', 'learn', 'Learn programming', 'تعلّم البرمجة', '<path d="m8 8-5 4 5 4M16 8l5 4-5 4M13.500 5l-3 14"/>'],
-      ['btn-clubs', 'ambassadors', 'Ambassadors', 'سفراء تابشارك', '<path d="M5 21V4M5 5c5-3 8 3 14 0v9c-6 3-9-3-14 0"/>']].forEach(function (x) {
+      ['btn-clubs', 'ambassadors', 'Ambassadors', 'سفراء تابشارك', '<path d="M5 21V4M5 5c5-3 8 3 14 0v9c-6 3-9-3-14 0"/>'],
+      ['btn-class', 'page/class', 'Classes', 'الفصول', '<path d="M3 5h18v11H3zM8 20h8M12 16v4M7 9h6M7 12h9"/>'],
+      ['btn-contest', 'page/site/contest', 'The weekly contest', 'المسابقة الأسبوعية', '<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4M12 15v4M8 20h8"/>'],
+      ['btn-books', 'page/site/library', 'The library', 'مكتبة الكتيبات', '<path d="M5 4h5v16H5zM10 4h4v16h-4zM14 5l4-1 3 15-4 1z"/>'],
+      ['btn-prefs', 'page/site/settings', 'Site settings', 'إعدادات الموقع', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'],
+      ['btn-news', 'page/site/whats-new', 'What\'s new', 'الجديد', '<path d="M12 4v5M12 15v5M4 12h5M15 12h5M6.500 6.500 9 9M15 15l2.500 2.500M17.500 6.500 15 9M9 15l-2.500 2.500"/>']].forEach(function (x) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.id = x[0];
       b.innerHTML = '<svg class="ic ts-mi" viewBox="0 0 24 24" aria-hidden="true">' + x[4] + '</svg><span></span>';
       var name = function () { b.lastChild.textContent = ar() ? x[3] : x[2]; };

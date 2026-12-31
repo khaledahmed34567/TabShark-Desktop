@@ -1,14 +1,16 @@
 <p align="center">
-  <img src="docs/banner.png" alt="TabShark Desktop: double-click, it opens" width="100%">
+  <img src="poster.png" alt="TabShark Desktop" width="100%">
 </p>
+
+# TabShark Desktop
+
+**Double-click a capture, it opens. The same engine in an Electron window, with a native Open dialog.**
 
 <p align="center">
   <a href="https://tabshark.cv"><b>tabshark.cv</b></a> ·
   <a href="https://github.com/khaledahmed34567/tabshark">Web version</a> ·
   <a href="https://apis.tabshark.cv/docs">API docs</a>
 </p>
-
-# TabShark Desktop
 
 TabShark opens a packet capture and shows you what is on the wire: every packet, every protocol layer, every field, and the bytes behind each field. This repository is the desktop build: the same engine as the web app, in an Electron window, with a native Open dialog and file association so a `.pcap` opens on a double-click.
 

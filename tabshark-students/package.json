@@ -1,7 +1,7 @@
 {
   "name": "tabshark-students",
   "productName": "TabShark Students",
-  "version": "1.6.0",
+  "version": "1.7.0",
   "description": "TabShark for students: the packet analyzer, the training files, the library and practice in one app.",
   "main": "main.js",
   "author": "Khaled Ahmed Abdel Razek",

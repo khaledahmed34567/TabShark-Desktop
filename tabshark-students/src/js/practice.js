@@ -21,6 +21,7 @@
     ['filterdrill', 'FILTER', 'Filter drills', 'تدريب الفلاتر', 'Write the filter, and it is checked by the packets it finds', 'اكتب الفلتر، والتصحيح على الحزم اللي بيطلعها'],
     ['nextpacket', 'TCP', 'What comes next?', 'إيه اللي هيحصل بعد كده؟', 'Follow a real conversation and say what the next packet is', 'امشي مع محادثة حقيقية وقول الحزمة اللي بعدها إيه'],
     ['headertrainer', 'HEX', 'Header trainer', 'مدرّب الهيدر', 'Some bytes are marked. Name the field', 'بايتات متعلّم عليها. قول اسم الخانة'],
+    ['packethunt', 'HUNT', 'Packet hunt', 'صيد الحزم', 'Six packets to find in the capture, by their number', '6 حزم تدوّر عليهم في الملف وتكتب أرقامهم'],
     ['labreport', 'REPORT', 'Lab report', 'تقرير المعمل', 'Tables filled from your capture, and you write the rest', 'الجداول بتتملي من ملفك، وإنت تكتب الباقي']
   ];
   /* these need no file at all */
@@ -33,12 +34,25 @@
     ['packetbuilder', 'BYTES', 'Build a packet', 'بناء حزمة', 'Real bytes with real checksums, saved as pcap', 'بايتات حقيقية بـchecksum محسوب، وبتتحفظ pcap'],
     ['packetjourney', 'HOPS', 'Journey of a packet', 'رحلة الحزمة', 'What changes at every hop, and why', 'إيه اللي بيتغيّر في كل محطة وليه'],
     ['routepick', 'ROUTE', 'Pick the route', 'اختيار المسار', 'A routing table and a packet: which next hop?', 'جدول توجيه وحزمة: المحطة اللي بعدها مين؟'],
+    ['ipv6gym', 'IPV6', 'IPv6 gym', 'جيم IPv6', 'Shorten, find the network, and EUI-64 from a MAC', 'اختصار العنوان والشبكة بتاعته وEUI-64 من الـMAC'],
+    ['ospflab', 'OSPF', 'The shortest path', 'أقصر طريق', 'Dijkstra on a drawn network, with the exam table', 'Dijkstra على شبكة مرسومة، ومعاه جدول الامتحان'],
+    ['switchlab', 'SWITCH', 'What the switch learns', 'السويتش بيتعلم إيه', 'Frames arrive one by one. Where does the last one go?', 'فريمات بتوصل ورا بعض. الأخير هيروح فين؟'],
+    ['natlab', 'NAT', 'Behind the NAT', 'ورا الـNAT', 'Many devices, one address: who gets the answer?', 'أجهزة كتير وعنوان واحد: الرد بيرجع لمين؟'],
+    ['acllab', 'ACL', 'Read the access list', 'اقرا قايمة الوصول', 'Which rule decides, and which can never be reached', 'أنهي قاعدة بتقرر، وأنهي مستحيل يتوصلها'],
+    ['fraglab', 'MTU', 'Cut to fit', 'تقسيم الحزمة', 'Fragments, the offset field and the MF flag', 'الأجزاء وخانة الـoffset وعلم MF'],
+    ['checksumlab', 'SUM', 'The checksum by hand', 'الـchecksum بالإيد', 'Two bytes at a time, with every carry shown', '2 بايت في كل مرة، وكل حمل بيبان'],
+    ['crclab', 'CRC', 'CRC by hand', 'الـCRC بالإيد', 'The long division, line by line', 'القسمة المطوّلة سطر سطر'],
+    ['delaylab', 'DELAY', 'Delay workshop', 'ورشة التأخير', 'Transmission, propagation, and bandwidth × delay', 'زمن الإرسال والانتشار وbandwidth × delay'],
+    ['arqlab', 'ARQ', 'What is sent again', 'إيه اللي بيتبعت تاني', 'Go-Back-N and Selective Repeat with a lost frame', 'Go-Back-N وSelective Repeat مع فريم ضايع'],
+    ['keylab', 'KEYS', 'Keys by hand', 'المفاتيح بالإيد', 'RSA and Diffie-Hellman small enough for paper', 'RSA وDiffie-Hellman بأرقام تتحل على ورقة'],
+    ['filterread', 'READ', 'A filter in plain words', 'الفلتر بكلام عادي', 'Read what any filter asks for, part by part', 'أي فلتر بيطلب إيه، جزء جزء'],
     ['binrace', '60 SEC', 'Number race', 'سباق الأرقام', 'Binary, hex and masks against the clock', 'ثنائي وست عشري وأقنعة ضد الوقت'],
     ['explainit', 'WORDS', 'In my own words', 'بكلامي أنا', 'Explain an idea and see what was missed', 'شرح الفكرة، وبعدها بيبان اللي نقص'],
     ['linkcheck', 'LINK', 'Check a link', 'فحص لينك', 'What the parts of a link say, before it is opened', 'أجزاء اللينك بتقول إيه قبل ما يتفتح'],
     ['github', 'GITHUB', 'GitHub', 'GitHub', 'Open a capture from your repositories, or save one there', 'فتح ملف من مستودعاتك أو حفظه فيها'],
     ['netexplain', 'NETWORK', 'Explain my network', 'شرح شبكتي', 'Paste ipconfig, ping or tracert and read it in plain words', 'ناتج ipconfig أو ping أو tracert بكلام بسيط']
   ];
+  S.practiceTools = SHOP.concat(TOOLS); S.cardsDue = function () { return due().length; };
   function draw(el, tab) {
     el.innerHTML = S.head(S.track('practice'), 'SYN', L('A few minutes', 'كام دقيقة'), L('of practice', 'تدريب'), 'Small steps, every day.', L('Every question explains its answer, right or wrong.', 'كل سؤال بيشرح إجابته، صح أو غلط.')) +
       '<div class="tabs" role="tablist" data-in>' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-tab="' + t[0] + '">' + S.T(t[1]) + '</button>'; }).join('') + '</div><div id="pane"></div>';
@@ -58,7 +72,7 @@
       S.$$('[data-d]', p).forEach(function (b) { b.onclick = function () { cards(b.dataset.d); }; });
     } else if (tab === 'tools' || tab === 'shop') {
       p.innerHTML = '<div class="tiles">' + (tab === 'shop' ? SHOP : TOOLS).map(function (t) { return '<button class="tile" type="button" data-k="' + t[0] + '" data-in><span class="track">' + t[1] + '</span><b>' + L(t[2], t[3]) + '</b><span>' + L(t[4], t[5]) + '</span></button>'; }).join('') + '</div>';
-      S.$$('[data-k]', p).forEach(function (b) { b.onclick = function () { S.tool(b.dataset.k); }; });
+      S.$$('[data-k]', p).forEach(function (b) { b.onclick = function () { S.used('tool', b.dataset.k); S.tool(b.dataset.k); }; });
     } else {
       p.innerHTML = '<ul class="filters">' + K.filters.map(function (f, i) { return '<li class="card" data-in><span class="track">' + f[0].toUpperCase() + '</span><b>' + L(f[2], f[3]) + '</b><code dir="ltr">' + S.esc(f[1]) + '</code><div class="row"><button class="btn sm" type="button" data-c="' + i + '">' + L('Copy', 'انسخ') + '</button><button class="btn sm blue" type="button" data-t="' + i + '">' + L('Try it', 'جرّبه') + '</button></div></li>'; }).join('') + '</ul>';
       S.$$('[data-c]', p).forEach(function (b) { b.onclick = function () { S.copy(K.filters[b.dataset.c][1], b); }; }); S.$$('[data-t]', p).forEach(function (b) { b.onclick = function () { S.lab(K.filters[b.dataset.t][1]); }; });

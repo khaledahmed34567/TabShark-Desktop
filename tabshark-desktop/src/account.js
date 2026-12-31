@@ -2225,7 +2225,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   /* the students' app: where the application stands, and the personal link to its form */
   function student(p, b) { return planCall('/v1/student/' + p, b, 20000); }
   /* the exams and certificates of the courses, and the ambassadors programme, for the pages of the students' app */
-  function program(p, b) { return /^(?:learn|club(?:\/(?:going|here))?)$/.test(p) ? planCall('/v1/' + p, b, 20000) : Promise.resolve(null); }
+  function program(p, b) { return /^(?:learn|club(?:\/(?:going|here|vote|rate))?)$/.test(p) ? planCall('/v1/' + p, b, 20000) : Promise.resolve(null); }
   /* one page of a booklet, as an address the page can show; the site checks the plan for each account */
   async function libraryPage(p) {
     var tk = await planToken(); if (!tk) throw fail('Sign in', 'nosession');

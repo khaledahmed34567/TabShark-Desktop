@@ -41,6 +41,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - Ten questions a day and review cards
 - A notebook of missed questions and an exam study plan
 - Ten hands-on tools: a mock exam, faults to find, a subnetting gym, a VLSM planner and TCP round by round
+- Eleven more, new in this version: IPv6, checksum, CRC, delay, switch learning, retransmission, shortest path, NAT, fragments, access lists and key exchange
 - Also a packet builder, the journey of a packet, routing tables, a number race and explaining in your own words
 - Open a capture from GitHub, or save one there
 - A study desk: timetable, deadlines, average, your own cards, a header reader and a TCP connection step by step
@@ -54,7 +55,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - Community and support inside the app
 - Full Arabic and English
 
-**What's new** (leave empty for a first release)**:** Three new pages. Orca: write TabShark's own language and run it with no internet, with ten problems, and errors that tell you what to do. Courses: all 86 on one page with search, your exam results and your certificates. Ambassadors: your club's events, saying you will come, marking that you are there, and the forum. One code font everywhere, and more accurate analyzer tools.
+**What's new:** Eleven new hands-on tools for students, each with fresh questions and a worked solution for your own numbers: IPv6 addresses, checksum, CRC, delay, how a switch learns, retransmission, shortest path, NAT, fragments, access lists and key exchange. Six more in the study desk, from absence to a printable question paper. The menu is in groups and the home page starts with your day. In your club: its level, votes, rating a session, news and your certificate.
 
 **Search terms:** packet analyzer, pcap, network training, students, networking, TCP/IP, cybersecurity
 
@@ -82,6 +83,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - عشر أسئلة كل يوم وبطاقات مراجعة
 - كراسة أخطاء وجدول مذاكرة للامتحان
 - عشر أدوات عملية: امتحان تجريبي، واكتشاف العطل، وجيم الشبكات الفرعية، وتقسيم VLSM، وTCP لفة بلفة، وبناء حزمة، ورحلة الحزمة، واختيار المسار، وسباق الأرقام، وبكلامي أنا
+- 11 أداة تانية جديدة: IPv6 وChecksum وCRC والتأخير وتعلّم السويتش وإعادة الإرسال وأقصر طريق وNAT والتقطيع وقوايم التحكم وتبادل المفاتيح
 - فتح ملف التقاط من GitHub أو حفظه عليه
 - عدّة المذاكرة: جدول المحاضرات والواجبات وحاسبة المعدل وبطاقاتك وقارئ الهيدر واتصال TCP خطوة بخطوة
 - 86 دورة تفاعلية في البرمجة والأمن وتحليل الشبكات، وكل دورة بشهادة
@@ -94,7 +96,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - المجتمع والدعم من جوه التطبيق
 - عربي وإنجليزي بالكامل
 
-**الجديد** (سيبه فاضي لو أول إصدار)**:** 3 صفحات جديدة. أوركا: اكتب لغة تابشارك وشغّلها من غير إنترنت، ومعاها 10 مسائل وأخطاء بتقولك تعمل إيه. الدورات: الـ86 دورة في صفحة واحدة ببحث ونتايج امتحاناتك وشهاداتك. السفراء: أحداث ناديك، وتأكيد إنك هتحضر، وتسجيل حضورك، والمنتدى. وخط واحد للأكواد في كل مكان، وأدوات محلل أدق.
+**الجديد:** 11 أداة عملية جديدة للطلاب، كل واحدة بأسئلة متجددة وحل بأرقامك خطوة بخطوة: عناوين IPv6 وChecksum وCRC والتأخير وتعلّم السويتش وإعادة الإرسال وأقصر طريق وNAT والتقطيع وقوايم التحكم وتبادل المفاتيح. و6 أدوات في عدّة المذاكرة، من الغياب لورقة أسئلة للطباعة. والقايمة بقت مجموعات والرئيسية بتبدأ بيومك. وفي ناديك: المستوى والتصويت وتقييم السيشن والأخبار وشهادتك.
 
 **كلمات البحث:** محلل حزم، شبكات، تدريب شبكات، طلاب، أمن معلومات
 
@@ -116,10 +118,10 @@ Add the test account's email and password in Partner Center only, never in this 
 
 Leave the rest of the listing as it is and replace "What's new":
 
-**English:** Threat hunting now notices repeated logins, and connection health, client or server, and unanswered connections are more accurate. One clear font for code, filters and packet bytes everywhere. Students get 86 interactive courses, with new ones that teach network analysis inside TabShark itself. The certificate has a new text about what was learned. Everything is in Arabic and English.
+**English:** A new tool takes the everyday noise of a network out of the list, on every plan. On Pro: turn a filter into tcpdump, find what is limiting the speed of a transfer, and compare captures over days. For companies: a handover note for the next colleague. Students get eleven new hands-on tools with worked solutions, plus packet hunt and reading filters. Everything is in Arabic and English.
 
 <div dir="rtl">
 
-**العربية:** كشف التهديدات بقى بيلاحظ محاولات الدخول المتكررة، وصحة الاتصال وعميل أم خادم والاتصالات اللي من غير رد بقوا أدق. وخط واحد واضح للأكواد والفلاتر وبايتات الحزم في كل مكان. وللطلاب والطالبات: 86 دورة تفاعلية، منها دورات جديدة بتعلّم تحليل الشبكات جوه تابشارك نفسه. ونص جديد للشهادة عن اللي اتعلمته. وكل حاجة بالعربي والإنجليزي.
+**العربية:** أداة جديدة بتشيل دوشة الشبكة العادية من القايمة، مع كل الباقات. ولبرو: ترجمة الفلتر لـtcpdump، ومعرفة إيه اللي بيحدد السرعة، ومقارنة الملفات على مدار الأيام. وللشركات: ملاحظة تسليم للزميل اللي بعدك. وللطلاب والطالبات: 11 أداة عملية جديدة بحلول خطوة بخطوة، وصيد الحزمة وقراية الفلتر. وكل حاجة بالعربي والإنجليزي.
 
 </div>

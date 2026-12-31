@@ -29,8 +29,8 @@ test('GitHub sign-in: the button is on both forms, the code is shown escaped, an
   assert.match(read('src/engine/account.js'), /github: Object\.assign\(github, \{ start: githubStart, poll: githubPoll \}\)/);
 });
 test('every tool the practice page opens is a tool of the analyzer, for students or for everyone', () => {
-  const p = read('src/js/practice.js'), ids = [...p.matchAll(/^    \['([a-z]+)', '[A-Z0-9 ]+', '/gm)].map((m) => m[1]); assert.equal(ids.length, 19);
-  const src = ['pack-student', 'pack-student-lab', 'pack-free', 'pack-github'].map((f) => read('src/engine/' + f + '.js')).join(''); for (const i of ids) assert.ok(src.includes("id: '" + i + "'"), i);
+  const p = read('src/js/practice.js'), ids = [...p.matchAll(/^    \['([a-z]+)', '[A-Z0-9 ]+', '/gm)].map((m) => m[1]); assert.equal(ids.length, 31);
+  const src = ['pack-student', 'pack-student-lab', 'pack-free', 'pack-github', 'pack-more', 'pack-student-bench'].map((f) => read('src/engine/' + f + '.js')).join(''); for (const i of ids) assert.ok(src.includes("id: '" + i + "'"), i);
 });
 
 /* ---- Orca, the courses and the ambassadors ---- */
@@ -47,6 +47,6 @@ test('the coloured program is the same text, and markup in it is only text', () 
 });
 test('the pages of the courses and the ambassadors open only places the window knows', () => {
   const w = read('site-window.js'), re = new Function('return ' + /const PLACE_RE = (new RegExp\([\s\S]*?\));/.exec(w)[1].replace("' + ID + '", '[A-Za-z0-9_-]{6,80}').replace("' + ID + '", ''))();
-  for (const p of ['learn', 'learn/orca', 'learn/dsorca/start', 'page/ambassadors/me/events', 'page/ambassadors/apply', 'page/ambassadors/c/my-club/t/p_0123456789abcdef']) assert.match(p, re, p);
-  assert.match(read('src/engine/account.js'), /program: program/);
+  for (const p of ['learn', 'learn/orca', 'learn/dsorca/start', 'page/ambassadors/me/events', 'page/ambassadors/apply', 'page/ambassadors/me/talk', 'page/ambassadors/me/report', 'page/ambassadors/certificate/TC-FDD4-JDKE', 'page/ambassadors/c/my-club/t/p_0123456789abcdef']) assert.match(p, re, p);
+  assert.match(read('src/engine/account.js'), /program: program/); assert.match(read('src/engine/account.js'), /going\|here\|vote\|rate/);
 });

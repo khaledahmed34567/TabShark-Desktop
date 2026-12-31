@@ -70,7 +70,16 @@
   S.pages = {}; S.order = [];
   /* a page: { id, name: [en, ar], icon, draw(el), leave(), hidden() } */
   S.page = function (p) { S.pages[p.id] = p; S.order.push(p.id); };
-  S.shown = function () { return S.order.map(function (k) { return S.pages[k]; }).filter(function (p) { return !p.hidden || !p.hidden(); }); };
+  /* the menu, in parts; its order is the order of the tracks and of Ctrl+1 to 9 */
+  S.groups = [['', '', ['home']], ['Learn', 'اتعلّم', ['learn', 'files', 'lab', 'practice', 'library', 'orca']], ['Your day', 'يومك', ['desk', 'notes', 'space', 'layth']], ['People', 'الناس', ['community', 'clubs']], ['More', 'كمان', ['all', 'me', 'help']]];
+  S.shown = function () {
+    var l = []; S.groups.forEach(function (g) { l = l.concat(g[2]); }); l = l.concat(S.order.filter(function (k) { return l.indexOf(k) < 0; }));
+    return l.map(function (k) { return S.pages[k]; }).filter(function (p) { return p && (!p.hidden || !p.hidden()); });
+  };
+  /* what is opened most comes first on the home page */
+  S.used = function (page, id) { var u = S.get('used', {}), k = page + '/' + id; u[k] = (u[k] || 0) + 1; S.set('used', u); };
+  /* everything this account keeps on this computer */
+  S.keep = function () { var out = {}, h = 'stu.' + uid() + '.', i, k; for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (k.indexOf(h) === 0 && !/^(seen|told|nav)$/.test(k.slice(h.length))) try { out[k.slice(h.length)] = JSON.parse(localStorage.getItem(k)); } catch (e) { } } return out; };
   S.at = '';
   S.go = function (id, arg) {
     var p = S.pages[id]; if (!p || (p.hidden && p.hidden())) { id = 'home'; p = S.pages.home; }

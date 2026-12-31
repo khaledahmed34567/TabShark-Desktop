@@ -1,6 +1,6 @@
-/* The tools that belong to one kind of plan: seventeen for students, thirteen for Pro, five for companies, GitHub
-   for all three, and two for everyone. This file is what they share; pack-free.js, pack-student.js, pack-student-lab.js, pack-pro.js,
-   pack-pro-more.js and pack-company.js hold the tools, and pack-free.js loads before the Pro ones. The same files
+/* The tools that belong to one kind of plan: thirty for students, sixteen for Pro, six for companies, GitHub
+   for all three, and three for everyone. This file is what they share; pack-free.js, pack-student.js, pack-student-lab.js, pack-student-bench.js,
+   pack-pro.js, pack-pro-more.js, pack-company.js and pack-more.js hold the tools, and pack-free.js loads before the Pro ones. The same files
    run in the analyzer on the site, in TabShark Desktop and in TabShark Students.
    Which plan opens a tool is decided by the server (PLAN_TOOLS in api-worker/src/plan.js) and read here through
    the page's gate. A tool the server has not said is open stays locked. Everything runs on this device: nothing

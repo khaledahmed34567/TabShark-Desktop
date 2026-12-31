@@ -81,5 +81,91 @@
   /* ---- which layer does it belong to ---- */
   K.layers = [['Application', 'التطبيق'], ['Transport', 'النقل'], ['Network', 'الشبكة'], ['Link', 'الربط']];
   K.belongs = [['HTTP', 0], ['DNS', 0], ['DHCP', 0], ['SMTP', 0], ['SSH', 0], ['FTP', 0], ['SNMP', 0], ['NTP', 0], ['TCP', 1], ['UDP', 1], ['Port number', 1, 'رقم البورت'], ['Sequence number', 1, 'رقم التسلسل'], ['IPv4', 2], ['IPv6', 2], ['ICMP', 2], ['TTL', 2], ['Router', 2, 'الراوتر'], ['Ethernet', 3], ['MAC address', 3, 'عنوان MAC'], ['Switch', 3, 'السويتش'], ['VLAN tag', 3, 'علامة VLAN'], ['Wi-Fi (802.11)', 3]];
+
+  /* ---- absences: how many the limit allows, and how many are left ---- */
+  K.absent = function (x) { var all = Math.max(0, +x.total || 0), can = Math.floor(all * Math.max(0, +x.limit || 0) / 100 + 1e-9), had = Math.max(0, +x.missed || 0); return { can: can, left: can - had }; };
+  /* what the last exam has to bring for each share of the whole mark */
+  K.finals = function (rows, out, wants) {
+    var got = 0, of = 0; rows.forEach(function (r) { var g = parseFloat(r.got), o = parseFloat(r.out); if (g >= 0 && o > 0) { got += g; of += o; } }); out = +out || 0;
+    return { got: got, of: of, all: of + out, list: out > 0 ? wants.map(function (w) { var n = Math.max(0, w / 100 * (of + out) - got); return { want: w, need: (Math.ceil(n * 100 - 1e-6) || 0) / 100, ok: n <= out + 1e-9 }; }) : [] };
+  };
+  /* ---- a calendar file (RFC 5545): lectures every week until a day, deadlines as whole days ---- */
+  K.ics = function (week, due, start, until, stamp) {
+    var two = function (n) { return ('0' + n).slice(-2); }, day = function (d) { return d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()); }, enc = new TextEncoder(), out = [];
+    var text = function (t) { return String(t == null ? '' : t).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); };
+    var add = function (l) { var cur = '', n = 0; Array.from(l).forEach(function (c) { var w = enc.encode(c).length; if (n + w > 74) { out.push(cur); cur = ' '; n = 1; } cur += c; n += w; }); out.push(cur); };
+    var from = function (s) { var p = s.split('-'); return new Date(+p[0], +p[1] - 1, +p[2]); }, clock = function (m) { return 'T' + two(Math.floor(m / 60)) + two(m % 60) + '00'; };
+    ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TabShark//Students//EN', 'CALSCALE:GREGORIAN'].forEach(add);
+    week.forEach(function (x) {
+      var d = from(start); d.setDate(d.getDate() + (x.day - d.getDay() + 7) % 7); if (day(d) > until.replace(/-/g, '')) return;
+      ['BEGIN:VEVENT', 'UID:week-' + x.id + '@tabshark-students', 'DTSTAMP:' + stamp, 'DTSTART:' + day(d) + clock(K.mins(x.from)), 'DTEND:' + day(d) + clock(K.mins(x.to)), 'RRULE:FREQ=WEEKLY;UNTIL=' + until.replace(/-/g, '') + 'T235959', 'SUMMARY:' + text(x.name)].forEach(add);
+      if (x.room) add('LOCATION:' + text(x.room)); ['BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + text(x.name), 'TRIGGER:-PT10M', 'END:VALARM', 'END:VEVENT'].forEach(add);
+    });
+    due.filter(function (x) { return !x.done; }).forEach(function (x) {
+      var a = from(x.at), b = from(x.at); b.setDate(b.getDate() + 1);
+      ['BEGIN:VEVENT', 'UID:due-' + x.id + '@tabshark-students', 'DTSTAMP:' + stamp, 'DTSTART;VALUE=DATE:' + day(a), 'DTEND;VALUE=DATE:' + day(b), 'SUMMARY:' + text(x.name), 'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + text(x.name), 'TRIGGER:-P1D', 'END:VALARM', 'END:VEVENT'].forEach(add);
+    });
+    add('END:VCALENDAR'); return out.join('\r\n') + '\r\n';
+  };
+  /* ---- everything kept here, in one file, and back. Text is free only where the app writes it as text. ---- */
+  var FREE = { notes: ['t', 'b'], mine: ['q', 'a'], week: ['name', 'room'], due: ['name'], gpa: ['n'], report: 1, absent: ['name'], finals: ['n'], 'orca.mine': ['n', 's'], 'orca.try': 1, 'orca.now': 1 };
+  K.pack = function (all, at) { return JSON.stringify({ kind: 'tabshark-students', v: 1, at: at, data: all }); };
+  K.unpack = function (t) {
+    var j, out = {}, n = 0; try { j = JSON.parse(t); } catch (e) { return null; } if (!j || j.kind !== 'tabshark-students' || !j.data || typeof j.data !== 'object') return null;
+    function ok(v, free, name, deep) {
+      if (deep > 6) return false; if (v === null || typeof v === 'number' || typeof v === 'boolean') return true;
+      if (typeof v === 'string') return free === 1 || (free && free.indexOf(name) >= 0) || !/[<>"'&]/.test(v);
+      return Object.keys(v).every(function (k) { return !/[<>"'&]/.test(k) && k !== '__proto__' && ok(v[k], free, Array.isArray(v) ? name : k, deep + 1); });
+    }
+    Object.keys(j.data).forEach(function (k) { if (/^[a-z][a-z.]{1,24}$/.test(k) && ok(j.data[k], Object.prototype.hasOwnProperty.call(FREE, k) ? FREE[k] : null, '', 0)) { out[k] = j.data[k]; n++; } });
+    return n ? out : null;
+  };
+  /* ---- what today asks for ---- */
+  K.today = function (o) {
+    var l = [], next = o.week.length ? K.next(o.week, o.now) : null, left = function (d) { return Math.round((Date.parse(d) - Date.parse(o.day)) / 86400000); };
+    if (next && (next.on || next.wait <= 1439 - o.now.getHours() * 60 - o.now.getMinutes())) l.push({ k: 'week', name: next.row.name, room: next.row.room || '', on: next.on, wait: next.wait, to: next.row.to, from: next.row.from });
+    o.due.filter(function (x) { return !x.done && left(x.at) <= 7; }).sort(function (a, b) { return a.at < b.at ? -1 : 1; }).slice(0, 3).forEach(function (x) { l.push({ k: 'due', name: x.name, left: left(x.at) }); });
+    if (o.mine) l.push({ k: 'mine', n: o.mine }); if (o.cards || o.did.cards) l.push({ k: 'cards', n: Math.min(20, o.cards), done: (o.did.cards || 0) >= 20 || !o.cards });
+    l.push({ k: 'day', done: !!o.daily, score: o.daily || null }); l.push({ k: 'focus', n: o.did.focus || 0, done: (o.did.focus || 0) >= 25 }); return l;
+  };
+  /* ---- two that get mixed up ---- */
+  K.pairs = [
+    { id: 'tcpudp', a: 'TCP', b: 'UDP', rows: [
+      ['Before any data', 'قبل البيانات', 'Three steps: SYN, SYN+ACK, ACK', 'تلات خطوات: SYN وSYN+ACK وACK', 'Nothing: the first packet can carry data', 'مفيش: أول حزمة ممكن تشيل بيانات'],
+      ['If a packet is lost', 'لو حزمة ضاعت', 'It is sent again', 'بتتبعت تاني', 'UDP does nothing; the application decides', 'UDP مش بيعمل حاجة، والتطبيق هو اللي يقرر'],
+      ['Order', 'الترتيب', 'Kept, by sequence numbers', 'محفوظ بأرقام التسلسل', 'Not kept', 'مش محفوظ'],
+      ['Header size', 'طول الهيدر', '20 to 60 bytes', 'من 20 لـ60 بايت', '8 bytes', '8 بايت'],
+      ['Flow control', 'التحكم في السرعة', 'Yes, the receive window', 'فيه، نافذة الاستقبال', 'No', 'مفيش'],
+      ['Used by', 'بيستخدمه', 'HTTP/1.1, HTTP/2, SSH, SMTP', 'HTTP/1.1 وHTTP/2 وSSH وSMTP', 'DHCP, NTP, QUIC, and most DNS questions', 'DHCP وNTP وQUIC ومعظم أسئلة DNS']] },
+    { id: 'v4v6', a: 'IPv4', b: 'IPv6', rows: [
+      ['Address', 'العنوان', '32 bits', '32 بت', '128 bits', '128 بت'],
+      ['Header size', 'طول الهيدر', '20 to 60 bytes', 'من 20 لـ60 بايت', 'Always 40 bytes, with extension headers after it', 'دايمًا 40 بايت، والإضافات بعده'],
+      ['Header checksum', 'checksum للهيدر', 'Yes, worked out again at every router', 'فيه، وبيتحسب تاني عند كل راوتر', 'No', 'مفيش'],
+      ['Who splits a big packet', 'مين يقسم الحزمة الكبيرة', 'The sender or a router', 'المرسل أو راوتر', 'The sender only', 'المرسل بس'],
+      ['Broadcast', 'Broadcast', 'Yes', 'فيه', 'No, multicast does that work', 'مفيش، والـmulticast بيقوم بالدور'],
+      ['Finding a MAC address', 'إيجاد عنوان MAC', 'ARP', 'ARP', 'Neighbor Discovery, inside ICMPv6', 'Neighbor Discovery جوه ICMPv6']] },
+    { id: 'http', a: 'HTTP/2', b: 'HTTP/3', rows: [
+      ['Runs over', 'شغال فوق', 'TCP', 'TCP', 'QUIC, which is over UDP', 'QUIC، وده فوق UDP'],
+      ['Several requests at once', 'كذا طلب في نفس الوقت', 'Yes, streams on one connection', 'فيه، مسارات على اتصال واحد', 'Yes, streams in QUIC itself', 'فيه، والمسارات في QUIC نفسه'],
+      ['When a packet is lost', 'لما حزمة تضيع', 'Every stream waits for it', 'كل المسارات بتستناها', 'Only the streams that had data in it wait', 'بيستنى بس المسارات اللي ليها بيانات فيها'],
+      ['Header compression', 'ضغط الهيدر', 'HPACK', 'HPACK', 'QPACK', 'QPACK'],
+      ['Encryption', 'التشفير', 'TLS on top of TCP; browsers require it', 'TLS فوق TCP، والمتصفحات بتشترطه', 'Always: TLS 1.3 is part of QUIC', 'دايمًا: TLS 1.3 جزء من QUIC']] },
+    { id: 'swr', a: ['Switch', 'سويتش'], b: ['Router', 'راوتر'], rows: [
+      ['Layer', 'الطبقة', 'Link, layer 2', 'الربط، الطبقة 2', 'Network, layer 3', 'الشبكة، الطبقة 3'],
+      ['Decides by', 'بيقرر على أساس', 'The destination MAC address', 'عنوان MAC بتاع الوجهة', 'The destination IP address', 'عنوان IP بتاع الوجهة'],
+      ['Its table', 'الجدول بتاعه', 'MAC addresses and ports, learned from the source of each frame', 'عناوين MAC والمنافذ، وبيتعلمها من مرسل كل فريم', 'Networks and next hops', 'شبكات والمحطة اللي بعدها'],
+      ['Address not in the table', 'العنوان مش في الجدول', 'Sends the frame out of every other port of the VLAN', 'بيبعت الفريم من كل المنافذ التانية في الـVLAN', 'Uses the default route, or drops the packet', 'بيستخدم المسار الافتراضي، أو بيرمي الحزمة'],
+      ['A broadcast', 'الـbroadcast', 'Passes it on', 'بيعديه', 'Does not pass it on', 'مش بيعديه']] },
+    { id: 'mail', a: 'POP3', b: 'IMAP', rows: [
+      ['Port, and with TLS', 'البورت، ومع TLS', '110, and 995', '110، و995', '143, and 993', '143، و993'],
+      ['Where the mail stays', 'الإيميل بيفضل فين', 'Downloaded, and often removed from the server', 'بينزل على الجهاز، وغالبًا بيتشال من السيرفر', 'On the server', 'على السيرفر'],
+      ['Several devices', 'على كذا جهاز', 'Poor: they do not see the same state', 'مش مناسب: كل جهاز شايف حالة', 'Good: all see the same mailbox', 'مناسب: كلهم شايفين نفس الصندوق'],
+      ['Folders on the server', 'فولدرات على السيرفر', 'No', 'مفيش', 'Yes', 'فيه']] },
+    { id: 'shell', a: 'Telnet', b: 'SSH', rows: [
+      ['Port', 'البورت', '23', '23', '22', '22'],
+      ['Encryption', 'التشفير', 'None: the password can be read in a capture', 'مفيش: كلمة السر بتتقري في ملف الالتقاط', 'Yes, after the keys are agreed', 'فيه، بعد الاتفاق على المفاتيح'],
+      ['Knowing the server', 'التأكد من السيرفر', 'No way to check', 'مفيش طريقة', 'By its host key', 'بمفتاح السيرفر'],
+      ['Signing in', 'الدخول', 'A password, sent as it is', 'كلمة سر بتتبعت زي ما هي', 'A password inside the encryption, or a key', 'كلمة سر جوه التشفير، أو مفتاح']] }
+  ];
   root.TabSharkDesk = K; if (typeof module === 'object') module.exports = K;
 })(typeof window === 'object' ? window : globalThis);

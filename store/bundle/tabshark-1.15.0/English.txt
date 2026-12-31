@@ -1,13 +1,13 @@
 WHAT'S NEW IN THIS VERSION
 
-New in 1.14.0
+New in 1.15.0
 
-• Sign in with your phone: the Android app scans a code on the screen, and your fingerprint opens this computer with no password.
-• My phone and devices: send any TabShark page to your phone, and go on from where you stopped on the site, the phone or the browser extension.
-• "Send to my phone" in the View menu of TabShark's pages inside the app, or Ctrl+Shift+M.
-• All your apps and when each was last opened, in one place.
-• A mouse pointer in the shape of a shark.
-• Fixes on the account page.
+• A box between your devices: notes, photos and files between your phone, your browser and this computer. They are sealed on your device, and only your own devices open them.
+• A capture shared from your phone opens in the analyzer with one press.
+• Send the capture that is open now to your other devices.
+• What arrives while the app is in the background is shown in a corner when you come back.
+• Your week in one place: homework, club events and when the contest closes.
+• A list of the devices that can open the box, and a way to remove any of them.
 
 Your captures are read on your device. A file leaves it only if you choose to save or share it.
 

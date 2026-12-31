@@ -2,12 +2,11 @@ WHAT'S NEW IN THIS VERSION
 
 New in this version
 
-• Sign in with your phone: the Android app scans a code on the screen, and your fingerprint opens this computer with no password.
-• A My devices page: send any lesson or page to your phone, and go on from where any device stopped.
-• The home page tells you where you stopped on the site or the phone, and opens it with one press.
-• Your lessons keep the same place on the phone, the site and the app.
-• Orca 0.2: more to do with lists and text, big numbers, and a new logo.
-• A mouse pointer in the shape of a shark.
+• A box between your devices: notes, photos and files between your phone and this app. They are sealed on your device, and only your own devices open them.
+• A capture that arrives from the phone opens in the analyzer with one press.
+• What arrives while you are away waits in a corner of the screen when you come back.
+• The home page shows what is coming this week: homework, your club's events and when the contest closes.
+• All your devices in one list, and a way to remove any of them.
 
 ==================================================
 SHORT DESCRIPTION

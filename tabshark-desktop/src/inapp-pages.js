@@ -484,7 +484,7 @@
   function render() {
     var body = document.getElementById('xp-body');
     if (!cur || !body) return;
-    if (cur.kind === 'link') { if (body.firstChild) return; body.innerHTML = '<h2 id="xp-title">' + esc(L('My phone and devices', 'موبايلي وأجهزتي')) + '</h2><p class="xnote">' + esc(L('Send a page to your phone, and go on from where another device stopped. Captures never leave this computer.', 'ابعت صفحة لموبايلك، وكمّل من مكان ما وقفت على جهاز تاني. ملفات الالتقاط مبتخرجش من الكمبيوتر ده.')) + '</p><div id="xp-link"></div>'; window.TabSharkAppLink.panel(document.getElementById('xp-link')); return; }
+    if (cur.kind === 'link') { if (body.firstChild) return; body.innerHTML = '<h2 id="xp-title">' + esc(L('My phone and devices', 'موبايلي وأجهزتي')) + '</h2><p class="xnote">' + esc(L('Notes, photos and files between your phone and this computer. They are sealed here and only your devices open them. A capture leaves this computer only when you send it.', 'ملاحظات وصور وملفات بين موبايلك والكمبيوتر ده. بتتقفل هنا وأجهزتك بس اللي بتفتحها. وملف الالتقاط مبيخرجش من الكمبيوتر إلا لو انت بعته.')) + '</p><div id="xp-link"></div>'; window.TabSharkAppLink.panel(document.getElementById('xp-link')); return; }
     body.innerHTML = cur.kind === 'features' ? featuresHTML() : cur.kind === 'support' ? supportHTML() : cur.kind === 'plans' ? window.TabSharkPlansPage.html() : accountHTML();
     if (cur.kind === 'account' && state().signed) paintTg();
   }

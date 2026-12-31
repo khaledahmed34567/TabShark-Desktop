@@ -17,7 +17,7 @@ async function loaded() {
   const scripts = [...SHELL.matchAll(/<script[^>]*\bsrc="([^"]+)"/g)].map((m) => m[1].split('?')[0]);
   const html = SHELL.replace(/<script[^>]*\bsrc="[^"]+"[^>]*><\/script>/g, '');
   const dom = new JSDOM(html, { url: 'http://localhost/', runScripts: 'outside-only', pretendToBeVisual: true, beforeParse(w) {
-    w.TextEncoder = TextEncoder; w.ResizeObserver = class { observe() {} disconnect() {} };
+    w.TextEncoder = TextEncoder; w.TextDecoder = TextDecoder; w.ResizeObserver = class { observe() {} disconnect() {} };
     w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} });
     w.HTMLElement.prototype.scrollIntoView = function () {};
     w.localStorage.setItem('tabshark.lang', 'en');

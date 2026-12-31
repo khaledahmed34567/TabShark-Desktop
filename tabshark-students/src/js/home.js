@@ -61,7 +61,7 @@
         var num = function (x) { return String(x).split('.').reduce(function (n, y) { return n * 1000 + +y; }, 0); }, p = S.$('.poster', el); if (!p || !/^\d+\.\d+\.\d+$/.test(r && r.version) || num(r.version) <= num(v.version)) return;
         p.insertAdjacentHTML('afterend', '<div class="notice"><b>' + S.n(r.version) + '</b><span>' + L('A newer version of the app is ready.', 'فيه نسخة أحدث من التطبيق.') + '</span><button class="btn sm" type="button" data-u="https://tabshark.cv/student-app">' + L('Get it', 'نزّلها') + '</button></div>');
       });
-      if (S.elsewhere) S.elsewhere(el);
+      if (S.elsewhere) S.elsewhere(el), S.weekOf(el);
       S.loadFiles().then(function (j) {
         var b = S.$('[data-files] b', el); if (!b) return; b.innerHTML = j ? S.n(j.solved + '/' + j.total) : '–'; if (!j) return; S.badges();
         var next = j.solving && j.items.filter(function (i) { return i.state === 'open' || i.state === 'ready'; })[0], t = S.$('[data-go=files]', el);

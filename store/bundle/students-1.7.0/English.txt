@@ -1,0 +1,53 @@
+WHAT'S NEW IN THIS VERSION
+
+New in this version
+
+• Eleven hands-on tools: IPv6 addresses, checksum, CRC, delay, how a switch learns, retransmission, shortest path, NAT, fragments, access lists and key exchange. Each gives fresh questions, or works through your own numbers step by step.
+• A bigger study desk: timetable, deadlines, average, absence, your own cards and a printable question paper.
+• 86 interactive courses in programming, security and network analysis, each with a certificate.
+• Orca, TabShark's own programming language: write and run it with no internet.
+• Your ambassadors club: events, attendance, votes, news and your certificate.
+• Classes, the weekly contest, the documentation and your own workspace open inside the app.
+• Sign in with GitHub, open a capture from a repository and save one back.
+• The menu is in groups, and the home page starts with your day.
+• Fixes across the analyzer, and one font for all code.
+
+==================================================
+SHORT DESCRIPTION
+
+A packet analyzer and network practice for university students, free with the TabShark student plan.
+
+==================================================
+DESCRIPTION
+
+TabShark Students puts a packet analyzer and a practice course in one Windows app.
+
+Open your own .pcap and .pcapng files, filter them, follow a conversation and read any packet byte by byte. The files are read on your computer.
+
+Twenty training files start from a first ping and end with a full investigation. They open one after the other, and each has a guide and a place for your notes. At least three right answers out of five add a month to your student plan. Solving a file is full screen with the camera on, a picture of the screen goes with each camera photo, and the pictures are reviewed before the certificate is given.
+
+Every day there are ten questions on subnets, ports, TCP flags and reading bytes, and every answer is explained.
+
+You need a TabShark account and an approved student plan. The plan is free: sign up in the app, open the emailed link on your phone and send your student card.
+
+==================================================
+PRODUCT FEATURES (one per box)
+
+Packet analyzer for .pcap and .pcapng files
+Twenty training files with guides and questions
+Ten questions a day and review cards
+A notebook of missed questions and an exam study plan
+Ten hands-on tools: a mock exam, faults to find, a subnetting gym, a VLSM planner and TCP round by round
+Eleven more, new in this version: IPv6, checksum, CRC, delay, switch learning, retransmission, shortest path, NAT, fragments, access lists and key exchange
+Also a packet builder, the journey of a packet, routing tables, a number race and explaining in your own words
+Open a capture from GitHub, or save one there
+A study desk: timetable, deadlines, average, your own cards, a header reader and a TCP connection step by step
+Eighty-six interactive courses in programming, security and network analysis, each with a certificate
+Orca, TabShark's own programming language: an editor, ten problems and errors in plain words, with no internet
+Your ambassadors club: its events, attendance and forum
+Classes, the weekly contest and the documentation inside the app
+Your own workspace: pages, tables, boards and mind maps
+Booklets to read in the app
+Layth, an assistant for studying networks
+Community and support inside the app
+Full Arabic and English

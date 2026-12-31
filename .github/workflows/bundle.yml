@@ -2,6 +2,8 @@ name: Both apps in one place
 
 # One release, "apps", with the students' app and the full app, their Store packages, the Store data and one ZIP of
 # it all. It takes files that are already published and checked; it builds nothing.
+# A push that bumps a version starts those builds as well, so this waits for them to publish instead of failing
+# with "release not found" while they are still running.
 on:
   push:
     branches: [ main ]
@@ -14,11 +16,33 @@ permissions:
 jobs:
   bundle:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v5
+      - name: Wait for the builds that publish these files
+        run: |
+          APP=$(node -p "require('./tabshark-desktop/package.json').version")
+          STU=$(node -p "require('./tabshark-students/package.json').version")
+          has() { gh release view "$1" --json assets --jq '.assets[].name' 2>/dev/null | grep -qx "$2"; }
+          ready() {
+            has "desktop-v$APP" "TabShark-Setup-$APP-x64.exe" || return 1
+            has store-build 'TabShark-Store.appx' || return 1
+            has students 'students.json' || return 1
+            has students 'TabShark-Students-Store.appx' || return 1
+            has students "TabShark-Students-Setup-$STU.exe" || return 1
+            rm -rf .wait; mkdir -p .wait
+            gh release download students -D .wait -p 'students.json' >/dev/null 2>&1 || return 1
+            test "$(node -p "require('./.wait/students.json').version")" = "$STU"
+          }
+          for i in $(seq 1 40); do
+            if ready; then echo "published: app $APP and students $STU"; exit 0; fi
+            echo "not published yet: app $APP, students $STU ($i/40)"
+            sleep 30
+          done
+          echo "::error::app $APP or students $STU is not published - run that build, then run this workflow again"
+          exit 1
       - name: Collect the published files and check them
         run: |
           mkdir -p b/students b/tabshark b/store
@@ -34,8 +58,8 @@ jobs:
           same "desktop-v$APP" "TabShark-Setup-$APP-x64.exe"
           same store-build TabShark-Store.appx
           # the Store package must be the same version as the installer beside it
-          unzip -p b/tabshark/TabShark-Store.appx AppxManifest.xml | grep -q "Version=\"$APP.0\"" || { echo "::error::the Store package is not $APP"; exit 1; }
-          unzip -p b/students/TabShark-Students-Store.appx AppxManifest.xml | grep -q "Version=\"$STU.0\"" || { echo "::error::the students' Store package is not $STU"; exit 1; }
+          unzip -p b/tabshark/TabShark-Store.appx AppxManifest.xml | grep -q "Version=\"$APP.0\"" || { echo "::error::the Store package is not $APP - the Store build has not finished, run this workflow again"; exit 1; }
+          unzip -p b/students/TabShark-Students-Store.appx AppxManifest.xml | grep -q "Version=\"$STU.0\"" || { echo "::error::the students' Store package is not $STU - run this workflow again once that build has finished"; exit 1; }
           D=$(date -u +%F)
           sed -e "s/__STU__/$STU/g" -e "s/__APP__/$APP/g" -e "s/__DATE__/$D/g" store/bundle/NOTES.md > notes.md
           cp store/bundle/STORE-LISTING.md b/store/; cp -r store/bundle/screenshots-students b/store/; cp notes.md b/README.md

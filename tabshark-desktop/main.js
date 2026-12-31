@@ -100,6 +100,7 @@ ipcMain.handle('exam', (e, on) => {
   if (on) e.sender.once('did-start-navigation', () => { if (!win.isDestroyed()) { inExam.delete(win); win.setContentProtection(false); win.setAlwaysOnTop(false); } });
   return true;
 });
+ipcMain.handle('version', () => app.getVersion());
 ipcMain.handle('open-external', (_e, url) => {
   if (typeof url === 'string' && /^https:\/\/[^\s]+$/i.test(url)) return shell.openExternal(url);
   return false;

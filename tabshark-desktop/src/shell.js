@@ -58,7 +58,7 @@
   }, true);
 
   var reports = drop('ts-reports', 'Reports', 'التقارير', ['btn-findings', 'btn-secreport', 'btn-report', 'btn-sharesum']);
-  var more = drop('ts-more', 'More', 'المزيد', ['btn-sample', 'btn-help', 'btn-info', 'btn-learn', 'btn-class', 'btn-contest', 'btn-books', 'btn-clubs', 'btn-news', 'btn-prefs', 'xb-community', 'btn-contact', 'btn-home', 'btn-dl-win']);
+  var more = drop('ts-more', 'More', 'المزيد', ['btn-sample', 'btn-help', 'btn-info', 'btn-learn', 'btn-class', 'btn-contest', 'btn-books', 'btn-clubs', 'btn-news', 'btn-devs', 'btn-prefs', 'xb-community', 'btn-contact', 'btn-home', 'btn-dl-win']);
   var plan = document.createElement('button'); plan.type = 'button'; plan.className = 'ts-plan'; plan.id = 'ts-plan';
   plan.addEventListener('click', function () { if (window.TabSharkPages) window.TabSharkPages.open('plans'); });
   bar.appendChild(plan);

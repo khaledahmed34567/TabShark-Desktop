@@ -1,16 +1,13 @@
 WHAT'S NEW IN THIS VERSION
 
-New in 1.13.0
+New in 1.14.0
 
-• For everyone: take the noise out. The everyday talk of a network is counted, and you choose what to hide.
-• Pro: what limits the speed of a transfer, the network over the days, and your filter rewritten for tcpdump and Wireshark.
-• Companies: a handover note ready for the next colleague.
-• Students: eleven hands-on tools with the working step by step, from IPv6 addresses to key exchange, plus packet hunt and a filter in plain words.
-• Your workspace inside the app: pages, tables, boards and mind maps, with the same account.
-• Classes, the weekly contest, the library and the ambassadors page from the More menu.
-• Any TabShark page can open in the app from its link.
-• Layth shows what is left of today's share and says when he opens again.
-• Fixes across the analyzer tools, and one font for all code.
+• Sign in with your phone: the Android app scans a code on the screen, and your fingerprint opens this computer with no password.
+• My phone and devices: send any TabShark page to your phone, and go on from where you stopped on the site, the phone or the browser extension.
+• "Send to my phone" in the View menu of TabShark's pages inside the app, or Ctrl+Shift+M.
+• All your apps and when each was last opened, in one place.
+• A mouse pointer in the shape of a shark.
+• Fixes on the account page.
 
 Your captures are read on your device. A file leaves it only if you choose to save or share it.
 

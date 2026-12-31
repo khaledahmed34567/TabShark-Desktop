@@ -67,6 +67,15 @@ module.exports = function siteWindow({ main, lang, shot, icon, title }) {
   }
   const signIn = () => { const w = main(); if (w && !w.isDestroyed()) { if (w.isMinimized()) w.restore(); w.show(); w.focus(); } };
   ipcMain.on('site-who-is', (e, id, a) => { if (mine(e) && answers.has(id)) answers.get(id)(a); });
+  /* "send to my phone": the app's own page knows the account, so it does the sending and answers with what to say */
+  const said = new Map();
+  ipcMain.on('site-sent', (e, id, text) => { if (mine(e) && said.has(id)) { said.get(id)(String(text).slice(0, 200)); said.delete(id); } });
+  async function toPhone() {
+    const w = main(); if (solving || !win || win.isDestroyed() || !w || w.isDestroyed() || !inside(win.webContents.getURL())) return;
+    const id = ++asked, wc = win.webContents, text = await new Promise((done) => { said.set(id, done); setTimeout(() => { said.delete(id); done(''); }, 15000); w.webContents.send('site-send', id, { u: wc.getURL(), t: wc.getTitle().replace(/ [·|-] TabShark.*$/, '') }); });
+    if (!text || wc.isDestroyed()) return;
+    wc.executeJavaScript(`(()=>{const p=document.createElement('p');p.setAttribute('role','status');p.textContent=${JSON.stringify(text)};p.style.cssText='position:fixed;inset-block-end:26px;inset-inline:0;margin:auto;width:max-content;max-width:80vw;background:#262335;color:#fff;font:700 16px/1.6 RB,sans-serif;padding:12px 22px;border-radius:12px;z-index:2147483647;box-shadow:0 12px 34px rgba(20,16,40,.35)';document.body.append(p);setTimeout(()=>p.remove(),4200)})()`).catch(() => {});
+  }
   ipcMain.handle('site-open', (e, place) => (mine(e) ? open(place) : false));
   ipcMain.on('site-uid', (e, uid) => { if (mine(e)) changed(String(uid || '')); });
 
@@ -129,6 +138,7 @@ module.exports = function siteWindow({ main, lang, shot, icon, title }) {
       w.setMenu(Menu.buildFromTemplate([{ label: L('عرض', 'View'), submenu: [
         { label: L('رجوع', 'Back'), accelerator: 'Alt+Left', click: () => { if (!solving && wc.navigationHistory.canGoBack()) wc.navigationHistory.goBack(); } },
         { label: L('تحديث', 'Reload'), accelerator: 'F5', click: () => { if (!solving) wc.reload(); } },
+        { label: L('ابعت لموبايلي', 'Send to my phone'), accelerator: 'CmdOrCtrl+Shift+M', click: () => { toPhone(); } },
         { type: 'separator' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { role: 'resetZoom' }] }, { role: 'editMenu', visible: false }]));
     }
     const out = (url) => { if (/^https:\/\//i.test(url)) shell.openExternal(url); };

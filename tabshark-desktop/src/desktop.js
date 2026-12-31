@@ -87,13 +87,14 @@
       ['btn-class', 'page/class', 'Classes', 'الفصول', '<path d="M3 5h18v11H3zM8 20h8M12 16v4M7 9h6M7 12h9"/>'],
       ['btn-contest', 'page/site/contest', 'The weekly contest', 'المسابقة الأسبوعية', '<path d="M7 4h10v6a5 5 0 0 1-10 0zM7 6H4c0 3 1 4 3 4M17 6h3c0 3-1 4-3 4M12 15v4M8 20h8"/>'],
       ['btn-books', 'page/site/library', 'The library', 'مكتبة الكتيبات', '<path d="M5 4h5v16H5zM10 4h4v16h-4zM14 5l4-1 3 15-4 1z"/>'],
+      ['btn-devs', '', 'My phone and devices', 'موبايلي وأجهزتي', '<rect x="3" y="5" width="12" height="9" rx="1.500"/><path d="M6 18h6M9 14v4"/><rect x="16" y="9" width="5.500" height="11" rx="1.500"/>'],
       ['btn-prefs', 'page/site/settings', 'Site settings', 'إعدادات الموقع', '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'],
       ['btn-news', 'page/site/whats-new', 'What\'s new', 'الجديد', '<path d="M12 4v5M12 15v5M4 12h5M15 12h5M6.500 6.500 9 9M15 15l2.500 2.500M17.500 6.500 15 9M9 15l-2.500 2.500"/>']].forEach(function (x) {
       var b = document.createElement('button'); b.type = 'button'; b.className = 'btn ghost'; b.id = x[0];
       b.innerHTML = '<svg class="ic ts-mi" viewBox="0 0 24 24" aria-hidden="true">' + x[4] + '</svg><span></span>';
       var name = function () { b.lastChild.textContent = ar() ? x[3] : x[2]; };
       name(); new MutationObserver(name).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });
-      b.addEventListener('click', function () { bridge.openSite(x[1]); });
+      b.addEventListener('click', function () { if (x[1]) bridge.openSite(x[1]); else if (window.TabSharkPages) window.TabSharkPages.openLink(); });
       if (x[1] === 'learn') b.hidden = true;
       actions.appendChild(b);
     });

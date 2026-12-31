@@ -320,6 +320,25 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     }
     return { done: false, status: String(d.status || 'pending'), interval: Number(d.interval) || 0 };
   }
+  /* ---- a phone that is signed in lets this computer in (applink.js draws it). The secret stays in this app: the server and
+     the phone see its hash, and the ticket that comes back opens nothing without it. ---- */
+  var url64 = function (u) { return btoa(String.fromCharCode.apply(null, new Uint8Array(u))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
+  async function doorPost(path, body) {
+    var r; try { r = await window.fetch(PLAN_API + '/v1/link/door' + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), cache: 'no-store' }); return await r.json(); }
+    catch (e) { throw netFail('No internet connection. The app still works offline.'); }
+  }
+  async function doorStart() {
+    var v = url64(crypto.getRandomValues(new Uint8Array(32))), c = url64(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))), j = await doorPost('', { c: c });
+    if (!j || !j.ok || !j.id || !/^https:\/\/tabshark\.cv\/android\/link#/.test(j.url)) throw fail('Something went wrong. Try again.', j && j.error === 'slow_down' ? 'slow' : 'http');
+    return { id: j.id, n: j.n, url: j.url, life: Number(j.life) || 120, v: v };
+  }
+  async function doorPoll(d) {
+    var j = await doorPost('/poll', { id: d.id, v: d.v }); if (!j || !j.ok) return { state: j && j.error === 'denied' ? 'denied' : 'gone' }; if (j.state !== 'go') return { state: j.state };
+    var r = await ghPost('/auth/github/ticket', { ticket: j.ticket, deviceId: deviceId(), label: deviceLabel(), verifier: d.v }), a = r.data && r.data.auth;
+    if (!a || !a.localId) return { state: 'shut' };
+    adopt(a, a.email); try { if (a.deviceToken) localStorage.setItem(devTokKey(a.localId), a.deviceToken); } catch (e) { /* session only */ }
+    devOk = true; needCode(false); return { state: 'in' };
+  }
   function ghOpen(url) {
     url = String(url || '');
     if (!/^https:\/\//i.test(url)) return;
@@ -1910,11 +1929,14 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
       '<label>' + esc(t('Phone number (optional)')) + '<input id="xg-phone" type="tel" maxlength="20" autocomplete="tel" dir="ltr"></label>' +
       '<label class="xcheck"><input id="xg-consent" type="checkbox"> <span>' + esc(t('I agree to join the TabShark app channel (news and updates). You can change this later.')) + '</span></label></div>' +
       '<button class="btn primary xg-go" id="xg-in" type="submit">' + esc(t(up ? 'Create account' : 'Sign in')) + '</button>' +
-      (up ? '' : '<button class="mini" id="xg-forgot" type="button">' + esc(t('Forgot password?')) + '</button>') + '<div class="xmsg" role="status"></div></form>' + (desktopClient() ? '<div class="xg-alt"><button class="btn ghost xg-gh" id="xg-gh" type="button">' + esc(t('Continue with GitHub')) + '</button></div><div class="xg-gh-box" id="xg-gh-box" hidden></div>' : '') + NOTE(),
+      (up ? '' : '<button class="mini" id="xg-forgot" type="button">' + esc(t('Forgot password?')) + '</button>') + '<div class="xmsg" role="status"></div></form>' + (desktopClient() ? '<div class="xg-alt"><button class="btn ghost xg-gh" id="xg-gh" type="button">' + esc(t('Continue with GitHub')) + '</button></div><div class="xg-alt"><button class="btn ghost xg-gh lkd-b" id="xg-ph" type="button"></button></div><div class="xg-gh-box" id="xg-gh-box" hidden></div>' : '') + NOTE(),
       up ? 'Create your free account' : 'Welcome back', up ? 'It takes a minute. Then open any capture.' : 'Sign in to your TabShark account.');
     var email = el.querySelector('#xg-email'), pass = el.querySelector('#xg-pass'), go = el.querySelector('#xg-in');
     var ghBtn = el.querySelector('#xg-gh');
     if (ghBtn) ghBtn.addEventListener('click', function () { githubFlow(el, ghBtn); });
+    var phBtn = el.querySelector('#xg-ph'), LK = window.TabSharkAppLink;
+    if (phBtn && !LK) phBtn.parentNode.remove();
+    else if (phBtn) { phBtn.innerHTML = LK.icon + '<span>' + esc(LK.label()) + '</span>'; phBtn.addEventListener('click', function () { var box = el.querySelector('#xg-gh-box'); box.hidden = false; phBtn.disabled = true; LK.door(box, function () { box.hidden = true; gate(); }, function () { box.hidden = true; phBtn.disabled = false; }); setTimeout(function () { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 900); }); }
     if (up && tabKeep) {
       var kn = el.querySelector('#xg-name'), kp = el.querySelector('#xg-phone');
       if (kn && tabKeep.name) kn.value = tabKeep.name;
@@ -2225,6 +2247,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   /* the students' app: where the application stands, and the personal link to its form */
   function student(p, b) { return planCall('/v1/student/' + p, b, 20000); }
   /* the exams and certificates of the courses, and the ambassadors programme, for the pages of the students' app */
+  /* what this person's devices share: applink.js */
+  function link(b) { return planCall('/v1/link', b, 12000); }
   function program(p, b) { return /^(?:learn|club(?:\/(?:going|here|vote|rate))?)$/.test(p) ? planCall('/v1/' + p, b, 20000) : Promise.resolve(null); }
   /* one page of a booklet, as an address the page can show; the site checks the plan for each account */
   async function libraryPage(p) {
@@ -2244,7 +2268,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!res.ok) throw fail('Could not read your plan right now.', String(res.status));
     return res.json();
   }
-  window.TabSharkAccount = { entitlements: entitlements, words: t, student: student, program: program, libraryPage: libraryPage, askAssistant: askAssistant, training: training, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: Object.assign(github, { start: githubStart, poll: githubPoll }), hosted: hosted, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { entitlements: entitlements, words: t, student: student, program: program, libraryPage: libraryPage, askAssistant: askAssistant, training: training, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: Object.assign(github, { start: githubStart, poll: githubPoll }), door: { start: doorStart, poll: doorPoll }, link: link, hosted: hosted, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

@@ -410,6 +410,7 @@
       '<div id="xp-usage-wrap"></div>' +
       '<dl class="xpage-kv"><dt>' + esc(t('This device')) + '</dt><dd dir="ltr">' + esc(st.device || '-') + '</dd></dl>' +
       '<div class="xrow">' +
+      (window.TabSharkAppLink ? '<button class="btn" type="button" data-xp="link">' + esc(L('My phone and devices', 'موبايلي وأجهزتي')) + '</button>' : '') +
       toolButtons() +
       (window.TabSharkPlansPage ? '<button class="btn ghost" type="button" data-xp="plans">' + esc(t('Compare the plans')) + '</button>' : '') +
       (st.verified === false ? '<button class="btn" type="button" data-xp="verify">' + esc(t('Send verification email')) + '</button>' : '') +
@@ -483,6 +484,7 @@
   function render() {
     var body = document.getElementById('xp-body');
     if (!cur || !body) return;
+    if (cur.kind === 'link') { if (body.firstChild) return; body.innerHTML = '<h2 id="xp-title">' + esc(L('My phone and devices', 'موبايلي وأجهزتي')) + '</h2><p class="xnote">' + esc(L('Send a page to your phone, and go on from where another device stopped. Captures never leave this computer.', 'ابعت صفحة لموبايلك، وكمّل من مكان ما وقفت على جهاز تاني. ملفات الالتقاط مبتخرجش من الكمبيوتر ده.')) + '</p><div id="xp-link"></div>'; window.TabSharkAppLink.panel(document.getElementById('xp-link')); return; }
     body.innerHTML = cur.kind === 'features' ? featuresHTML() : cur.kind === 'support' ? supportHTML() : cur.kind === 'plans' ? window.TabSharkPlansPage.html() : accountHTML();
     if (cur.kind === 'account' && state().signed) paintTg();
   }
@@ -528,7 +530,7 @@
     el.setAttribute('aria-modal', 'true');
     el.setAttribute('tabindex', '-1');
     el.innerHTML = '<div class="xpage-card"><button class="xpage-x" type="button" data-xp="close" aria-label="' + esc(t('Close')) + '">&#10005;</button><div id="xp-body"></div></div>';
-    cur = { kind: kind === 'features' ? 'features' : kind === 'support' ? 'support' : kind === 'plans' && window.TabSharkPlansPage ? 'plans' : 'account' };
+    cur = { kind: kind === 'features' ? 'features' : kind === 'support' ? 'support' : kind === 'plans' && window.TabSharkPlansPage ? 'plans' : kind === 'link' && window.TabSharkAppLink ? 'link' : 'account' };
     el.setAttribute('data-kind', cur.kind);
     document.body.appendChild(el);
     /* The handlers go on before anything is drawn: a throw inside render(), askVerified() or tgLoad()
@@ -554,7 +556,7 @@
         try { if (window.TabSharkToolbox && window.TabSharkToolbox.open) window.TabSharkToolbox.open(toolId); } catch (x) { /* none */ }
         return;
       }
-      if (a === 'features' || a === 'account' || a === 'plans') { open(a); return; }
+      if (a === 'features' || a === 'account' || a === 'plans' || a === 'link') { open(a); return; }
       if (a === 'signin') { close(); try { A.show(); } catch (x) { /* none */ } return; }
       /* Signing out from this page must land on the sign-in screen, exactly like the account panel:
          closing the page and clearing the session alone left the app open with nobody signed in. */
@@ -600,7 +602,7 @@
     return el;
   }
 
-  window.TabSharkPages = { open: open, close: close, accountHTML: accountHTML, featuresHTML: featuresHTML, state: state, render: render };
+  window.TabSharkPages = { open: open, openLink: function () { return open(state().signed ? 'link' : 'account'); }, close: close, accountHTML: accountHTML, featuresHTML: featuresHTML, state: state, render: render };
 
   var wired = false;
   function wire() {

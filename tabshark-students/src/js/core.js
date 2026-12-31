@@ -71,7 +71,7 @@
   /* a page: { id, name: [en, ar], icon, draw(el), leave(), hidden() } */
   S.page = function (p) { S.pages[p.id] = p; S.order.push(p.id); };
   /* the menu, in parts; its order is the order of the tracks and of Ctrl+1 to 9 */
-  S.groups = [['', '', ['home']], ['Learn', 'اتعلّم', ['learn', 'files', 'lab', 'practice', 'library', 'orca']], ['Your day', 'يومك', ['desk', 'notes', 'space', 'layth']], ['People', 'الناس', ['community', 'clubs']], ['More', 'كمان', ['all', 'me', 'help']]];
+  S.groups = [['', '', ['home']], ['Learn', 'اتعلّم', ['learn', 'files', 'lab', 'practice', 'library', 'orca']], ['Your day', 'يومك', ['desk', 'notes', 'space', 'layth']], ['People', 'الناس', ['community', 'clubs']], ['More', 'كمان', ['all', 'devices', 'me', 'help']]];
   S.shown = function () {
     var l = []; S.groups.forEach(function (g) { l = l.concat(g[2]); }); l = l.concat(S.order.filter(function (k) { return l.indexOf(k) < 0; }));
     return l.map(function (k) { return S.pages[k]; }).filter(function (p) { return p && (!p.hidden || !p.hidden()); });

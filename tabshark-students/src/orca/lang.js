@@ -1,4 +1,4 @@
-/* The Orca engine, copied from github.com/khaledahmed34567/tabshark (orca-site/site/assets/js/orca-lang.js), Apache License 2.0. Change it there. */
+/* The Orca engine, copied from github.com/khaledahmed34567/tabshark (orca-site/site/assets/js/orca-lang.js), edition 0.2, Apache License 2.0. Change it there. */
 /* Orca — the in-page engine: lexer, parser and interpreter.
  *
  * The surface this file implements (edition 2026, beta):
@@ -12,11 +12,20 @@
  *   a |> f |> g        pipeline
  *   ok(v) / err(e)     Result values, `?` propagates the error
  *
+ * New in 0.2: comprehensions, list and map spread, `let [a, ...rest]`, swaps,
+ * `repeat n`, ranges with `by`, negative indexes, `with` updates, operators on
+ * your own structs, `>>` composition, `|> .method()`, """text blocks""",
+ * ${value:.2f} formats, whole numbers of any size, std.random, std.stats and
+ * std.table.
+ *
  * It is deliberately a subset of the full specification: the browser build has no
  * tasks, no FFI and no filesystem. Everything else is meant to behave like the
  * reference implementation, and tools/check-engine.mjs diffs this engine against
  * it on every example in the content.
  */
+
+/* the version of the language, not of any one copy of this file */
+export const VERSION = "0.2.0";
 
 const KEYWORDS = new Set([
   "say", "قول", "let", "const", "fn", "if", "then", "else", "match", "for", "in", "while", "loop",
@@ -45,8 +54,45 @@ export class OrcaError extends Error {
   }
 }
 
+/* `${total:.2f}`: the format is what follows the last colon outside brackets and
+   strings, and only when it reads as a format, so `${{"a": 1}}` stays a map */
+const SPEC = /^(?:([^\s{}])?([<>^]))?(\+)?(0)?(\d+)?(,)?(?:\.(\d+))?([dfxXboe%s])?$/u;
+function splitSpec(text) {
+  let depth = 0, quote = null, at = -1;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) { if (c === "\\") i++; else if (c === quote) quote = null; continue; }
+    if (c === '"' || c === "'") quote = c;
+    else if ("([{".includes(c)) depth++;
+    else if (")]}".includes(c)) depth--;
+    else if (c === ":" && depth === 0) at = i;
+  }
+  if (at < 1) return { expr: text };
+  const spec = text.slice(at + 1).replace(/\s+$/, "");
+  const m = spec && (SPEC.exec(spec) || SPEC.exec(spec.trimStart()));
+  if (!m) return { expr: text };
+  return { expr: text.slice(0, at), spec: { fill: m[1] || " ", align: m[2] || null, plus: Boolean(m[3]),
+    zero: Boolean(m[4]), width: Number(m[5] || 0), comma: Boolean(m[6]), digits: m[7] === undefined ? null : Number(m[7]), type: m[8] || null } };
+}
+
+/* a text block drops the first empty line, the closing line, and the spaces
+   that every line shares, so it can sit at the depth of the code around it */
+function dedentBlock(raw) {
+  let rows = raw.split("\n");
+  if (rows.length === 1) return raw;
+  if (rows[0].trim() === "") rows.shift();
+  const lastBlank = rows.length && rows[rows.length - 1].trim() === "";
+  const depths = rows.filter((x) => x.trim() !== "").map((x) => /^ */.exec(x)[0].length);
+  if (lastBlank) rows.pop();
+  const cut = depths.length ? Math.min(...depths) : 0;
+  return rows.map((x) => x.slice(Math.min(cut, /^ */.exec(x)[0].length))).join("\n");
+}
+
 const isIdentStart = (ch) => ch === "_" || /[\p{L}]/u.test(ch);
 const isIdentChar = (ch) => ch === "_" || /[\p{L}\p{N}\p{M}]/u.test(ch);
+
+/* a whole number keeps every digit: past 2^53 it is held as a BigInt */
+const wholeOf = (digits) => { const n = parseInt(digits, 10); return Number.isSafeInteger(n) ? n : BigInt(digits); };
 
 export function tokenize(src, opts = {}) {
   src = src.replace(/\r\n?/g, "\n");
@@ -140,8 +186,40 @@ export function tokenize(src, opts = {}) {
       }
       const rawText = src.slice(i, j);
       raw = rawText.replace(/_/g, "");
-      push(isFloat ? "FLOAT" : "INT", isFloat ? parseFloat(raw) : parseInt(raw, 10), line, rawText);
+      push(isFloat ? "FLOAT" : "INT", isFloat ? parseFloat(raw) : wholeOf(raw), line, rawText);
       col += j - i; i = j; continue;
+    }
+    if (ch === '"' && src.startsWith('"""', i)) {
+      const startLine = line, startCol = col;
+      let j = i + 3;
+      while (j < src.length && !src.startsWith('"""', j)) j += src[j] === "\\" ? 2 : 1;
+      if (j >= src.length) throw new OrcaError("E0009", "this text block is not closed", line, startCol);
+      const text = dedentBlock(src.slice(i + 3, j));
+      const parts = [];
+      let buf = "";
+      for (let k = 0; k < text.length; k++) {
+        if (text[k] === "\\") {
+          const n = text[++k];
+          buf += n === "n" ? "\n" : n === "t" ? "\t" : n === "r" ? "\r" : n === "0" ? "\0" : n;
+        } else if (text[k] === "$" && text[k + 1] === "{") {
+          let depth = 1, m = k + 2;
+          while (m < text.length && depth > 0) { if (text[m] === "{") depth++; else if (text[m] === "}") depth--; m++; }
+          if (depth > 0) throw new OrcaError("E0010", "this ${ is never closed", startLine, startCol);
+          const inner = text.slice(k + 2, m - 1);
+          if (!inner.trim()) throw new OrcaError("E0012", "empty ${} in a string", startLine, startCol);
+          if (buf) parts.push({ text: buf });
+          buf = "";
+          parts.push(splitSpec(inner));
+          k = m - 1;
+        } else buf += text[k];
+      }
+      if (buf) parts.push({ text: buf });
+      const whole = src.slice(i, j + 3);
+      push("STRING", { parts }, startLine, wantRaw ? whole : null);
+      const rows = whole.split("\n");
+      line += rows.length - 1;
+      col = rows.length > 1 ? rows[rows.length - 1].length + 1 : col + whole.length;
+      i = j + 3; continue;
     }
     if (ch === '"' || ch === "'") {
       const q = ch;
@@ -165,7 +243,7 @@ export function tokenize(src, opts = {}) {
           }
           if (!expr.trim()) throw new OrcaError("E0012", "empty ${} in a string", line, startCol);
           if (depth > 0) throw new OrcaError("E0010", "this ${ is never closed", line, startCol);
-          parts.push({ expr });
+          parts.push(splitSpec(expr));
           j = k; continue;
         }
         if (src[j] === "\n") { line++; }
@@ -346,6 +424,11 @@ class Parser {
         }
         case "let": {
           this.next();
+          if (this.atOp("[")) {
+            const pat = this.pattern();
+            this.expectOp("=");
+            return { k: "letpat", pat, value: this.expression(), line: t.line, col: t.col };
+          }
           if (this.atOp("(") || this.atOp("{")) {
             const open = this.next().value;
             const close = open === "(" ? ")" : "}";
@@ -493,7 +576,37 @@ class Parser {
       }
       this.p = save;
     }
+    /* `warn "…"` reads like say, and goes to the same place */
+    if (t.kind === "IDENT" && t.value === "warn" && this.peek(1).kind === "STRING") {
+      this.next();
+      const values = [this.expression()];
+      while (this.eatOp(",")) values.push(this.expression());
+      return { k: "say", values, line: t.line, col: t.col };
+    }
+    /* `repeat 3` runs its block three times; `repeat` is still a fine name */
+    if (t.kind === "IDENT" && t.value === "repeat" && ["INT", "IDENT"].includes(this.peek(1).kind)) {
+      this.next();
+      const count = this.expression();
+      return { k: "repeat", count, body: this.block(), line: t.line, col: t.col };
+    }
     const expr = this.expression();
+    /* `a, b = b, a`: every value is worked out before the first name changes */
+    if (this.atOp(",") && ["id", "index", "member"].includes(expr.k)) {
+      const save = this.p;
+      const targets = [expr];
+      try {
+        while (this.eatOp(",")) targets.push(this.expression());
+        if (this.atOp("=") && targets.every((x) => ["id", "index", "member"].includes(x.k))) {
+          this.next();
+          const values = [this.expression()];
+          while (this.eatOp(",")) values.push(this.expression());
+          if (values.length === targets.length || values.length === 1) {
+            return { k: "multiassign", targets, values, line: t.line, col: t.col };
+          }
+        }
+      } catch (e) { if (!(e instanceof OrcaError)) throw e; }
+      this.p = save;
+    }
     if (this.atOp("=") || this.atOp("+=") || this.atOp("-=") || this.atOp("*=") || this.atOp("/=") || this.atOp("%=")) {
       const op = this.next().value;
       const value = this.expression();
@@ -579,7 +692,8 @@ class Parser {
   branch() {
     const t = this.peek();
     const stmtKw = t.kind === "KW" && ["say", "قول", "let", "const", "return", "for", "while", "if", "match", "break", "continue", "defer", "panic", "pass"].includes(t.value);
-    if (stmtKw) return [this.statement()];
+    const plain = t.kind === "IDENT" && !(this.peek(1).kind === "OP" && this.peek(1).value === ":");
+    if (stmtKw || plain) return [this.statement()];
     return [{ k: "expr", value: this.expression(), line: t.line, col: t.col }];
   }
 
@@ -610,7 +724,8 @@ class Parser {
       let guard = null;
       if (this.eatKw("if")) guard = this.expression();
       if (!this.eatKw("then")) throw new OrcaError("E0025", 'expected "then" in a match arm', this.peek().line, this.peek().col);
-      const body = this.branch();
+      /* one value on the line, or a block under it */
+      const body = this.at("NEWLINE") && this.peek(1).kind === "INDENT" ? this.block() : this.branch();
       arms.push({ pat, guard, body });
       this.skipNewlines();
     }
@@ -711,7 +826,11 @@ class Parser {
         this.next();
         let cname = null;
         if (this.eatOp("|")) { cname = this.at("IDENT") ? this.next().value : null; while (this.eatOp(",")) this.next(); this.expectOp("|"); }
-        const fallback = this.expression();
+        /* `catch |e| return err("…")`: a statement leaves or prints, a block does more */
+        const nk = this.peek();
+        const leaves = nk.kind === "KW" && (["return", "say", "قول", "break", "continue"].includes(nk.value) || (nk.value === "panic" && !(this.peek(1).kind === "OP" && this.peek(1).value === "(")));
+        const fallback = leaves ? [this.statement()]
+          : nk.kind === "NEWLINE" && this.peek(1).kind === "INDENT" ? this.block() : this.expression();
         left = { k: "catch", body: left, name: cname, fallback, line: t.line, col: t.col };
         continue;
       }
@@ -723,10 +842,20 @@ class Parser {
       const prec = PREC[op];
       if (prec < minPrec) break;
       if (op === "not in") { this.next(); this.next(); } else this.next();
+      /* `names |> .sorted() |> .join(", ")`: the value is the receiver */
+      if (op === "|>" && this.atOp(".")) {
+        left = { k: "pipemethod", left, right: this.postfix({ k: "id", name: "__piped", line: t.line, col: t.col }), line: t.line, col: t.col };
+        continue;
+      }
+      if ((op === ".." || op === "..<") && this.atOp("]")) {
+        left = { k: "range", from: left, to: null, exclusive: false, line: t.line, col: t.col };
+        continue;
+      }
       const rightAssoc = op === "**" || op === "??";
       const right = this.expression(rightAssoc ? prec : prec + 1);
       left = (op === ".." || op === "..<") ? { k: "range", from: left, to: right, exclusive: op === "..<", line: t.line, col: t.col }
                                            : { k: "bin", op, left, right, line: t.line, col: t.col };
+      if (left.k === "range" && this.at("IDENT", "by")) { this.next(); left.step = this.expression(6); }
     }
     if (pipeBlock) { while (this.at("NEWLINE")) this.next(); while (this.at("DEDENT")) this.next(); }
     return left;
@@ -755,8 +884,8 @@ class Parser {
     return this.postfix();
   }
 
-  postfix() {
-    let e = this.primary();
+  postfix(from = null) {
+    let e = from || this.primary();
     for (;;) {
       const t = this.peek();
       if (t.kind === "OP" && t.value === ".") {
@@ -764,9 +893,17 @@ class Parser {
         /* a keyword is a fine member name: py.import(...), x.type */
         const nt = this.peek();
         const name = (nt.kind === "IDENT" || nt.kind === "KW") ? this.next().value : this.expectKind("IDENT").value;
+        /* `json.decode<User>(text)` says what the text should turn into */
+        let into = null;
+        if (this.atOp("<") && this.angleCallAhead()) {
+          const from2 = this.p;
+          this.skipAngle();
+          into = this.t.slice(from2 + 1, this.p - 1).map((x) => x.value).join("");
+        }
         if (this.atOp("(")) {
           const { args, named } = this.args();
           e = { k: "method", obj: e, name, args, named, line: t.line, col: t.col };
+          if (into) e.into = into;
         } else e = { k: "member", obj: e, name, line: t.line, col: t.col };
       } else if (t.kind === "OP" && t.value === "<" && e.k === "id" && this.angleCallAhead()) {
         this.skipAngle();
@@ -776,12 +913,29 @@ class Parser {
         e = { k: "call", fn: e, args, named, line: t.line, col: t.col };
       } else if (t.kind === "OP" && t.value === "[") {
         this.next();
-        const idx = this.expression();
+        let idx;
+        if (this.atOp("..") || this.atOp("..<")) {
+          const rt = this.next();
+          idx = { k: "range", from: null, to: this.expression(6), exclusive: rt.value === "..<", line: rt.line, col: rt.col };
+        } else idx = this.expression();
         this.expectOp("]");
         e = { k: "index", obj: e, idx, line: t.line, col: t.col };
       } else if (t.kind === "OP" && t.value === "?") {
         this.next();
         e = { k: "tryop", value: e, line: t.line, col: t.col };
+      } else if (t.kind === "KW" && t.value === "with" && this.peek(1).kind === "OP" && this.peek(1).value === "{") {
+        /* `p with {x = 5}`: a copy with some fields changed, the original stays */
+        this.next(); this.next();
+        const changes = [];
+        while (!this.atOp("}")) {
+          const f = this.next();
+          if (f.kind !== "IDENT" && f.kind !== "KW" && f.kind !== "STRING") throw new OrcaError("E0020", `expected a field name, found ${JSON.stringify(f.value)}`, f.line, f.col);
+          if (!this.eatOp(":")) this.expectOp("=");
+          changes.push([f.kind === "STRING" ? this.stringValue(f.value) : f.value, this.expression()]);
+          if (!this.eatOp(",")) break;
+        }
+        this.expectOp("}");
+        e = { k: "withexpr", base: e, changes, line: t.line, col: t.col };
       } else break;
     }
     return e;
@@ -931,14 +1085,48 @@ class Parser {
     }
     if (t.kind === "OP" && t.value === "[") {
       const items = [];
-      while (!this.atOp("]")) { items.push(this.expression()); if (!this.eatOp(",")) break; }
+      while (!this.atOp("]")) {
+        if (this.eatOp("...") || this.eatOp("..")) items.push({ k: "spread", value: this.expression() });
+        else items.push(this.expression());
+        if (items.length === 1 && this.atKw("for")) {
+          const clauses = this.clauses();
+          this.expectOp("]");
+          return { k: "listcomp", value: items[0], clauses, line: t.line, col: t.col };
+        }
+        if (!this.eatOp(",")) break;
+      }
       this.expectOp("]");
       return { k: "list", items };
     }
     if (t.kind === "OP" && t.value === "{") {
       const entries = [];
       while (!this.atOp("}")) {
+        if (this.eatOp("...") || this.eatOp("..")) {
+          entries.push([{ k: "spread" }, this.expression()]);
+          if (!this.eatOp(",")) break;
+          continue;
+        }
+        /* `{[name]: 1}` works the key out; `{name: 1}` is the key "name" */
+        if (this.atOp("[")) {
+          this.next();
+          const made = this.expression();
+          this.expectOp("]"); this.expectOp(":");
+          entries.push([made, this.expression()]);
+          if (!this.eatOp(",")) break;
+          continue;
+        }
         const key = this.next();
+        if (entries.length === 0 && !this.atOp(":")) {
+          /* `{word.lower(): 1 for word in words}` */
+          this.p--;
+          const made = this.expression();
+          this.expectOp(":");
+          const value = this.expression();
+          if (!this.atKw("for")) throw new OrcaError("E0020", "a worked-out key goes in brackets: {[key]: value}", key.line, key.col);
+          const clauses = this.clauses();
+          this.expectOp("}");
+          return { k: "mapcomp", key: made, value, clauses, line: t.line, col: t.col };
+        }
         this.expectOp(":");
         // a string key arrives as a pre-parsed interpolation, so wrap it as a node
         const kv = key.value;
@@ -946,12 +1134,35 @@ class Parser {
           ? { k: "interp", parts: kv.parts }
           : { k: "lit", v: kv };
         entries.push([keyNode, this.expression()]);
+        if (entries.length === 1 && this.atKw("for")) {
+          const clauses = this.clauses();
+          this.expectOp("}");
+          const made = key.kind === "IDENT" ? { k: "id", name: key.value, line: key.line, col: key.col } : keyNode;
+          return { k: "mapcomp", key: made, value: entries[0][1], clauses, line: t.line, col: t.col };
+        }
         if (!this.eatOp(",")) break;
       }
       this.expectOp("}");
       return { k: "map", entries };
     }
     throw new OrcaError("E0027", `unexpected token ${JSON.stringify(t.value)}`, t.line, t.col);
+  }
+
+  /* the `for x in xs if x > 1` tail of a comprehension; several may follow */
+  clauses() {
+    const out = [];
+    while (this.atKw("for") || this.atKw("if")) {
+      const t = this.next();
+      if (t.value === "if") { out.push({ k: "if", cond: this.expression(), line: t.line }); continue; }
+      const names = [];
+      const paren = this.eatOp("(");
+      names.push(this.expectKind("IDENT").value);
+      while (this.eatOp(",")) names.push(this.expectKind("IDENT").value);
+      if (paren) this.expectOp(")");
+      if (!this.eatKw("in")) throw new OrcaError("E0023", 'expected "in" after the loop name', this.peek().line, this.peek().col);
+      out.push({ k: "for", names, iter: this.expression(), line: t.line });
+    }
+    return out;
   }
 
   ifExpr() {
@@ -986,10 +1197,10 @@ class Parser {
         }
         const f = this.expectKind("IDENT").value;
         this.expectOp(":");
-        this.typeText();
+        const type = this.typeText();
         let def = null;
         if (this.eatOp("=")) def = this.expression();
-        fields.push({ name: f, def, priv });
+        fields.push({ name: f, def, priv, type });
         this.skipNewlines();
       }
       if (this.at("DEDENT")) this.next();
@@ -1012,7 +1223,7 @@ class Parser {
           while (!this.atOp(")")) {
             if (this.peek().kind === "IDENT" && this.peek(1).kind === "OP" && (this.peek(1).value === ":" || this.peek(1).value === "=")) {
               fieldNames.push(this.next().value); this.next(); this.typeText();
-            } else this.typeText();
+            } else { this.typeText(); fieldNames.push(`_${fieldNames.length}`); }
             if (!this.eatOp(",")) break;
           }
           this.expectOp(")");
@@ -1071,6 +1282,14 @@ const RANGE = Symbol("range");
 const BREAK = { signal: "break" };
 const CONTINUE = { signal: "continue" };
 const PROPAGATE = Symbol("propagate");
+/* a return, break or continue met inside an expression travels as an exception
+   to the statement that holds the expression, and is a signal again from there */
+const FLOW = Symbol("flow");
+const tupleOf = (items) => { items[TUPLE] = true; return items; };
+const settled = (r) => {
+  if (r === BREAK || r === CONTINUE || (r && (r.signal === "return" || r.signal === "break"))) throw { [FLOW]: r };
+  return r === undefined ? null : r;
+};
 
 /* Orca prints a Float with a decimal point (12.0) and an Int without one, so a
    float value carries a marker through arithmetic instead of losing it. */
@@ -1080,10 +1299,79 @@ class Fl {
 const isFl = (v) => v instanceof Fl;
 const un = (v) => (v instanceof Fl ? v.v : v);
 const flIf = (v, anyFloat) => (anyFloat ? new Fl(v) : v);
+/* whole numbers have no size limit: a result past 2^53 is worked out again with
+   BigInt, and goes back to a plain number as soon as it fits */
+const isWhole = (v) => typeof v === "bigint" || (typeof v === "number" && Number.isInteger(v));
+const settle = (b) => (b >= -9007199254740991n && b <= 9007199254740991n ? Number(b) : b);
+const wholeOp = (op, a, b) => {
+  const x = BigInt(a), y = BigInt(b);
+  switch (op) {
+    case "+": return settle(x + y);
+    case "-": return settle(x - y);
+    case "*": return settle(x * y);
+    case "**": return settle(x ** y);
+    case "%": return settle(x % y);
+    case "//": { const q = x / y; return settle(x % y !== 0n && (x < 0n) !== (y < 0n) ? q - 1n : q); }
+    default: return null;
+  }
+};
+const isNum = (v) => typeof v === "number" || typeof v === "bigint" || v instanceof Fl;
+const numeric = (v) => { const n = un(v); return typeof n === "bigint" ? Number(n) : n; };
+
+/* equality compares values, and values of different kinds are never equal */
+export function same(a, b) {
+  if (isNum(a) && isNum(b)) { const x = un(a), y = un(b); return x == y; } // eslint-disable-line eqeqeq
+  if (a === undefined) a = null;
+  if (b === undefined) b = null;
+  if (a === null || b === null) return a === b;
+  if ((typeof a === "string") !== (typeof b === "string")) return false;
+  if (typeof a === "boolean" || typeof b === "boolean") return a === b;
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => same(x, b[i]));
+  if (a instanceof Map && b instanceof Map) {
+    if (a.size !== b.size) return false;
+    for (const [k, v] of a) if (!b.has(k) || !same(v, b.get(k))) return false;
+    return true;
+  }
+  if (a[STRUCT] && b[STRUCT]) return a.type === b.type && [...a.fields].every(([k, v]) => same(v, b.fields.get(k)));
+  return fmt(a) === fmt(b);
+}
+
+/* ${value:spec} */
+function applySpec(v, spec, text) {
+  let s = text;
+  if (isNum(v)) {
+    const n = un(v);
+    const neg = n < 0;
+    const abs = neg ? -n : n;
+    const t = spec.type;
+    if (t === "x") s = BigInt(typeof abs === "bigint" ? abs : Math.trunc(abs)).toString(16);
+    else if (t === "X") s = BigInt(typeof abs === "bigint" ? abs : Math.trunc(abs)).toString(16).toUpperCase();
+    else if (t === "b") s = BigInt(typeof abs === "bigint" ? abs : Math.trunc(abs)).toString(2);
+    else if (t === "o") s = BigInt(typeof abs === "bigint" ? abs : Math.trunc(abs)).toString(8);
+    else if (t === "e") s = Number(abs).toExponential(spec.digits === null ? 6 : spec.digits);
+    else if (t === "%") s = (Number(abs) * 100).toFixed(spec.digits === null ? 0 : spec.digits) + "%";
+    else if (t === "d") s = String(typeof abs === "bigint" ? abs : Math.trunc(abs));
+    else if (spec.digits !== null || t === "f") s = Number(abs).toFixed(spec.digits === null ? 6 : spec.digits);
+    else s = fmt(v).replace(/^-/, "");
+    if (spec.comma) s = s.replace(/^\d+/, (d) => d.replace(/\B(?=(\d{3})+$)/g, ","));
+    const sign = neg ? "-" : spec.plus ? "+" : "";
+    if (spec.zero && !spec.align) return sign + s.padStart(Math.max(0, spec.width - sign.length), "0");
+    s = sign + s;
+  } else if (spec.digits !== null) s = [...s].slice(0, spec.digits).join("");
+  const gap = spec.width - [...s].length;
+  if (gap <= 0) return s;
+  const align = spec.align || (isNum(v) ? ">" : "<");
+  const left = align === ">" ? gap : align === "^" ? Math.floor(gap / 2) : 0;
+  return spec.fill.repeat(left) + s + spec.fill.repeat(gap - left);
+}
 
 function cmpValues(a, b) {
-  const na = typeof a === "number", nb = typeof b === "number";
-  if (na && nb) return a - b;
+  const na = isNum(a), nb = isNum(b);
+  if (na && nb) { const x = un(a), y = un(b); return x < y ? -1 : x > y ? 1 : 0; }
+  if (Array.isArray(a) && Array.isArray(b)) {
+    for (let i = 0; i < Math.min(a.length, b.length); i++) { const c = cmpValues(a[i], b[i]); if (c) return c; }
+    return a.length - b.length;
+  }
   if (na !== nb) return na ? -1 : 1;
   return fmt(a).localeCompare(fmt(b));
 }
@@ -1119,6 +1407,16 @@ export function fmt(v) {
   if (Array.isArray(v)) return "(" + v.map(fmt).join(", ") + ")";
   return String(v);
 }
+
+/* what `say` prints: a struct with its own to_string speaks for itself */
+let SHOW = null;
+const show = (v) => {
+  if (SHOW && v && typeof v === "object") {
+    if (v[STRUCT]) { const own = SHOW(v); if (own !== null) return own; }
+    if (Array.isArray(v) && v.some((x) => x && typeof x === "object")) return (v[TUPLE] ? "(" : "[") + v.map(show).join(", ") + (v[TUPLE] ? ")" : "]");
+  }
+  return fmt(v);
+};
 
 class Env {
   constructor(parent = null) { this.vars = new Map(); this.consts = new Set(); this.parent = parent; this.defers = []; }
@@ -1310,7 +1608,12 @@ export function run(src, opts = {}) {
     if (!Number.isFinite(ms)) throw new OrcaError("E9003", "not a time value", 0);
     const zone = dtZoneOf(dt);
     const p = dtPartsAt(ms, zone);
-    const tpl = pattern === undefined || pattern === null ? "%Y-%m-%d %H:%M:%S" : String(pattern);
+    let tpl = pattern === undefined || pattern === null ? "%Y-%m-%d %H:%M:%S" : String(pattern);
+    /* the letters most languages use work too: yyyy-MM-dd HH:mm:ss */
+    if (!tpl.includes("%")) {
+      const LONG = { yyyy: "%Y", yy: "%y", MMMM: "%B", MMM: "%b", MM: "%m", dd: "%d", HH: "%H", mm: "%M", ss: "%S", EEEE: "%A", EEE: "%a" };
+      tpl = tpl.replace(/yyyy|yy|MMMM|MMM|MM|dd|HH|mm|ss|EEEE|EEE/g, (m) => LONG[m]);
+    }
     const off = dtOffsetMinutes(ms, zone);
     const pad = (n, w) => String(Math.abs(Math.trunc(n))).padStart(w, "0");
     const ymd = `${String(p.year).padStart(4, "0")}-${pad(p.month, 2)}-${pad(p.day, 2)}`;
@@ -2224,6 +2527,80 @@ export function run(src, opts = {}) {
         };
       },
     },
+    /* the same seed gives the same numbers, so a program that uses chance can
+       still be tested. For keys and passwords use std.crypto instead. */
+    random: (() => {
+      let state = null;
+      const next = () => {
+        if (state === null) { const b = randomBytes(4); state = ((b[0] << 24) | (b[1] << 16) | (b[2] << 8) | b[3]) >>> 0; }
+        state = (state + 0x6d2b79f5) >>> 0;
+        let t = state;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+      const listOf = (xs, what) => { if (!Array.isArray(xs)) throw new OrcaError("E9003", `random.${what} needs a list`, 0); return xs; };
+      const shuffled = (xs) => { const o = [...xs]; for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(next() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; } return o; };
+      return {
+        seed: (n) => { state = Math.trunc(numeric(n)) >>> 0; return null; },
+        int: (lo, hi) => {
+          let a = Math.trunc(numeric(lo)), b = Math.trunc(numeric(hi));
+          if (!Number.isFinite(a) || !Number.isFinite(b)) throw new OrcaError("E9003", "random.int needs two numbers", 0);
+          if (b < a) [a, b] = [b, a];
+          return a + Math.floor(next() * (b - a + 1));
+        },
+        float: () => new Fl(next()),
+        bool: () => next() < 0.5,
+        pick: (xs) => (listOf(xs, "pick").length ? xs[Math.floor(next() * xs.length)] : null),
+        shuffle: (xs) => shuffled(listOf(xs, "shuffle")),
+        sample: (xs, n) => shuffled(listOf(xs, "sample")).slice(0, Math.max(0, Math.trunc(numeric(n)))),
+      };
+    })(),
+    stats: (() => {
+      const nums = (xs, what) => {
+        if (!Array.isArray(xs) || !xs.length || !xs.every(isNum)) throw new OrcaError("E9003", `stats.${what} needs a list of numbers that is not empty`, 0);
+        return xs.map(numeric);
+      };
+      const mean = (v) => v.reduce((a, b) => a + b, 0) / v.length;
+      const spread = (v, n) => { const m = mean(v); return v.reduce((a, b) => a + (b - m) ** 2, 0) / n; };
+      const at = (v, p) => { const o = [...v].sort((a, b) => a - b); const k = (o.length - 1) * p; const lo = Math.floor(k), hi = Math.ceil(k); return o[lo] + (o[hi] - o[lo]) * (k - lo); };
+      return {
+        mean: (xs) => new Fl(mean(nums(xs, "mean"))),
+        median: (xs) => new Fl(at(nums(xs, "median"), 0.5)),
+        mode: (xs) => { const m = new Map(); for (const x of xs || []) { const k = fmt(x); m.set(k, [(m.get(k) || [0])[0] + 1, x]); } let best = null, n = 0; for (const [c, x] of m.values()) if (c > n) { n = c; best = x; } return best; },
+        /* of the whole group (n), and of a sample taken from it (n - 1) */
+        variance: (xs) => { const v = nums(xs, "variance"); return new Fl(spread(v, v.length)); },
+        stdev: (xs) => { const v = nums(xs, "stdev"); return new Fl(Math.sqrt(spread(v, v.length))); },
+        sample_stdev: (xs) => { const v = nums(xs, "sample_stdev"); if (v.length < 2) throw new OrcaError("E9003", "stats.sample_stdev needs two numbers or more", 0); return new Fl(Math.sqrt(spread(v, v.length - 1))); },
+        percentile: (xs, p) => { const k = numeric(p); if (!(k >= 0 && k <= 100)) throw new OrcaError("E9003", "a percentile is between 0 and 100", 0); return new Fl(at(nums(xs, "percentile"), k / 100)); },
+        range: (xs) => { const v = nums(xs, "range"); const w = Math.max(...v) - Math.min(...v); return xs.some(isFl) ? new Fl(w) : w; },
+        histogram: (xs, bins) => {
+          const v = nums(xs, "histogram"), n = Math.max(1, Math.trunc(numeric(bins ?? 5)));
+          const lo = Math.min(...v), hi = Math.max(...v), w = (hi - lo) / n || 1;
+          const count = new Array(n).fill(0);
+          for (const x of v) count[Math.min(n - 1, Math.floor((x - lo) / w))]++;
+          return count;
+        },
+      };
+    })(),
+    table: {
+      /* rows as lists with a header row, or as maps whose keys are the header */
+      show: (rows, header) => {
+        const list = Array.isArray(rows) ? rows : [];
+        const fieldsOf = (x) => (x instanceof Map ? x : x && x[STRUCT] ? x.fields : null);
+        let head = Array.isArray(header) ? header.map(fmt) : null;
+        if (!head && list.length && fieldsOf(list[0])) head = [...fieldsOf(list[0]).keys()].map(String);
+        const cells = list.map((x) => { const f = fieldsOf(x); return f ? (head || []).map((h) => fmt(f.get(h) ?? null)) : (Array.isArray(x) ? x : [x]).map(fmt); });
+        const all = head ? [head, ...cells] : cells;
+        const n = all.reduce((a, x) => Math.max(a, x.length), 0);
+        const w = Array.from({ length: n }, (_, i) => Math.max(0, ...all.map((x) => [...(x[i] || "")].length)));
+        const right = Array.from({ length: n }, (_, i) => cells.length > 0 && cells.every((x) => /^-?\d[\d,]*(\.\d+)?%?$/.test(x[i] || "")));
+        const row = (x) => w.map((k, i) => { const t = x[i] || "", gap = " ".repeat(k - [...t].length); return right[i] ? gap + t : t + gap; }).join("  ").replace(/\s+$/, "");
+        const lines = cells.map(row);
+        if (head) lines.unshift(row(head), w.map((k) => "-".repeat(k)).join("  "));
+        return lines.join("\n");
+      },
+    },
     CancelToken: {
       timeout: () => new Map([["cancelled", false], ["check", () => null]]),
       new: () => new Map([["cancelled", false], ["check", () => null]]),
@@ -2272,7 +2649,11 @@ export function run(src, opts = {}) {
       debug: (msg, opts) => { out.push(`DEBUG ${msg}${fieldsText(opts)}`); return null; },
     },
     time: {
-      instant: () => ({ ms: () => Date.now() }),
+      instant: () => {
+        const span = (ms) => ({ ms: () => Math.trunc(ms), seconds: () => new Fl(ms / 1000) });
+        const make = (t0) => ({ at: t0, ms: () => t0, since: (o) => span(t0 - o.at), elapsed: () => span(Date.now() - t0) });
+        return make(Date.now());
+      },
       now: () => dtMake(Date.now(), null),
       sleep: () => null,
       unix_ms: () => Date.now(),
@@ -2298,15 +2679,22 @@ export function run(src, opts = {}) {
     },
   };
   const fieldsText = (opts) => {
-    const o = opts && opts.__named ? opts.values : opts;
+    let o = opts && opts.__named ? opts.values : opts;
     if (!o) return "";
+    if (!(o instanceof Map) && o.fields instanceof Map) o = o.fields;
     if (o instanceof Map) return " " + [...o.entries()].map(([k, v]) => `${k}=${fmt(v)}`).join(" ");
     if (typeof o === "object") return " " + Object.entries(o).map(([k, v]) => `${k}=${fmt(v)}`).join(" ");
     return "";
   };
 
+  const add = (a, b) => {
+    const x = un(a), y = un(b);
+    const t = isWhole(x) && isWhole(y) && !isFl(a) && !isFl(b) && !(typeof x === "number" && typeof y === "number" && Number.isSafeInteger(x + y))
+      ? wholeOp("+", x, y) : Number(x) + Number(y);
+    return flIf(t, isFl(a) || isFl(b));
+  };
   const builtins = {
-    say: (...a) => { out.push(a.map(fmt).join("")); return null; },
+    say: (...a) => { out.push(a.map(show).join("")); return null; },
     assert_ne: (a, b) => { if (fmt(a) === fmt(b)) throw new OrcaError("E9000", `assert_ne failed: ${fmt(a)} == ${fmt(b)}`, 0); return null; },
     assert_close: (a, b, eps) => { if (Math.abs(un(a) - un(b)) > un(eps ?? 1e-9)) throw new OrcaError("E9000", `assert_close failed: ${fmt(a)} != ${fmt(b)}`, 0); return null; },
     assert_ok: (r) => { if (!(r instanceof Result) || !r.ok) throw new OrcaError("E9000", `expected ok, got ${fmt(r)}`, 0); return null; },
@@ -2323,11 +2711,11 @@ export function run(src, opts = {}) {
       lower: (v) => String(v).toLowerCase(),
       len: (v) => [...String(v)].length,
     }),
-    int: (v) => Math.trunc(Number(un(v))) || 0,
+    int: (v) => { const n = un(v); if (typeof n === "bigint") return n; const t2 = typeof n === "string" ? n.trim() : ""; return /^[+-]?\d{16,}$/.test(t2) ? settle(BigInt(t2.replace(/^\+/, ""))) : Math.trunc(Number(n)) || 0; },
     float: (v) => new Fl(Number(un(v)) || 0),
-    abs: (v) => Math.abs(Number(v)),
-    min: (a, b) => Math.min(a, b),
-    max: (a, b) => Math.max(a, b),
+    abs: (v) => { const n = un(v); return flIf(n < 0 ? -n : n, isFl(v)); },
+    min: (a, ...rest) => { const l = Array.isArray(a) && !rest.length ? a : [a, ...rest]; return l.reduce((x, y) => (cmpValues(y, x) < 0 ? y : x), l[0] ?? null); },
+    max: (a, ...rest) => { const l = Array.isArray(a) && !rest.length ? a : [a, ...rest]; return l.reduce((x, y) => (cmpValues(y, x) > 0 ? y : x), l[0] ?? null); },
     range: (a, b) => { const lo = b === undefined ? 0 : a, hi = b === undefined ? a : b; const r = []; for (let i = lo; i < hi; i++) r.push(i); return r; },
     panic: (m) => { throw new OrcaError("E9000", `panic: ${fmt(m)}`, 0); },
     assert: (c, m) => { if (!c) throw new OrcaError("E9000", `assertion failed${m ? ": " + fmt(m) : ""}`, 0); return null; },
@@ -2335,15 +2723,15 @@ export function run(src, opts = {}) {
     filter: (list, fn) => list.filter((x) => truthy(callFunction(fn, [x], [], 0), 0)),
     reverse: (list) => [...(typeof list === "string" ? [...list] : list)].reverse().join && typeof list === "string" ? [...list].reverse().join("") : [...list].reverse(),
     sorted: (list) => [...list].sort((a, b) => (typeof a === "number" && typeof b === "number") ? a - b : String(fmt(a)).localeCompare(String(fmt(b)))),
-    sum: (list) => list.reduce((a, b) => a + Number(b), 0),
+    sum: (list) => list.reduce((a, b) => add(a, b), 0),
     join: (list, sep = "") => list.map(fmt).join(sep),
     push: (list, v) => { list.push(v); return list; },
     keys: (m) => (m instanceof Map ? [...m.keys()] : Object.keys(m)),
     values: (m) => (m instanceof Map ? [...m.values()] : Object.values(m)),
-    contains: (list, v) => Array.isArray(list) ? list.some((x) => fmt(x) === fmt(v)) : String(list).includes(String(v)),
+    contains: (list, v) => Array.isArray(list) ? list.some((x) => same(x, v)) : String(list).includes(String(v)),
     any: (list, fn) => list.some((x) => truthy(callFunction(fn, [x], [], 0), 0)),
     all: (list, fn) => list.every((x) => truthy(callFunction(fn, [x], [], 0), 0)),
-    zip: (a, b) => a.map((x, i) => [x, b[i]]),
+    zip: (a, b) => a.map((x, i) => tupleOf([x, b[i] ?? null])),
     Lock: (v) => ({ __lock: true, v: v ?? 0 }),
     Channel: (cap) => ({ __chan: true, items: [], cap: Number(cap ?? 0) || 0 }),
     assert_eq: (a, b) => { if (fmt(a) !== fmt(b)) throw new OrcaError("E9000", `assert_eq failed: ${fmt(a)} != ${fmt(b)}`, 0); return null; },
@@ -2359,18 +2747,28 @@ export function run(src, opts = {}) {
   /* what the language itself put there, so a REPL can list only what the user wrote */
   if (session && !session.builtins) session.builtins = new Set(globals.vars.keys());
 
-  const typeName = (v) => v instanceof Fl ? "Float" : v === null ? "None" : typeof v === "number" ? (Number.isInteger(v) ? "Int" : "Float") : typeof v === "string" ? "Str" : typeof v === "boolean" ? "Bool" : Array.isArray(v) ? "List" : v instanceof Map ? "Map" : v instanceof Result ? "Result" : v instanceof Set ? "Set" : v && v.__ds ? v.__ds : "Any";
+  const typeName = (v) => v instanceof Fl ? "Float" : v === null ? "None" : typeof v === "bigint" ? "Int" : typeof v === "number" ? (Number.isInteger(v) ? "Int" : "Float") : typeof v === "string" ? "Str" : typeof v === "boolean" ? "Bool" : Array.isArray(v) ? "List" : v instanceof Map ? "Map" : v instanceof Result ? "Result" : v instanceof Set ? "Set" : v && v.__ds ? v.__ds : v && v[STRUCT] ? v.type : v && v[VARIANT] ? v.of || v.name : v && v[FN] ? "Fn" : "Any";
 
+  const INTERP = new WeakMap();
+  SHOW = (v) => {
+    const ms = METHOD_TABLE.get(v.type);
+    const fn = ms && ms.get("to_string");
+    return fn && fn.params && fn.params.length === 1 ? fmt(callFunction(fn, [v], [], 0)) : null;
+  };
   function interpString(parts, env, line) {
     let s = "";
     for (const p of parts) {
       if (p.text !== undefined) s += p.text;
       else {
-        let ast;
-        try { ast = parse(p.expr); }
-        catch (e) { throw new OrcaError("E0013", `inside \${...}: ${e.message}`, line); }
-        const st = ast[0];
-        s += fmt(st.k === "expr" ? evalNode(st.value, env) : execStmt(st, env));
+        /* the text is parsed once, however many times the line runs */
+        let st = INTERP.get(p);
+        if (!st) {
+          try { st = parse(p.expr)[0]; }
+          catch (e) { throw new OrcaError("E0013", `inside \${...}: ${e.message}`, line); }
+          INTERP.set(p, st);
+        }
+        const v = st.k === "expr" ? evalNode(st.value, env) : execStmt(st, env);
+        s += p.spec ? applySpec(v, p.spec, show(v)) : show(v);
       }
     }
     return s;
@@ -2384,6 +2782,7 @@ export function run(src, opts = {}) {
   function callFunction(fn, args, named, line) {
     if (fn.native) return fn.native(...args);
     const env = new Env(fn.closure);
+    env.call = fn.name || "fn";
     let byName = named && named.length ? Object.fromEntries(named) : null;
     /* `Account.open(owner = "Omar", first = 5)`: the named block rides along as
        the last argument, so pull it out before binding positionally */
@@ -2524,9 +2923,9 @@ export function run(src, opts = {}) {
         case "find": return obj.find((x) => truthy(callFunction(args[0], [x], [], line), line)) ?? null;
         case "find_index": { const at = obj.findIndex((x) => truthy(callFunction(args[0], [x], [], line), line)); return at < 0 ? null : at; }
         case "index_of": { const at = obj.findIndex((x) => fmt(x) === fmt(args[0])); return at < 0 ? null : at; }
-        case "contains": return obj.some((x) => fmt(x) === fmt(args[0]));
+        case "contains": return obj.some((x) => same(x, args[0]));
         case "reduce": return obj.reduce((acc, x) => callFunction(args[0], [acc, x], [], line), args[1] ?? null);
-        case "sort_by": return [...obj].sort((a, b) => Number(callFunction(args[0], [a], [], line)) - Number(callFunction(args[0], [b], [], line)));
+        case "sort_by": return obj.map((x) => [callFunction(args[0], [x], [], line), x]).sort((a, b) => cmpValues(a[0], b[0])).map((x) => x[1]);
         case "clear": obj.length = 0; return obj;
         case "extend": for (const x of args[0] || []) obj.push(x); return obj;
         case "take": return obj.slice(0, Number(args[0]));
@@ -2544,7 +2943,7 @@ export function run(src, opts = {}) {
         case "join": return obj.map(fmt).join(args[0] ?? "");
         case "sort": { obj.sort(cmpValues); return obj; }
         case "reverse": return [...obj].reverse();
-        case "enumerate": return obj.map((x, i) => [i, x]);
+        case "enumerate": return obj.map((x, i) => tupleOf([i, x]));
         case "first": return obj.length ? obj[0] : null;
         case "last": return obj.length ? obj[obj.length - 1] : null;
         case "flatten": return obj.flat();
@@ -2578,20 +2977,28 @@ export function run(src, opts = {}) {
         case "extend": { obj.push(...(Array.isArray(args[0]) ? args[0] : [args[0]])); return obj; }
         case "any": return obj.some((x) => truthy(callFunction(args[0], [x], [], line), line));
         case "all": return obj.every((x) => truthy(callFunction(args[0], [x], [], line), line));
-        case "count": return args.length ? obj.filter((x) => fmt(x) === fmt(args[0])).length : obj.length;
+        case "count": return args.length ? obj.filter((x) => (args[0] && args[0][FN] ? truthy(callFunction(args[0], [x], [], line), line) : same(x, args[0]))).length : obj.length;
         case "min": return obj.length ? [...obj].sort(cmpValues)[0] : null;
         case "max": return obj.length ? [...obj].sort(cmpValues)[obj.length - 1] : null;
-        case "zip": return obj.map((x, i) => [x, Array.isArray(args[0]) ? args[0][i] : null]);
+        case "zip": return obj.map((x, i) => tupleOf([x, Array.isArray(args[0]) ? args[0][i] ?? null : null]));
         case "is_empty": return obj.length === 0;
         case "clear": obj.length = 0; return obj;
         case "unique": return [...new Set(obj.map((x) => fmt(x)))].map((s) => obj.find((x) => fmt(x) === s));
-        case "sum": { const tot = obj.reduce((a, b) => a + Number(un(b)), 0); return obj.some(isFl) ? new Fl(tot) : tot; }
-        case "contains": return obj.some((x) => fmt(x) === fmt(args[0]));
+        case "sum": return obj.reduce((a, b) => add(a, b), 0);
+        case "contains": return obj.some((x) => same(x, args[0]));
         case "slice": return obj.slice(args[0], args[1] ?? undefined);
         case "first": return obj[0] ?? null;
         case "last": return obj[obj.length - 1] ?? null;
-        case "enumerate": return obj.map((x, i) => [i, x]);
+        case "enumerate": return obj.map((x, i) => tupleOf([i, x]));
       }
+    }
+    if (typeof obj === "bigint") {
+      if (name === "to_str" || name === "to_string") return String(obj);
+      if (name === "to_int") return obj;
+      if (name === "to_float") return new Fl(Number(obj));
+      if (name === "abs") return obj < 0n ? -obj : obj;
+      if (name === "is_even") return obj % 2n === 0n;
+      if (name === "is_odd") return obj % 2n !== 0n;
     }
     if (typeof obj === "number" || obj instanceof Fl) {
       const num = un(obj);
@@ -2737,7 +3144,13 @@ export function run(src, opts = {}) {
       return typeof f === "function" ? f(...args) : f;
     }
     if (obj && obj[FN] && Object.prototype.hasOwnProperty.call(obj, name)) return obj[name];
-    /* dot syntax on a free function: "orca".shout() calls fn shout(text) */
+    /* dot syntax on a free function: "orca".shout() calls fn shout(text). One the
+       program wrote comes before a method the language added later. */
+    const free0 = globals.has(name) ? globals.get(name) : null;
+    if (!(free0 && free0[FN] && !free0.native)) {
+      const extra = extraMethod(obj, name, args, line);
+      if (extra !== undefined) return extra;
+    }
     if (globals.has(name)) {
       const free = globals.get(name);
       if (free && free[FN]) return callFunction(free, [obj, ...args], [], line);
@@ -2761,29 +3174,320 @@ export function run(src, opts = {}) {
     throw miss;
   }
 
+  /* the methods that came with 0.2. undefined means "no such method here". */
+  function extraMethod(obj, name, args, line) {
+    const call = (fn, ...a) => callFunction(fn, a, [], line);
+    const yes = (fn, ...a) => truthy(callFunction(fn, a, [], line), line);
+    const whole = (v, d = 0) => Math.trunc(Number(un(v ?? d)));
+    if (typeof obj === "string") {
+      const ch = [...obj];
+      switch (name) {
+        case "is_empty": return obj.length === 0;
+        case "words": return obj.trim() === "" ? [] : obj.trim().split(/\s+/);
+        case "capitalize": return ch.length ? ch[0].toUpperCase() + ch.slice(1).join("").toLowerCase() : "";
+        case "title": return obj.toLowerCase().replace(/(^|[^\p{L}\p{N}'’])(\p{L})/gu, (m, a, b) => a + b.toUpperCase());
+        case "trim_start": return obj.trimStart();
+        case "trim_end": return obj.trimEnd();
+        case "count": return String(args[0] ?? "") === "" ? ch.length : obj.split(String(args[0])).length - 1;
+        case "center": { const n = whole(args[0]) - ch.length; if (n <= 0) return obj; const l = Math.floor(n / 2), f = String(args[1] ?? " "); return f.repeat(l) + obj + f.repeat(n - l); }
+        case "truncate": { const n = whole(args[0], 80), end = String(args[1] ?? "…"); return ch.length <= n ? obj : ch.slice(0, Math.max(0, n - [...end].length)).join("") + end; }
+        case "is_digit": return /^\p{Nd}+$/u.test(obj);
+        case "is_alpha": return /^\p{L}+$/u.test(obj);
+        case "is_upper": return /\p{L}/u.test(obj) && obj === obj.toUpperCase();
+        case "is_lower": return /\p{L}/u.test(obj) && obj === obj.toLowerCase();
+        case "remove_prefix": return obj.startsWith(args[0]) ? obj.slice(String(args[0]).length) : obj;
+        case "remove_suffix": return args[0] && obj.endsWith(args[0]) ? obj.slice(0, -String(args[0]).length) : obj;
+        case "distance": return editDistance(obj, String(args[0] ?? ""), Infinity);
+        case "tally": { const m = new Map(); for (const c of ch) m.set(c, (m.get(c) || 0) + 1); return m; }
+        case "slug": return obj.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-+|-+$/g, "");
+      }
+      return undefined;
+    }
+    if (Array.isArray(obj)) {
+      switch (name) {
+        case "window": { const n = Math.max(1, whole(args[0], 2)); const o = []; for (let i = 0; i + n <= obj.length; i++) o.push(obj.slice(i, i + n)); return o; }
+        case "pairs": { const o = []; for (let i = 0; i < obj.length; i++) for (let j = i + 1; j < obj.length; j++) o.push([obj[i], obj[j]]); return o; }
+        case "group_by": { const m = new Map(); for (const x of obj) { const k = keyOf(call(args[0], x)); if (m.has(k)) m.get(k).push(x); else m.set(k, [x]); } return m; }
+        case "tally": { const m = new Map(); for (const x of obj) { const k = keyOf(args[0] ? call(args[0], x) : x); m.set(k, (m.get(k) || 0) + 1); } return m; }
+        case "partition": { const a = [], b = []; for (const x of obj) (yes(args[0], x) ? a : b).push(x); const o = [a, b]; o[TUPLE] = true; return o; }
+        case "take_while": { const o = []; for (const x of obj) { if (!yes(args[0], x)) break; o.push(x); } return o; }
+        case "drop_while": { let i = 0; while (i < obj.length && yes(args[0], obj[i])) i++; return obj.slice(i); }
+        case "scan": { let acc = args[0]; const o = []; for (const x of obj) { acc = call(args[1], acc, x); o.push(acc); } return o; }
+        case "flat_map": return obj.flatMap((x) => call(args[0], x));
+        case "each": for (const x of obj) call(args[0], x); return obj;
+        case "min_by": case "max_by": {
+          let best = null, bk = null;
+          obj.forEach((x, i) => { const k = call(args[0], x); const c = i ? cmpValues(k, bk) : 0; if (!i || (name === "min_by" ? c < 0 : c > 0)) { best = x; bk = k; } });
+          return best;
+        }
+        case "average": return obj.length ? new Fl(obj.reduce((a, b) => a + numeric(b), 0) / obj.length) : null;
+        case "product": return obj.reduce((a, b) => arith("*", a, b, line, 0), 1);
+        case "none_of": return !obj.some((x) => yes(args[0], x));
+        case "to_map": { const m = new Map(); for (const x of obj) m.set(keyOf(x[0]), x[1] ?? null); return m; }
+        case "zip_with": return obj.slice(0, (args[0] || []).length).map((x, i) => call(args[1], x, args[0][i]));
+        case "without": return obj.filter((x) => !args.some((y) => same(x, y)));
+        case "rotate": { if (!obj.length) return []; const n = ((whole(args[0], 1) % obj.length) + obj.length) % obj.length; return [...obj.slice(n), ...obj.slice(0, n)]; }
+        case "transpose": return obj.length ? Array.from({ length: Math.max(...obj.map((x) => x.length)) }, (_, i) => obj.map((x) => x[i] ?? null)) : [];
+      }
+      return undefined;
+    }
+    if (isNum(obj)) {
+      const n = un(obj);
+      switch (name) {
+        case "to_hex": return BigInt(typeof n === "bigint" ? n : Math.trunc(n)).toString(16);
+        case "to_bin": return BigInt(typeof n === "bigint" ? n : Math.trunc(n)).toString(2);
+        case "digits": return [...String(typeof n === "bigint" ? n : Math.trunc(n)).replace("-", "")].map(Number);
+        case "is_prime": {
+          if (typeof n === "bigint" || !Number.isInteger(n)) return undefined;
+          if (n < 2) return false;
+          for (let i = 2; i * i <= n; i++) { if (++steps > limit) throw new OrcaError("E9001", "the program ran too long", 0); if (n % i === 0) return false; }
+          return true;
+        }
+        case "is_between": return cmpValues(obj, args[0]) >= 0 && cmpValues(obj, args[1]) <= 0;
+      }
+      return undefined;
+    }
+    if (obj instanceof Map) {
+      switch (name) {
+        case "map_values": return new Map([...obj].map(([k, v]) => [k, call(args[0], v)]));
+        case "filter": return new Map([...obj].filter(([k, v]) => yes(args[0], k, v)));
+        case "update": { obj.set(args[0], call(args[2], obj.has(args[0]) ? obj.get(args[0]) : args[1])); return obj; }
+        case "invert": return new Map([...obj].map(([k, v]) => [keyOf(v), k]));
+        case "sort_by_value": return new Map([...obj].sort((a, b) => cmpValues(a[1], b[1])));
+        case "sort_by_key": return new Map([...obj].sort((a, b) => cmpValues(a[0], b[0])));
+        case "find_key": { for (const [k, v] of obj) if (yes(args[0], v)) return k; return null; }
+        case "to_list": case "items": return [...obj].map(([k, v]) => [k, v]);
+      }
+      return undefined;
+    }
+    if (obj instanceof Result) {
+      if (name === "map") return obj.ok ? new Result(true, call(args[0], obj.value)) : obj;
+      if (name === "and_then") return obj.ok ? call(args[0], obj.value) : obj;
+      if (name === "map_err") return obj.ok ? obj : new Result(false, call(args[0], obj.value));
+      if (name === "or_else") return obj.ok ? obj.value : call(args[0], obj.value);
+    }
+    if (obj && obj[FN] && name === "then") return compose(obj, args[0], line);
+    return undefined;
+  }
+
+  /* a decoded value put into the type the program asked for */
+  function shape(type, v, where, env) {
+    const at3 = where ? `field "${where}"` : "the value";
+    const wrong = (want) => { throw new OrcaError("SHAPE", `${at3} should be ${want}, found ${typeName(v)}`, 0); };
+    let t = String(type).replace(/\s+/g, "");
+    const opt = /\?$/.test(t) || /^Option<.*>$/.test(t);
+    if (opt) { if (v === null || v === undefined) return null; t = t.replace(/\?$/, "").replace(/^Option<(.*)>$/, "$1"); }
+    if (/^(Int|Int\d+|UInt\d+)$/.test(t)) return isWhole(un(v)) ? un(v) : wrong("Int");
+    if (/^Float\d*$/.test(t)) return isNum(v) ? new Fl(numeric(v)) : wrong("Float");
+    if (t === "String" || t === "Str") return typeof v === "string" ? v : wrong("String");
+    if (t === "Bool") return typeof v === "boolean" ? v : wrong("Bool");
+    const list = /^List<(.*)>$/.exec(t);
+    if (list) return Array.isArray(v) ? v.map((x, i) => shape(list[1], x, `${where}[${i}]`, env)) : wrong("a list");
+    const decl = structs.get(t);
+    if (!decl) return v;
+    if (!(v instanceof Map)) wrong(t);
+    const fields = new Map();
+    for (const f of decl.fields) {
+      const path = where ? `${where}.${f.name}` : f.name;
+      if (v.has(f.name)) fields.set(f.name, shape(f.type, v.get(f.name), path, env));
+      else if (f.def) fields.set(f.name, evalNode(f.def, globals));
+      else if (/\?$|^Option</.test(f.type || "")) fields.set(f.name, null);
+      else throw new OrcaError("SHAPE", `field "${path}" is missing`, 0);
+    }
+    return { [STRUCT]: true, type: t, fields };
+  }
+
+  /* a map key is text, a number or true/false; anything else goes in as it prints */
+  const keyOf = (v) => { const n = un(v); return n !== null && typeof n === "object" ? fmt(v) : n; };
+  const compose = (f, g, line) => ({ [FN]: true, name: `${f.name} >> ${g.name}`, native: (...a) => callFunction(g, [callFunction(f, a, [], line)], [], line) });
+
+  /* your own types join in through ordinary methods: fn add(self, other) */
+  const OPERATOR = { "+": "add", "-": "sub", "*": "mul", "/": "div", "//": "floor_div", "%": "rem", "**": "pow" };
+  const operator = (a, name, b, line) => {
+    const ms = a && a[STRUCT] ? METHOD_TABLE.get(a.type) : null;
+    const fn = ms && ms.get(name);
+    return fn ? { value: callFunction(fn, [a, b], [], line) } : null;
+  };
+  const equal = (a, b, line) => { const own = operator(a, "eq", b, line); return own ? truthy(own.value, line) : same(a, b); };
+
+  function arith(op, a, b, line, col) {
+    const na = un(a), nb = un(b);
+    if (a && a[STRUCT]) {
+      const own = operator(a, OPERATOR[op], b, line);
+      if (own) return own.value;
+      if (!(op === "+" && typeof nb === "string")) throw new OrcaError("E1304", `${a.type} does not support ${op}; write fn ${OPERATOR[op]}(self, other) in its impl`, line, col);
+    }
+    if (op === "+") {
+      if (typeof na === "string" || typeof nb === "string") return show(a) + show(b);
+      if (Array.isArray(a) && Array.isArray(b)) return [...a, ...b];
+    }
+    if (op === "*" && typeof na === "string" && isWhole(nb)) return na.repeat(Math.max(0, Number(nb)));
+    if (op === "-" && a && b && typeof a.since === "function" && typeof b.since === "function") return a.since(b);
+    const odd = (v) => v === null || v === undefined || typeof v === "string" || typeof v === "boolean" || Array.isArray(v) || v instanceof Map || Boolean(v && (v[STRUCT] || v[VARIANT] || v[FN])) || v instanceof Result;
+    if (odd(na) || odd(nb)) throw new OrcaError("E1304", `cannot use ${op} between ${typeName(a)} and ${typeName(b)}`, line, col);
+    const anyFl = isFl(a) || isFl(b);
+    if ((op === "/" || op === "//" || op === "%") && Number(nb) === 0) throw new OrcaError("E1305", "division by zero", line, col);
+    if (!anyFl && isWhole(na) && isWhole(nb)) {
+      if (op === "/") return new Fl(Number(na) / Number(nb));
+      if (typeof na === "bigint" || typeof nb === "bigint") {
+        if (op !== "**") return wholeOp(op, na, nb);
+      } else {
+        const quick = op === "+" ? na + nb : op === "-" ? na - nb : op === "*" ? na * nb : op === "//" ? Math.floor(na / nb) : op === "%" ? na % nb : na ** nb;
+        if (Number.isSafeInteger(quick) || (op === "**" && nb < 0)) return quick;
+      }
+      if (op === "**") {
+        if (nb < 0) return new Fl(Number(na) ** Number(nb));
+        if (Number(nb) * Math.log2(Math.abs(Number(na)) + 1) > 200000) throw new OrcaError("E9001", "this power has too many digits to work out", line, col);
+      }
+      return wholeOp(op, na, nb);
+    }
+    const x = typeof na === "bigint" ? Number(na) : na, y = typeof nb === "bigint" ? Number(nb) : nb;
+    switch (op) {
+      case "+": return flIf(x + y, anyFl);
+      case "-": return flIf(x - y, anyFl);
+      case "*": return flIf(x * y, anyFl);
+      case "/": return new Fl(x / y);
+      case "//": return Math.floor(x / y);
+      case "%": return x % y;
+      default: return flIf(x ** y, anyFl);
+    }
+  }
+
+  function order(op, a, b, line, col) {
+    const own = a && a[STRUCT] ? operator(a, "cmp", b, line) : null;
+    if (own) { const c = Number(un(own.value)); return op === "<" ? c < 0 : op === "<=" ? c <= 0 : op === ">" ? c > 0 : c >= 0; }
+    const na = un(a), nb = un(b);
+    const kind = (v) => (v === null || v === undefined ? "none" : typeof v === "bigint" ? "number" : typeof v);
+    if (kind(na) !== kind(nb) || kind(na) === "none" || kind(na) === "boolean" || (a && a[STRUCT])) {
+      throw new OrcaError("E1304", `cannot use ${op} between ${typeName(a)} and ${typeName(b)}`, line, col);
+    }
+    if (Array.isArray(a) && Array.isArray(b)) { const c = cmpValues(a, b); return op === "<" ? c < 0 : op === "<=" ? c <= 0 : op === ">" ? c > 0 : c >= 0; }
+    return op === "<" ? na < nb : op === "<=" ? na <= nb : op === ">" ? na > nb : na >= nb;
+  }
+
+  const inside = (a, b) => (Array.isArray(b) ? b.some((x) => same(x, a)) : typeof b === "string" ? b.includes(String(a)) : b instanceof Map || b instanceof Set ? b.has(un(a)) : false);
+
+  /* what a `for` walks over, one item at a time */
+  function itemsOf(it) {
+    return Array.isArray(it) ? it
+      : typeof it === "string" ? [...it]
+      : it instanceof Map ? [...it.entries()]
+      : it instanceof Set ? [...it]
+      : it && it.__chan ? [...it.items]
+      : it && it.items ? [...it.items]
+      : [];
+  }
+  function bindLoop(local, names, v, i, isList) {
+    if (names.length === 1) { local.define(names[0], v); return; }
+    /* `for k, v in map` binds key and value; `for i, x in list` binds place and value */
+    const pair = Array.isArray(v) ? v : isList ? [i, v] : [v, null];
+    names.forEach((nm, k) => local.define(nm, pair[k] ?? null));
+  }
+  function rangeOf(n, env) {
+    const from = numeric(evalNode(n.from, env)), to = numeric(evalNode(n.to, env));
+    const stepValue = n.step ? evalNode(n.step, env) : 1;
+    const step = numeric(stepValue);
+    if (!Number.isFinite(step) || step === 0) throw new OrcaError("E9003", "the step of a range cannot be 0", n.line, n.col);
+    return { from, to, step, exclusive: Boolean(n.exclusive), fl: isFl(stepValue) || !Number.isInteger(step) };
+  }
+  /* counting by index keeps 0.1 + 0.2 from drifting */
+  function* walkRange(r) {
+    const slack = r.fl ? Math.abs(r.step) * 1e-9 : 0;
+    for (let i = 0; ; i++) {
+      const raw = r.from + i * r.step;
+      const left = r.step > 0 ? r.to - raw : raw - r.to;
+      if (r.exclusive ? left <= slack : left < -slack) return;
+      yield r.fl ? new Fl(Number(raw.toPrecision(15))) : raw;
+    }
+  }
+  function comprehend(n, env, emit) {
+    const step = (i, scope) => {
+      if (i === n.clauses.length) { emit(scope); return; }
+      const c = n.clauses[i];
+      if (c.k === "if") { if (truthy(evalNode(c.cond, scope), c.line)) step(i + 1, scope); return; }
+      const src = c.iter.k === "range" ? walkRange(rangeOf(c.iter, scope)) : null;
+      const it = src ? null : evalNode(c.iter, scope);
+      let at2 = 0;
+      for (const v of src || itemsOf(it)) {
+        if (++steps > limit) throw new OrcaError("E9001", "the program ran too long", 0);
+        const local = new Env(scope);
+        bindLoop(local, c.names, v, at2++, true);
+        step(i + 1, local);
+      }
+    };
+    step(0, env);
+  }
+
   function evalNode(n, env) {
     if (++steps > limit) throw new OrcaError("E9001", "the program ran too long", 0);
     switch (n.k) {
       case "lit": return n.fl ? new Fl(n.v) : n.v;
       case "interp": return interpString(n.parts, env, n.line);
       case "id": return env.get(n.name, n.line, n.col);
-      case "list": return n.items.map((x) => evalNode(x, env));
+      case "list": {
+        const items = [];
+        for (const x of n.items) {
+          if (x.k === "spread") items.push(...itemsOf(evalNode(x.value, env)));
+          else items.push(evalNode(x, env));
+        }
+        return items;
+      }
+      case "listcomp": {
+        const items = [];
+        comprehend(n, env, (scope) => { if (n.value.k === "spread") items.push(...itemsOf(evalNode(n.value.value, scope))); else items.push(evalNode(n.value, scope)); });
+        return items;
+      }
+      case "mapcomp": {
+        const m = new Map();
+        comprehend(n, env, (scope) => m.set(keyOf(evalNode(n.key, scope)), evalNode(n.value, scope)));
+        return m;
+      }
+      case "withexpr": {
+        const base = evalNode(n.base, env);
+        if (base instanceof Map) {
+          const m = new Map(base);
+          for (const [k, v] of n.changes) m.set(k, evalNode(v, env));
+          return m;
+        }
+        if (!base || !base[STRUCT]) throw new OrcaError("E1304", `with works on a struct or a map, not ${typeName(base)}`, n.line, n.col);
+        const next = cloneValue(base);
+        if (base.__private) next.__private = base.__private;
+        const priv = base.__private || PRIVATE_FIELDS.get(base.type);
+        for (const [k, v] of n.changes) {
+          if (!next.fields.has(k)) throw new OrcaError("E1507", `${base.type} has no field "${k}"`, n.line, n.col);
+          if (priv && priv.has(k) && CALL_OWNER[CALL_OWNER.length - 1] !== base.type) throw new OrcaError("E1206", `${k} is private to ${base.type}`, n.line);
+          next.fields.set(k, evalNode(v, env));
+        }
+        return next;
+      }
+      case "pipemethod": {
+        const local = new Env(env);
+        local.define("__piped", evalNode(n.left, env));
+        return evalNode(n.right, local);
+      }
       case "setlit": {
         const seen = new Set(); const out2 = [];
         for (const it of n.items) { const v = evalNode(it, env); const k = fmt(v); if (!seen.has(k)) { seen.add(k); out2.push(v); } }
         return out2;
       }
       case "tuple": { const items = n.items.map((x) => evalNode(x, env)); items[TUPLE] = true; return items; }
-      case "map": { const m = new Map(); for (const [k, v] of n.entries) m.set(k && typeof k === "object" && "k" in k ? evalNode(k, env) : k, evalNode(v, env)); return m; }
+      case "map": { const m = new Map(); for (const [k, v] of n.entries) if (k.k === "spread") { const o = evalNode(v, env); for (const [a, b] of o instanceof Map ? o : []) m.set(a, b); } else m.set(k && typeof k === "object" && "k" in k ? evalNode(k, env) : k, evalNode(v, env)); return m; }
       case "some": return evalNode(n.value, env);
       case "unary": {
         const v = evalNode(n.e, env);
-        if (n.op === "-") return flIf(-Number(un(v)), isFl(v));
+        if (n.op === "-") {
+          const own = v && v[STRUCT] ? METHOD_TABLE.get(v.type) : null;
+          if (own && own.has("neg")) return callFunction(own.get("neg"), [v], [], n.line);
+          const x = un(v);
+          if (typeof x !== "number" && typeof x !== "bigint") throw new OrcaError("E1304", `cannot use - on ${typeName(v)}`, n.line, n.col);
+          return typeof x === "bigint" ? settle(-x) : flIf(x === 0 && !isFl(v) ? 0 : -x, isFl(v));
+        }
         if (n.op === "not") return !truthy(v, n.line);
         return v;
       }
       case "ifexpr": return truthy(evalNode(n.cond, env), n.line) ? evalNode(n.then, env) : evalNode(n.alt, env);
-      case "match": return evalMatch(n, env);
+      case "match": return settled(evalMatch(n, env));
+      case "blockexpr": return settled(execBlock(n.body, env));
       case "catch": {
         let value;
         try { value = evalNode(n.body, env); }
@@ -2791,7 +3495,7 @@ export function run(src, opts = {}) {
           if (!(e instanceof OrcaError)) throw e;
           const local = new Env(env);
           if (n.name) local.define(n.name, e.message);
-          return evalNode(n.fallback, local);
+          return Array.isArray(n.fallback) ? settled(execBlock(n.fallback, local)) : evalNode(n.fallback, local);
         }
         /* catch is for a Result: anything else is a mistake, not a value to pass on */
         if (!(value instanceof Result)) {
@@ -2800,7 +3504,7 @@ export function run(src, opts = {}) {
         if (!value.ok) {
           const local = new Env(env);
           if (n.name) local.define(n.name, value.value);
-          return Array.isArray(n.fallback) ? execBlock(n.fallback, local) : evalNode(n.fallback, local);
+          return Array.isArray(n.fallback) ? settled(execBlock(n.fallback, local)) : evalNode(n.fallback, local);
         }
         return value.value;
       }
@@ -2810,7 +3514,15 @@ export function run(src, opts = {}) {
           const left = evalNode(n.left, env);
           const r = n.right;
           if (r.k === "call") {
+            /* `scores |> take(3)`: no function called take, so the value's own method runs */
+            if (r.fn.k === "id" && !env.has(r.fn.name)) {
+              return methodCall(left, r.fn.name, r.args.map((a) => evalNode(a, env)), n.line, true, r.fn.col);
+            }
             const fn = evalNode(r.fn, env);
+            /* `x |> f(_, 2)` says where the value goes; with no _ it goes first */
+            if (r.args.some((a) => a.k === "id" && a.name === "_")) {
+              return callFunction(fn, r.args.map((a) => (a.k === "id" && a.name === "_" ? left : evalNode(a, env))), (r.named || []).map(([k, v]) => [k, evalNode(v, env)]), n.line);
+            }
             return callFunction(fn, [left, ...r.args.map((a) => evalNode(a, env))], r.named, n.line);
           }
           const fn = evalNode(r, env);
@@ -2818,7 +3530,7 @@ export function run(src, opts = {}) {
         }
         if (n.op === "??") {
           /* a name that never held an Option or a Result cannot use ?? */
-          if (n.left.k === "id" && env.has("__type:" + n.left.name)) {
+          if (n.left.k === "id" && env.has("__type:" + n.left.name) && !env.has("__may:" + n.left.name)) {
             const t = String(env.get("__type:" + n.left.name));
             if (!/^(Option|Result|Any|None)/.test(t)) {
               throw new OrcaError("E1403", `?? needs an Option or a Result, found ${t}`, n.line);
@@ -2841,27 +3553,17 @@ export function run(src, opts = {}) {
           return truthy(left, n.line) ? true : truthy(evalNode(n.right, env), n.line);
         }
         const a = evalNode(n.left, env), b = evalNode(n.right, env);
-        const na = un(a), nb = un(b);
-        const anyFl = isFl(a) || isFl(b);
         switch (n.op) {
-          case "+": return typeof na === "string" || typeof nb === "string" ? fmt(a) + fmt(b) : flIf(na + nb, anyFl);
-          case "-": return flIf(na - nb, anyFl);
-          case "*": return flIf(na * nb, anyFl);
-          case "/": return nb === 0 ? (() => { throw new OrcaError("E1305", "division by zero", n.line, n.col); })() : new Fl(na / nb);
-          case "//": return nb === 0 ? (() => { throw new OrcaError("E1305", "division by zero", n.line, n.col); })() : Math.floor(na / nb);
-          case "%": return nb === 0 ? (() => { throw new OrcaError("E1305", "division by zero", n.line, n.col); })() : na % nb;
-          case "<<": return Math.trunc(na) << Math.trunc(nb);
-          case ">>": return Math.trunc(na) >> Math.trunc(nb);
-          case "**": return flIf(na ** nb, anyFl);
-          case "==": return fmt(a) === fmt(b);
-          case "!=": return fmt(a) !== fmt(b);
-          case "<": return na < nb;
-          case "<=": return na <= nb;
-          case ">": return na > nb;
-          case ">=": return na >= nb;
-          case "in": return Array.isArray(b) ? b.some((x) => fmt(x) === fmt(a)) : typeof b === "string" ? b.includes(a) : b instanceof Map ? b.has(a) : false;
-          case "not in": return !(Array.isArray(b) ? b.some((x) => fmt(x) === fmt(a)) : typeof b === "string" ? b.includes(a) : false);
-          case "is": return fmt(a) === fmt(b);
+          case "+": case "-": case "*": case "/": case "//": case "%": case "**": return arith(n.op, a, b, n.line, n.col);
+          case "<<": return typeof un(a) === "bigint" || un(b) > 30 || Math.abs(Number(un(a))) >= 2 ** (31 - Number(un(b))) ? settle(BigInt(typeof un(a) === "bigint" ? un(a) : Math.trunc(un(a))) << BigInt(Math.trunc(Number(un(b))))) : Math.trunc(un(a)) << Math.trunc(un(b));
+          case ">>":
+            if (a && a[FN] && b && b[FN]) return compose(a, b, n.line);
+            return settle(BigInt(typeof un(a) === "bigint" ? un(a) : Math.trunc(un(a))) >> BigInt(Math.trunc(Number(un(b)))));
+          case "==": case "is": return equal(a, b, n.line);
+          case "!=": return !equal(a, b, n.line);
+          case "<": case "<=": case ">": case ">=": return order(n.op, a, b, n.line, n.col);
+          case "in": return inside(a, b);
+          case "not in": return !inside(a, b);
         }
         throw new OrcaError("E1304", `unknown operator ${n.op}`, n.line);
       }
@@ -2900,23 +3602,29 @@ export function run(src, opts = {}) {
         return null;
       }
       case "range": {
-        const a = Number(evalNode(n.from, env)), b = Number(evalNode(n.to, env));
-        const out = []; const end = n.exclusive ? b - 1 : b; for (let i = a; i <= end; i++) out.push(i); return out;
+        if (n.to === null) throw new OrcaError("E1306", "a range with no end only works inside brackets: xs[2..]", n.line, n.col);
+        return [...walkRange(rangeOf(n, env))];
       }
       case "index": {
         const o = evalNode(n.obj, env);
         if (n.idx && n.idx.k === "range") {
-          const a = Math.trunc(Number(evalNode(n.idx.from, env)));
-          const b = Math.trunc(Number(evalNode(n.idx.to, env)));
-          const end = n.idx.exclusive ? b : b + 1;
-          if (typeof o === "string") return [...o].slice(a, end).join("");
-          if (Array.isArray(o)) return o.slice(a, end);
+          const size = typeof o === "string" ? [...o].length : Array.isArray(o) ? o.length : 0;
+          /* -1 is the last place, in a slice as in an index */
+          const place = (v) => { const k = Math.trunc(numeric(v)); return k < 0 ? Math.max(0, k + size) : k; };
+          const a = n.idx.from ? place(evalNode(n.idx.from, env)) : 0;
+          const b = n.idx.to ? place(evalNode(n.idx.to, env)) : size - 1;
+          const end = n.idx.to && n.idx.exclusive ? b : b + 1;
+          const step = n.idx.step ? Math.trunc(numeric(evalNode(n.idx.step, env))) : 1;
+          if (step < 1) throw new OrcaError("E9003", "the step of a slice is 1 or more", n.line, n.col);
+          const pick = (xs) => { const part = xs.slice(a, end); return step === 1 ? part : part.filter((_, k) => k % step === 0); };
+          if (typeof o === "string") return pick([...o]).join("");
+          if (Array.isArray(o)) return pick(o);
           throw new OrcaError("E1306", `${typeName(o)} cannot be sliced`, n.line);
         }
         const i = evalNode(n.idx, env);
-        if (Array.isArray(o)) { const k = Number(i); if (k < 0 || k >= o.length) throw new OrcaError("E1306", `index ${k} is outside the list (length ${o.length})`, n.line); return o[k]; }
-        if (o instanceof Map) return o.get(i) ?? null;
-        if (typeof o === "string") return [...o][Number(i)] ?? "";
+        if (Array.isArray(o)) { const asked = numeric(i); const k = asked < 0 ? asked + o.length : asked; if (k < 0 || k >= o.length) throw new OrcaError("E1306", `index ${asked} is outside the list (length ${o.length})`, n.line); return o[k] ?? null; }
+        if (o instanceof Map) return o.get(i) ?? (isFl(i) ? o.get(un(i)) : null) ?? null;
+        if (typeof o === "string") return [...o].at(numeric(i)) ?? "";
         throw new OrcaError("E1306", `${typeName(o)} cannot be indexed`, n.line);
       }
       case "ptrtype": return { __ptrType: true };
@@ -2929,7 +3637,7 @@ export function run(src, opts = {}) {
           for (const st of n.handler) {
             if (st.k === "expr") { out = evalNode(st.value, inner); continue; }
             const res = execStmt(st, inner);
-            if (res && res.signal) return res;
+            if (res && res.signal) settled(res);
           }
           return out;
         };
@@ -2938,7 +3646,7 @@ export function run(src, opts = {}) {
           for (const st of n.body) {
             if (st.k === "expr") { value = evalNode(st.value, env); continue; }
             const res = execStmt(st, env);
-            if (res && res.signal) return res;
+            if (res && res.signal) settled(res);
           }
         } catch (e) {
           /* `?` inside the try block is what the catch clause is for */
@@ -2966,6 +3674,12 @@ export function run(src, opts = {}) {
            call - has no storage to write back into */
         const receiverTemp = !["id", "member", "self"].includes(n.obj.k);
         if (n.named && n.named.length) margs.push({ __named: true, values: Object.fromEntries(n.named.map(([k, v]) => [k, evalNode(v, env)])) });
+        if (n.into && n.obj.k === "id" && n.obj.name === "json" && n.name === "decode") {
+          const read = methodCall(evalNode(n.obj, env), "decode", margs, n.line);
+          if (!read.ok) return read;
+          try { return new Result(true, shape(n.into, read.value, "", env)); }
+          catch (e) { if (e instanceof OrcaError && e.code === "SHAPE") return new Result(false, e.message); throw e; }
+        }
         return methodCall(evalNode(n.obj, env), n.name, margs, n.line, receiverTemp, n.col);
       }
       case "panic": {
@@ -3022,9 +3736,12 @@ export function run(src, opts = {}) {
       case "alt": return pat.pats.some((p) => matchPattern(p, value, env));
       case "range": return typeof value === "number" && (pat.exclusive ? value >= pat.from && value < pat.to : value >= pat.from && value <= pat.to);
       case "bind": env.define(pat.name, value); return true;
-      case "lit": return fmt(value) === fmt(pat.v);
+      case "lit": return same(value, pat.v);
       case "some": return value !== null && matchPattern(pat.inner, value, env);
       case "variant": {
+        if (value instanceof Result && (pat.name === "ok" || pat.name === "err")) {
+          return value.ok === (pat.name === "ok") && (!pat.fields.length || matchPattern(pat.fields[0], value.value, env));
+        }
         if (!value || !value[VARIANT] || value.name !== pat.name) return false;
         return pat.fields.every((p, i) => matchPattern(p, value.fields[i], env));
       }
@@ -3078,11 +3795,35 @@ export function run(src, opts = {}) {
     }
   }
 
+  /* step by step: what a reader could see just before each line runs */
+  const trace = opts.trace || null;
+  const ours = trace && new Set(globals.vars.keys());
+  function look(line, env) {
+    if (trace.steps.length >= trace.max) { trace.cut = true; return; }
+    const scopes = [], seen = new Set();
+    let inside = "", count = 0;
+    for (let e = env; e; e = e.parent) {
+      if (e.call && !inside) inside = e.call;
+      const here = [];
+      for (const [k, v] of e.vars) {
+        if (seen.has(k) || k.startsWith("__") || (e === globals && ours.has(k)) || (v && v[FN]) || typeof v === "function" || count >= 40) continue;
+        seen.add(k);
+        let text; try { text = fmt(v); } catch { text = "…"; }
+        here.push([k, text.length > 240 ? text.slice(0, 240) + "…" : text, typeName(v)]);
+        count++;
+      }
+      scopes.unshift(here);
+    }
+    trace.steps.push({ line, in: inside, vars: scopes.flat(), out: out.length });
+  }
+
   function execStmt(st, env) {
     if (++steps > limit) throw new OrcaError("E9001", "the program ran too long", 0);
+    if (trace && st.line && !["fn", "struct", "enum", "impl", "trait"].includes(st.k)) look(st.line, env);
     try {
       return execStmtInner(st, env);
     } catch (e) {
+      if (e && e[FLOW]) return e[FLOW];
       if (e instanceof OrcaError) {
         if (!e.line) e.line = st.line || 0;
         if (!e.col) e.col = st.col || 0;
@@ -3099,6 +3840,35 @@ export function run(src, opts = {}) {
         /* a name keeps the type it started with: `count = "five"` on an Int is
            the mistake lesson 2.5 is about */
         env.define("__type:" + st.name, st.value && st.value.k === "some" ? "Option" : typeName(v));
+        /* what a call or a lookup gives back may be none next time, so ?? stays welcome */
+        if (st.value && ["call", "method", "index", "member", "match", "ifexpr", "id", "pipemethod"].includes(st.value.k) || (st.value && st.value.k === "bin" && st.value.op === "|>")) env.define("__may:" + st.name, true);
+        return undefined;
+      }
+      case "letpat": {
+        const v = cloneValue(evalNode(st.value, env));
+        if (!matchPattern(st.pat, v, env)) {
+          const want = st.pat.items.length;
+          throw new OrcaError("E1211", Array.isArray(v) ? `this let expects ${want}${st.pat.rest ? " or more" : ""} item${want === 1 ? "" : "s"}, the list has ${v.length}` : `this let expects a list, found ${typeName(v)}`, st.line, st.col);
+        }
+        return undefined;
+      }
+      case "multiassign": {
+        let values = st.values.map((x) => evalNode(x, env));
+        if (values.length === 1) {
+          if (!Array.isArray(values[0]) || values[0].length !== st.targets.length) throw new OrcaError("E1211", `${st.targets.length} names on the left need ${st.targets.length} values on the right`, st.line, st.col);
+          values = [...values[0]];
+        }
+        st.targets.forEach((target, i) => execStmtInner({ k: "assign", target, op: "=", value: { k: "lit", v: values[i] }, line: st.line, col: st.col }, env));
+        return undefined;
+      }
+      case "repeat": {
+        const times = Math.trunc(numeric(evalNode(st.count, env)));
+        for (let i = 0; i < times; i++) {
+          const r = execBlock(st.body, env);
+          if (r === BREAK) break;
+          if (r && r.signal === "break") { if (!r.label || r.label === st.label) break; return r; }
+          if (r && r.signal === "return") return r;
+        }
         return undefined;
       }
       case "letdestr": {
@@ -3120,6 +3890,8 @@ export function run(src, opts = {}) {
           env.define("__type:" + st.target.name, typeName(v));
           return undefined;
         }
+        /* the right side runs once, whatever the checks below need it for */
+        const rhs = evalNode(st.value, env);
         if (st.target && st.target.k === "id") {
           const key = "__type:" + st.target.name;
           /* only the binding in this scope: a shadowed name keeps its own type */
@@ -3127,8 +3899,13 @@ export function run(src, opts = {}) {
           while (scope && !scope.vars.has(key)) scope = scope.parent;
           want = scope ? scope.vars.get(key) : null;
           if (want) {
-            const got = typeName(evalNode(st.value, env));
-            if (got !== want && !(want === "Float" && got === "Int")) {
+            const got = typeName(rhs);
+            /* a name that started as none, or as an Option, takes its type later */
+            if (want === "None" || want === "Option") {
+              if (want === "None" && rhs !== null) scope.vars.set(key, got);
+            } else if (rhs === null && scope.vars.has("__may:" + st.target.name)) {
+              /* it came from a lookup, so none was always one of its answers */
+            } else if (got !== want && !(want === "Float" && got === "Int")) {
               const nice = (x) => (x === "Str" ? "String" : x);
               throw new OrcaError("E1203", `expected ${nice(want)}, found ${nice(got)}`, st.line);
             }
@@ -3137,9 +3914,17 @@ export function run(src, opts = {}) {
         if (st.target.k === "index") {
           const obj = evalNode(st.target.obj, env);
           const idx = evalNode(st.target.idx, env);
-          const v = evalNode(st.value, env);
-          if (obj instanceof Map) { obj.set(String(idx), v); return undefined; }
-          if (Array.isArray(obj)) { const i = Number(idx); while (obj.length < i) obj.push(null); obj[i] = v; return undefined; }
+          const OPS2 = { "+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%" };
+          const fresh = (cur) => (st.op && st.op !== "=" ? arith(OPS2[st.op], cur, rhs, st.line, st.col) : rhs);
+          if (obj instanceof Map) { const key = String(idx); obj.set(key, fresh(obj.has(key) ? obj.get(key) : null)); return undefined; }
+          if (Array.isArray(obj)) {
+            const asked = numeric(idx);
+            const i = asked < 0 ? asked + obj.length : asked;
+            if (i < 0 || (st.op !== "=" && st.op && i >= obj.length)) throw new OrcaError("E1306", `index ${asked} is outside the list (length ${obj.length})`, st.line);
+            while (obj.length < i) obj.push(null);
+            obj[i] = fresh(obj[i]);
+            return undefined;
+          }
           throw new OrcaError("E1307", `cannot assign into ${typeName(obj)}`, st.line);
         }
         if (st.target.k === "member") {
@@ -3148,7 +3933,7 @@ export function run(src, opts = {}) {
             throw new OrcaError("E1505", `this method takes self, so it cannot change ${st.target.name}; declare it mut self`, st.line);
           }
           const obj = evalNode(st.target.obj, env);
-          let v = evalNode(st.value, env);
+          let v = rhs;
           /* `self.balance += n` is a read, an add and a write, like the plain form */
           if (st.op && st.op !== "=") {
             const cur = obj && obj[STRUCT] ? obj.fields.get(st.target.name)
@@ -3161,9 +3946,9 @@ export function run(src, opts = {}) {
           throw new OrcaError("E1307", `${typeName(obj)} has no field "${st.target.name}"`, st.line);
         }
         if (st.target.k !== "id") throw new OrcaError("E1307", "only a name can be assigned", st.line);
-        if (st.decl && st.op === "=") { env.define(st.target.name, evalNode(st.value, env)); return undefined; }
-        const cur = env.has(st.target.name) ? env.get(st.target.name) : undefined;
-        let v = evalNode(st.value, env);
+        if (!env.has(st.target.name)) env.assign(st.target.name, null, st.line, st.col);
+        const cur = env.get(st.target.name);
+        let v = rhs;
         if (st.op !== "=") {
           const n = { "+=": "+", "-=": "-", "*=": "*", "/=": "/", "%=": "%" }[st.op];
           v = evalNode({ k: "bin", op: n, left: { k: "lit", v: cur }, right: { k: "lit", v }, line: st.line }, env);
@@ -3232,11 +4017,11 @@ export function run(src, opts = {}) {
       }
       case "fn": env.define(st.name, { [FN]: true, name: st.name, params: st.params, body: st.body, closure: env, bounds: st.bounds, ret: st.ret, __private: !!st.priv }); return undefined;
       case "say": {
-        const parts = st.values ? st.values.map((v) => fmt(evalNode(v, env))) : [fmt(evalNode(st.value, env))];
+        const parts = st.values ? st.values.map((v) => show(evalNode(v, env))) : [show(evalNode(st.value, env))];
         out.push(parts.join(""));
         return undefined;
       }
-      case "expr": return evalNode(st.value, env);
+      case "expr": return st.value && st.value.k === "match" ? evalMatch(st.value, env) : evalNode(st.value, env);
       case "return": return { signal: "return", value: st.value ? evalNode(st.value, env) : null };
       case "break": return st.label ? { signal: "break", label: st.label } : BREAK;
       case "continue": return CONTINUE;
@@ -3272,10 +4057,7 @@ export function run(src, opts = {}) {
         /* `for i in 1..n` counts: building a list of n numbers is the one thing
            a loop over a range must not do */
         if (st.iter && st.iter.k === "range" && (!st.names || st.names.length <= 1)) {
-          const from = Math.trunc(Number(evalNode(st.iter.from, env)));
-          const to = Math.trunc(Number(evalNode(st.iter.to, env)));
-          const end = st.iter.exclusive ? to - 1 : to;
-          for (let i = from; i <= end; i++) {
+          for (const i of walkRange(rangeOf(st.iter, env))) {
             const local = new Env(env);
             local.define(st.name, i);
             const r = execBlock(st.body, local);
@@ -3286,22 +4068,10 @@ export function run(src, opts = {}) {
           return undefined;
         }
         const it = evalNode(st.iter, env);
-        const list = Array.isArray(it) ? it
-          : typeof it === "string" ? [...it]
-          : it instanceof Map ? [...it.entries()]
-          : it && it.__chan ? [...it.items]
-          : it && it.items ? [...it.items]
-          : [];
-        for (const v of list) {
+        let at = 0;
+        for (const v of itemsOf(it)) {
           const local = new Env(env);
-          if (st.names && st.names.length > 1) {
-            // `for k, v in map` binds key/value; `for i, x in list` binds index/value
-            const first = list[0];
-            const pair = Array.isArray(v)
-              ? v
-              : Array.isArray(it) ? [list.indexOf(v), v] : [v, null];
-            st.names.forEach((nm, k) => local.define(nm, pair[k] ?? null));
-          } else local.define(st.name, v);
+          bindLoop(local, st.names && st.names.length ? st.names : [st.name], v, at++, true);
           const r = execBlock(st.body, local);
           if (r === BREAK) break;
           if (r && r.signal === "break") { if (!r.label || r.label === st.label) break; return r; }
@@ -3323,7 +4093,6 @@ export function run(src, opts = {}) {
       case "defer": env.defers.push(st.body); return undefined;
       case "panic": throw new OrcaError("E9000", `panic: ${st.value ? fmt(evalNode(st.value, env)) : ""}`, st.line);
       case "block": return execBlock(st.body, env);
-      case "blockexpr": return execBlock(n.body, env);
       case "struct": {
         structs.set(st.name, st);
         const ctor = { [FN]: true, name: st.name, [CTOR]: st };
@@ -3348,11 +4117,11 @@ export function run(src, opts = {}) {
                 const named = last.values;
                 vals = vfields.map((f) => (f in named ? named[f] : null));
               }
-              return { [VARIANT]: true, name: vname, fields: vals, fieldNames: vfields, parens: true };
+              return { [VARIANT]: true, of: st.name, name: vname, fields: vals, fieldNames: vfields, parens: true };
             },
           };
           const unit = vfields.length === 0;
-          const value = unit ? { [VARIANT]: true, name: vname, fields: [], fieldNames: [] } : ctor;
+          const value = unit ? { [VARIANT]: true, of: st.name, name: vname, fields: [], fieldNames: [] } : ctor;
           env.define(vname, value);
           ns[vname] = value;
         }
@@ -3445,6 +4214,7 @@ export function run(src, opts = {}) {
         return { ok: false, out, error: { code: "E9000", message: `test "${failed[0].name}" failed: ${failed[0].message}`, line: null } };
       }
     }
+    if (trace) { const n = trace.steps.length; look(0, globals); if (trace.steps.length > n) trace.end = trace.steps.pop().vars; }
     if (session) {
       session.globals = globals;
       session.memfs = MEMFS;
@@ -3458,6 +4228,17 @@ export function run(src, opts = {}) {
     if (e && e[PROPAGATE]) return { ok: false, out, error: { code: "E1401", message: `an error was propagated with ? but main does not return Result: ${fmt(e[PROPAGATE])}`, line: null } };
     return { ok: false, out, error: { code: "E9000", message: String(e && e.message ? e.message : e), line: null } };
   }
+}
+
+/* The program one line at a time: { ok, out, error, steps: [{ line, in, vars: [[name, value, type]], out }], cut }.
+   A step is the moment before its line runs; `out` is how many lines were printed by then, and the last step has
+   line 0: the end. `cut` says that the program went on past `max` steps. */
+export function steps(src, opts = {}) {
+  const trace = { steps: [], max: opts.max || 2000, cut: false };
+  const r = run(src, { ...opts, trace });
+  const last = trace.steps[trace.steps.length - 1];
+  if (!trace.cut && last) trace.steps.push({ line: r.error ? r.error.line || last.line : 0, in: "", vars: trace.end || last.vars, out: r.out.length, error: Boolean(r.error) });
+  return { ok: r.ok, out: r.out, error: r.error, steps: trace.steps, cut: trace.cut };
 }
 
 /* ---------------------------------------------------------------- errors
@@ -3545,6 +4326,10 @@ const ERROR_TEXT = {
   E1210: {
     en: { what: "No match arm covers this value.", fix: "Add an arm with _ then ... so every value is covered." },
     ar: { what: "مفيش فرع match بيغطي القيمة دي.", fix: "ضيف فرع _ then ... عشان كل القيم تتغطى." },
+  },
+  E1211: {
+    en: { what: "The names on the left and the values on the right do not match in number.", fix: "Write one name for each value, or catch what is left with ...rest." },
+    ar: { what: "عدد الأسماء على الشمال مش نفس عدد القيم على اليمين.", fix: "اكتب اسم لكل قيمة، أو لمّ الباقي بـ ...rest." },
   },
   E1300: {
     en: { what: "The engine does not know how to evaluate this node.", fix: "This is a bug in the engine rather than in the program: report it." },
@@ -3725,6 +4510,13 @@ const BUILTIN_METHODS = [
   "get", "set", "slice", "map", "filter", "reduce", "sort", "sort_by", "find", "any", "all",
   "clear", "is_empty", "to_list", "keys", "values", "entries", "has", "first", "last", "take",
   "skip", "chunk", "sum", "min", "max", "flatten", "unique", "len_of",
+  "words", "title", "capitalize", "trim_start", "trim_end", "center", "truncate", "slug", "distance",
+  "is_digit", "is_alpha", "is_upper", "is_lower", "remove_prefix", "remove_suffix", "tally",
+  "window", "pairs", "group_by", "partition", "take_while", "drop_while", "scan", "flat_map", "each",
+  "min_by", "max_by", "average", "product", "none_of", "to_map", "zip_with", "without", "rotate",
+  "transpose", "to_hex", "to_bin", "digits", "is_prime", "is_between", "map_values", "update",
+  "invert", "sort_by_value", "sort_by_key", "find_key", "and_then", "map_err", "or_else", "distinct",
+  "sorted", "sorted_by", "enumerate", "zip", "count", "get_or", "merge",
 ];
 
 /* edit distance with a swap counted as one edit, so coutn finds count */
@@ -3972,9 +4764,16 @@ export function lint(src, opts = {}) {
         return;
       }
       case "assign": {
-        if (n.target && n.target.k === "id") writes.add(n.target.name);
+        /* `xs[0] = 1` and `p.x = 1` change the name they start from */
+        for (let root = n.target; root; root = root.obj) if (root.k === "id") writes.add(root.name);
         walk(n.target);
         walk(n.value);
+        return;
+      }
+      case "multiassign": {
+        for (const target of n.targets) for (let root = target; root; root = root.obj) if (root.k === "id") writes.add(root.name);
+        walk(n.targets);
+        walk(n.values);
         return;
       }
       case "id": use(n.name); return;
@@ -4069,6 +4868,9 @@ const fmtSpaceBetween = (prev, next) => {
   /* | is a closure delimiter and a pattern alternative, and < > are either a
      comparison or a type parameter: keep what the author wrote there */
   if (p === "|" || n === "|" || p === "<" || n === "<" || p === ">" || n === ">") return fmtGap(prev, next);
+  if (p === "|>" && n === ".") return true;
+  if (p === "...") return false;
+  if (n === "[" && prev.kind === "KW") return true;
   if (FMT_NO_SPACE_BEFORE.has(n)) return false;
   if (FMT_NO_SPACE_AFTER.has(p)) return false;
   if (FMT_TIGHT.has(p) || FMT_TIGHT.has(n)) return false;
@@ -4087,6 +4889,7 @@ const fmtUnary = (pieces, tk) => {
   const prev = pieces[pieces.length - 1];
   if (!prev) return true;
   if (prev.kind === "KW") return true;
+  if (prev.kind === "IDENT" && prev.value === "by" && pieces.some((x) => x.value === ".." || x.value === "..<")) return true;
   if (prev.value === "," || prev.value === ":") return true;
   if (prev.kind === "OP") return !(prev.value === ")" || prev.value === "]" || prev.value === "}");
   return false;
@@ -4113,28 +4916,48 @@ export function format(src, opts = {}) {
     pieces = [];
   };
 
-  const startLine = (tk) => {
+  /* a comment above the next declaration belongs to it, not to the block that
+     has just ended: the tokens that close the block come after the comment */
+  const widths = [0];
+  const ahead = (at) => {
+    let k = at + 1, closes = false;
+    while (toks[k] && (toks[k].kind === "NEWLINE" || toks[k].kind === "COMMENT" || toks[k].kind === "DEDENT")) {
+      if (toks[k].kind === "DEDENT") closes = true;
+      k++;
+    }
+    return { closes, tk: toks[k] || null };
+  };
+  const isDecl = (tk) => Boolean(tk && tk.kind === "KW" && FMT_TOP_DECL.has(tk.value));
+  const startLine = (tk, at) => {
     lineDepth = depth;
-    const lastBlank = lines.length === 0 || lines[lines.length - 1] === "";
+    let decl = isDecl(tk);
+    if (tk.kind === "COMMENT") {
+      const next = ahead(at);
+      if (next.closes) lineDepth = Math.min(depth, widths.filter((w) => w <= tk.col - 1).length - 1);
+      decl = isDecl(next.tk);
+    }
+    const lastLine = lines.length ? lines[lines.length - 1] : "";
+    const lastBlank = lastLine === "";
     if (blanks >= 2 && !lastBlank) lines.push("");
-    if (blanks === 1 && !lastBlank && depth === 0 && tk.kind === "KW" && FMT_TOP_DECL.has(tk.value)) lines.push("");
+    if (blanks === 1 && !lastBlank && lineDepth === 0 && decl && !lastLine.startsWith("#")) lines.push("");
     blanks = 0;
   };
 
-  for (const tk of toks) {
+  for (let at = 0; at < toks.length; at++) {
+    const tk = toks[at];
     if (tk.kind === "NEWLINE") { flush(); blanks++; continue; }
-    if (tk.kind === "INDENT") { flush(); depth++; continue; }
-    if (tk.kind === "DEDENT") { flush(); depth = Math.max(0, depth - 1); continue; }
+    if (tk.kind === "INDENT") { flush(); depth++; widths.push(Number(tk.value)); continue; }
+    if (tk.kind === "DEDENT") { flush(); depth = Math.max(0, depth - 1); if (widths.length > 1) widths.pop(); continue; }
     if (tk.kind === "EOF") break;
     if (tk.kind === "COMMENT" && String(tk.raw).includes("\n")) {
       flush();
-      startLine(tk);
+      startLine(tk, at);
       const rows = String(tk.raw).split("\n");
       rows.forEach((row, i) => lines.push(i === 0 ? unit.repeat(lineDepth) + row.replace(/\s+$/, "") : row.replace(/\s+$/, "")));
       blanks = 0;
       continue;
     }
-    if (!pieces.length) startLine(tk);
+    if (!pieces.length) startLine(tk, at);
     pieces.push({ kind: tk.kind, value: tk.value, raw: tk.raw === null || tk.raw === undefined ? String(tk.value) : tk.raw, col: tk.col, unary: fmtUnary(pieces, tk) });
   }
   flush();
@@ -4163,4 +4986,4 @@ export function createSession() {
   };
 }
 
-if (typeof window !== "undefined") window.OrcaLang = { run, createSession, formatError, formatErrorHtml, errorReport, explainError, format, tokenize, lint };
+if (typeof window !== "undefined") window.OrcaLang = { VERSION, run, createSession, formatError, formatErrorHtml, errorReport, explainError, format, tokenize, lint };

@@ -2,15 +2,12 @@ WHAT'S NEW IN THIS VERSION
 
 New in this version
 
-• Eleven hands-on tools: IPv6 addresses, checksum, CRC, delay, how a switch learns, retransmission, shortest path, NAT, fragments, access lists and key exchange. Each gives fresh questions, or works through your own numbers step by step.
-• A bigger study desk: timetable, deadlines, average, absence, your own cards and a printable question paper.
-• 86 interactive courses in programming, security and network analysis, each with a certificate.
-• Orca, TabShark's own programming language: write and run it with no internet.
-• Your ambassadors club: events, attendance, votes, news and your certificate.
-• Classes, the weekly contest, the documentation and your own workspace open inside the app.
-• Sign in with GitHub, open a capture from a repository and save one back.
-• The menu is in groups, and the home page starts with your day.
-• Fixes across the analyzer, and one font for all code.
+• Sign in with your phone: the Android app scans a code on the screen, and your fingerprint opens this computer with no password.
+• A My devices page: send any lesson or page to your phone, and go on from where any device stopped.
+• The home page tells you where you stopped on the site or the phone, and opens it with one press.
+• Your lessons keep the same place on the phone, the site and the app.
+• Orca 0.2: more to do with lists and text, big numbers, and a new logo.
+• A mouse pointer in the shape of a shark.
 
 ==================================================
 SHORT DESCRIPTION

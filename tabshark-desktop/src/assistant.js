@@ -209,7 +209,7 @@
       c.hidden = !on; c.textContent = '';
       if (on) {
         c.innerHTML = LOCK; var w = el('div'); w.appendChild(el('b', '', L('Layth is closed until ', 'ليث مقفول لحد الساعة ') + resets())); var k = el('span', 'as-clock', togo()); k.dir = 'ltr'; w.appendChild(k); c.appendChild(w);
-        if (!meter) { var u = btn(L('No limit on Pro', 'برو من غير حد'), 'as-up', function () { plans('pro'); }); c.appendChild(u); }
+        if (!meter && limit < 100) { var u = btn(L('100 a day on Pro', '100 في اليوم مع برو'), 'as-up', function () { plans('pro'); }); c.appendChild(u); }
       }
     }
     if (on && !tick) { var day = Math.floor(Date.now() / 86400000); tick = setInterval(function () {
@@ -234,7 +234,7 @@
     if (meter) { drawMeter(l, t); return; }
     var k = left == null ? limit : left, bar = el('div', 'as-bar' + (k <= limit * .3 ? ' low' : '')), cells = Math.min(limit, 20), on = Math.ceil(k / limit * cells);
     t.appendChild(el('b', '', k ? L(k + ' of ' + limit + ' answers left today', 'باقي ' + k + ' من ' + limit + ' إجابات النهارده') : L('Today\'s answers are used up', 'خلصت إجابات النهارده')));
-    var up = btn(L('No limit on Pro', 'برو من غير حد'), '', function () { plans('pro'); }); up.className = 'as-up'; t.appendChild(up);
+    var up = btn(L('100 a day on Pro', '100 في اليوم مع برو'), '', function () { plans('pro'); }); up.className = 'as-up'; if (limit < 100) t.appendChild(up);
     bar.setAttribute('role', 'img'); bar.setAttribute('aria-label', t.firstChild.textContent);
     for (var i = 0; i < cells; i++) bar.appendChild(el('i', i < on ? 'on' : '')); l.appendChild(bar);
     l.appendChild(el('div', 'as-reset', L('Your ' + limit + ' answers come back at ', 'الـ' + limit + ' إجابات بيرجعوا الساعة ') + resets()));

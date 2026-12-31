@@ -225,7 +225,7 @@
   }
   function printed() {
     return T.page(L('My mistakes', 'كراسة الأخطاء'), '<h1>' + esc(L('My mistakes', 'كراسة الأخطاء')) + '</h1>' + book().map(function (x, i) {
-      return '<h2 dir="auto">' + (i + 1) + '. ' + esc(x.q) + '</h2><p class="sub">' + esc(from(x)) + '</p>' + (x.pre ? '<pre dir="ltr" style="font:12px/1.7 Consolas,monospace;white-space:pre-wrap;border:1px solid #DDD6CA;padding:10px">' + esc(x.pre).replace(/\u0001/g, '<b><u>').replace(/\u0002/g, '</u></b>') + '</pre>' : '') +
+      return '<h2 dir="auto">' + (i + 1) + '. ' + esc(x.q) + '</h2><p class="sub">' + esc(from(x)) + '</p>' + (x.pre ? '<pre dir="ltr" style="font:12px/1.7 TSMono,Consolas,RB,monospace;white-space:pre-wrap;border:1px solid #DDD6CA;padding:10px">' + esc(x.pre).replace(/\u0001/g, '<b><u>').replace(/\u0002/g, '</u></b>') + '</pre>' : '') +
         '<p dir="auto"><b>' + esc(x.right) + '</b></p>' + (x.why && x.why !== x.right ? '<p dir="auto">' + esc(x.why) + '</p>' : ''); }).join(''));
   }
   T.define({ id: 'mistakes', group: 'lab', capture: false, n: ['My mistakes', 'كراسة الأخطاء'], about: ['Every question missed in the drills and quizzes is kept here with its explanation. It comes back until it is answered right on two different days.', 'كل سؤال غلط في التدريبات والاختبارات بيتحفظ هنا بشرحه، وبيرجع لحد ما يتحل صح في يومين مختلفين.'],

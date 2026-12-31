@@ -8,7 +8,7 @@
     P.forEach(function (p, i) {
       var m = p.m || {}, t = m.tcp; if (!t || !m.ipSrc || !m.ipDst) return; var f = t.flags || 0;
       if ((f & 18) === 2) { var k = m.ipSrc + '>' + m.ipDst + ':' + m.dp + '#' + m.sp; if (!O[k]) { O[k] = { src: m.ipSrc, dst: m.ipDst, port: m.dp, n: 0, answered: false, idx: i, no: p.no }; order.push(k); } O[k].n++; }
-      else if ((f & 18) === 18) { var b = m.ipDst + '>' + m.ipSrc + ':' + m.sp + '#' + m.dp; if (O[b]) O[b].answered = true; }
+      else if ((f & 18) === 18 || (f & 4)) { var b = m.ipDst + '>' + m.ipSrc + ':' + m.sp + '#' + m.dp; if (O[b]) O[b].answered = true; } /* a reset is an answer too: refused */
     });
     var G = {}, gk = [];
     order.forEach(function (k) { var o = O[k]; if (o.answered) return; var g = o.src + '>' + o.dst + ':' + o.port; if (!G[g]) { G[g] = { src: o.src, dst: o.dst, port: o.port, n: 0, idx: o.idx, no: o.no }; gk.push(g); } G[g].n += o.n; });
@@ -49,7 +49,7 @@
   window.TabSharkPack16 = T;
   var KIT = window.TabSharkKit; if (!KIT || !window.TabSharkToolbox) return;
   var D = [
-    ['unanswered', 'Unanswered connection attempts', 'محاولات اتصال بلا رد', ['From', 'To', 'Attempts'], 'Hosts that tried to open a connection and never got an answer: a closed port, a firewall drop or a scan.', 'أجهزة حاولت فتح اتصال ولم تتلق رداً: منفذ مغلق أو جدار حماية يتجاهلها أو فحص.', { 'From': 'من', 'To': 'إلى', 'Attempts': 'المحاولات', 'Unanswered targets': 'وجهات بلا رد', 'Every connection attempt got an answer.': 'كل محاولة اتصال حصلت على رد.' }],
+    ['unanswered', 'Unanswered connection attempts', 'محاولات اتصال بلا رد', ['From', 'To', 'Attempts'], 'Hosts that tried to open a connection and never got an answer: a device that is off, a firewall that drops, or a scan. A port that refuses did answer, so it is not listed here.', 'أجهزة حاولت فتح اتصال ولم تتلق رداً: جهاز مغلق أو جدار حماية يتجاهلها أو فحص. المنفذ الذي يرفض قد ردّ، فلا يظهر هنا.', { 'From': 'من', 'To': 'إلى', 'Attempts': 'المحاولات', 'Unanswered targets': 'وجهات بلا رد', 'Every connection attempt got an answer.': 'كل محاولة اتصال حصلت على رد.' }],
     ['pairs', 'Busiest host pairs', 'أكثر أزواج الأجهزة نشاطاً', ['Pair', 'Packets', 'Bytes'], 'The pairs of hosts that exchanged the most bytes, both directions together.', 'أزواج الأجهزة التي تبادلت أكبر عدد من البايتات، في الاتجاهين معاً.', { 'Pair': 'الزوج', 'Packets': 'الحزم', 'Bytes': 'البايتات', 'Host pairs': 'أزواج الأجهزة', 'No IP traffic in this capture.': 'لا توجد حركة IP في هذا الالتقاط.' }],
     ['updown', 'Upload vs download per host', 'الإرسال مقابل الاستقبال لكل جهاز', ['Host', 'Sent (bytes)', 'Received (bytes)', 'Sent / received'], 'How much each host sent compared with what it received. A big ratio can mean uploads or data leaving.', 'كم أرسل كل جهاز مقارنة بما استقبل. النسبة الكبيرة قد تعني رفع بيانات أو خروجها.', { 'Host': 'الجهاز', 'Sent (bytes)': 'المرسل (بايت)', 'Received (bytes)': 'المستلم (بايت)', 'Sent / received': 'المرسل / المستلم', 'Hosts': 'الأجهزة', 'No IP traffic in this capture.': 'لا توجد حركة IP في هذا الالتقاط.' }],
     ['portbytes', 'Traffic per server port', 'الحركة لكل منفذ خادم', ['Port', 'Packets', 'Bytes'], 'Bytes by the lower port of each conversation, usually the service port.', 'البايتات حسب المنفذ الأصغر في كل محادثة، وهو غالباً منفذ الخدمة.', { 'Port': 'المنفذ', 'Packets': 'الحزم', 'Bytes': 'البايتات', 'Ports': 'المنافذ', 'No port traffic in this capture.': 'لا توجد حركة منافذ في هذا الالتقاط.' }],

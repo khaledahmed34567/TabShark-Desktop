@@ -4,12 +4,14 @@
   function keys(o) { return Object.keys(o); }
   var T = {};
   T.hostroles = function (P) {
-    var H = {}, order = [];
+    /* a repeated SYN is the same try, and only an answer (SYN with ACK) is an accepted connection */
+    var H = {}, order = [], seen = {};
     P.forEach(function (p, i) {
       var m = p.m || {}, tc = m.tcp; if (!tc || !m.ipSrc || !m.ipDst) return;
       var f = tc.flags || 0;
-      if (!(f & 2) || (f & 16)) return;
-      [[m.ipSrc, 'c'], [m.ipDst, 's']].forEach(function (x) {
+      if (!(f & 2)) return;
+      var k0 = (f & 16 ? 's' : 'c') + m.ipSrc + ':' + m.sp + '>' + m.ipDst + ':' + m.dp + '|' + tc.seq; if (seen[k0]) return; seen[k0] = 1;
+      [[m.ipSrc, f & 16 ? 's' : 'c']].forEach(function (x) {
         var h = H[x[0]];
         if (!h) { h = H[x[0]] = { a: x[0], c: 0, s: 0, idx: i, no: p.no }; order.push(x[0]); }
         if (x[1] === 'c') h.c++; else h.s++;
@@ -38,7 +40,7 @@
   window.TabSharkPack43 = T;
   var KIT = window.TabSharkKit, TB = window.TabSharkToolbox; if (!KIT || !TB) return;
   var D = [
-    ['hostroles', 'Client or server', 'عميل أم خادم', ['Host', 'Started', 'Accepted', 'Role'], 'Which devices only started connections, which only accepted them, and which did both. A device that suddenly accepts connections is offering something it was not offering before.', 'أي الأجهزة بدأت اتصالات فقط، وأيها قبلتها فقط، وأيها فعل الاثنين. جهاز يبدأ في قبول الاتصالات يعرض شيئاً لم يكن يعرضه من قبل.', { 'Host': 'الجهاز', 'Started': 'بدأ', 'Accepted': 'قبل', 'Role': 'الدور', 'Client': 'عميل', 'Server': 'خادم', 'Both': 'الاثنان', 'Hosts that accepted a connection': 'أجهزة قبلت اتصالاً', 'Hosts seen': 'أجهزة ظهرت', 'No connection attempts in this capture.': 'لا توجد محاولات اتصال في هذا الالتقاط.' }],
+    ['hostroles', 'Client or server', 'عميل أم خادم', ['Device', 'Started', 'Accepted', 'Role'], 'Which devices only started connections, which only accepted them, and which did both. A device that suddenly accepts connections is offering something it was not offering before.', 'أي الأجهزة بدأت اتصالات فقط، وأيها قبلتها فقط، وأيها فعل الاثنين. جهاز يبدأ في قبول الاتصالات يعرض شيئاً لم يكن يعرضه من قبل.', { 'Host': 'الجهاز', 'Started': 'بدأ', 'Accepted': 'قبل', 'Role': 'الدور', 'Client': 'عميل', 'Server': 'خادم', 'Both': 'الاثنان', 'Hosts that accepted a connection': 'أجهزة قبلت اتصالاً', 'Hosts seen': 'أجهزة ظهرت', 'No connection attempts in this capture.': 'لا توجد محاولات اتصال في هذا الالتقاط.' }],
     ['busiestsecond', 'Busiest second per device', 'أزدحم ثانية لكل جهاز', ['Host', 'Busiest second (s)', 'Packets then', 'Packets total'], 'The one second each device sent or received the most, with how many packets landed in it. A single crowded second is usually a transfer starting or a burst of retries.', 'الثانية الواحدة التي أرسل فيها كل جهاز أو استقبل أكثر عدد من الحزم. الثانية المزدحمة وحدها تعني عادة بدء نقل أو دفعة إعادة إرسال.', { 'Host': 'الجهاز', 'Busiest second (s)': 'أزدحم ثانية (ث)', 'Packets then': 'حزم فيها', 'Packets total': 'إجمالي الحزم', 'Capture length (s)': 'طول الالتقاط (ث)', 'Hosts seen': 'أجهزة ظهرت', 'No packets in this capture.': 'لا توجد حزم في هذا الالتقاط.' }]
   ];
   D.forEach(function (d) { KIT.define({ id: 'p43' + d[0], n: d[1], ar: d[2], cols: d[3], desc: d[4], descAr: d[5], tr: d[6], fn: T[d[0]] }); });

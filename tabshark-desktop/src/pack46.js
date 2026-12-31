@@ -113,14 +113,14 @@
   /* How long the sender waited before resending tells you what the network thinks its round trip is:
      a fraction of a second is a fast retransmit, a second or more is a timeout. */
   T.rtotime = function (P) {
-    var first = {}, by = {}, order = [], buckets = [0, 0, 0, 0, 0], n = 0, sum = 0;
+    var first = {}, by = {}, order = [], buckets = [0, 0, 0, 0, 0], n = 0, sum = 0, seen = 0;
     function bucket(d) { return d < 0.2 ? 0 : d < 0.5 ? 1 : d < 1 ? 2 : d < 3 ? 3 : 4; }
     P.forEach(function (p, i) {
       var m = p.m || {}, tc = m.tcp; if (!tc) return;
       if (tc.len === 0) return;
       var key = ep(m, 'ipSrc', 'sp') + '>' + ep(m, 'ipDst', 'dp') + '|' + tc.seq, t = rel(p);
       if (!m.retrans) { if (first[key] === undefined) first[key] = t; return; }
-      var t0 = first[key]; if (t0 === undefined) return;
+      seen++; var t0 = first[key]; if (t0 === undefined) return;
       var d = t - t0; if (d < 0) d = 0;
       var k = conv(m), r = by[k];
       if (!r) { r = by[k] = { k: k, n: 0, tot: 0, worst: 0, first: p.no, idx: i }; order.push(k); }
@@ -136,7 +136,7 @@
         ['Under 0.2 s', buckets[0]], ['0.2 to 0.5 s', buckets[1]], ['0.5 to 1 s', buckets[2]],
         ['1 to 3 s', buckets[3]], ['Over 3 s', buckets[4]],
         ['Average wait (s)', n ? (sum / n).toFixed(2) : '-']],
-      emptyNote: 'No retransmissions in this capture, so there is no wait to measure.'
+      emptyNote: seen ? 'There are retransmissions here, but the first copy of each was lost before the point of capture, so the wait cannot be measured.' : 'No retransmissions in this capture, so there is no wait to measure.'
     };
   };
 
@@ -199,6 +199,7 @@
       { 'Conversation': 'المحادثة', 'Retransmissions': 'إعادات الإرسال', 'Average wait (s)': 'متوسط الانتظار (ث)', 'Longest (s)': 'الأطول (ث)', 'First': 'الأول',
         'Retransmissions measured': 'إعادات إرسال مقاسة', 'Under 0.2 s': 'أقل من 0.2 ث', '0.2 to 0.5 s': 'من 0.2 إلى 0.5 ث', '0.5 to 1 s': 'من 0.5 إلى 1 ث',
         '1 to 3 s': 'من 1 إلى 3 ث', 'Over 3 s': 'أكثر من 3 ث', 'Average wait (s)': 'متوسط الانتظار (ث)',
+        'There are retransmissions here, but the first copy of each was lost before the point of capture, so the wait cannot be measured.': 'توجد إعادات إرسال هنا، لكن النسخة الأولى من كل منها ضاعت قبل نقطة الالتقاط، فلا يمكن قياس الانتظار.',
         'No retransmissions in this capture, so there is no wait to measure.': 'لا توجد إعادات إرسال في هذا الالتقاط، فلا انتظار لقياسه.' }],
     ['portreuse', 'Ports reused within a minute', 'منافذ يُعاد استخدامها خلال دقيقة',
       ['Device and port', 'Reuses', 'Destinations', 'Shortest gap (s)', 'First'],

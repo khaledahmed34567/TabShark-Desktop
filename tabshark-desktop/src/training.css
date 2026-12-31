@@ -51,7 +51,7 @@ html[lang=en] .tr-hero h1{font-family:"RB",sans-serif;font-weight:700;line-heigh
 .tr-rd{padding:24px clamp(20px,4vw,40px) 32px}.tr-rd h2{font-size:29px;line-height:1.35}.tr-rd h3{font-size:19px;margin:26px 0 8px}.tr-rd p{margin:0 0 10px}.tr-rd ul{margin:0;padding-inline-start:22px}.tr-rd li{margin:0 0 6px}
 .tr-meta{color:var(--m);font-size:15px;margin:2px 0 14px!important}
 .tr-f{list-style:none;padding:0!important;display:grid;gap:8px}.tr-f li{margin:0!important;display:flex;gap:12px;align-items:center;flex-wrap:wrap;background:#F1F5FD;border-radius:12px;padding:8px 14px}
-.tr-f code{direction:ltr;unicode-bidi:isolate;background:var(--n);color:#CFE0FF;font:14px/1.5 ui-monospace,Consolas,monospace;border-radius:8px;padding:5px 11px;border:0}
+.tr-f code{direction:ltr;unicode-bidi:isolate;background:var(--n);color:#CFE0FF;font:14px/1.5 TSMono,Consolas,RB,monospace;border-radius:8px;padding:5px 11px;border:0}
 .tr-foot{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px;align-items:center}.tr-foot p{margin:0}
 .tr-save{font-size:14px;color:var(--m);min-height:24px;display:block;margin-top:4px}
 .tr-rules{padding:0!important;list-style:none;display:grid;gap:10px;margin:14px 0!important}.tr-rules li{margin:0;background:#F1F5FD;border-radius:14px;padding:12px 16px}.tr-rules b{display:block}
@@ -64,7 +64,7 @@ html[lang=en] .tr-hero h1{font-family:"RB",sans-serif;font-weight:700;line-heigh
 .tr-err{background:#FFE7ED;color:#8C1737;border-radius:14px;padding:12px 16px;margin:14px 0!important;font-weight:700}
 .tr-win{position:fixed;top:76px;inset-inline-end:20px;width:min(410px,calc(100vw - 24px));height:min(640px,calc(100vh - 96px));z-index:2147481000;background:#fff;border-radius:20px;box-shadow:0 26px 70px rgba(3,8,24,.5);display:flex;flex-direction:column;overflow:hidden;font-size:15px}
 .tr-win.min{height:auto}.tr-win.min .tr-tabs,.tr-win.min .tr-pane,.tr-win.min .tr-send{display:none}
-.tr-hd{background:var(--n);color:#fff;display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:move;touch-action:none;user-select:none}.tr-hd b{flex:1;font-size:15px;line-height:1.35}.tr-hd time{font:700 15px/1 ui-monospace,Consolas,monospace;direction:ltr;background:#1D2A52;border-radius:9px;padding:8px 10px}.tr-hd time.low{background:var(--bad)}
+.tr-hd{background:var(--n);color:#fff;display:flex;align-items:center;gap:10px;padding:10px 14px;cursor:move;touch-action:none;user-select:none}.tr-hd b{flex:1;font-size:15px;line-height:1.35}.tr-hd time{font:700 15px/1 TSMono,Consolas,RB,monospace;direction:ltr;background:#1D2A52;border-radius:9px;padding:8px 10px}.tr-hd time.low{background:var(--bad)}
 .tr-hd video{width:56px;height:42px;object-fit:cover;border-radius:9px;transform:scaleX(-1);background:#000}.tr-hd button{width:34px;height:34px;min-height:0;padding:0;background:#1D2A52;color:#fff;font-size:18px}
 .tr-tabs{display:flex;gap:4px;padding:10px 12px 0}.tr-tabs button{flex:1;min-height:38px;padding:8px;background:transparent;color:var(--m);font-size:14.5px}.tr-tabs [aria-selected=true]{background:#E3EBFB;color:#1B3F9C}
 .tr-pane{flex:1;overflow:auto;padding:14px 16px}.tr-pane[hidden]{display:none}.tr-pane h3{font-size:16px;margin:16px 0 6px}.tr-pane h3:first-child{margin-top:0}.tr-pane p{margin:0 0 8px}.tr-pane ul{margin:0;padding-inline-start:20px}
@@ -84,8 +84,8 @@ html.ts-exam #topbar .actions,html.ts-exam #btn-ai,html.ts-exam #asst,html.ts-ex
 
 /* the contest: every player has the packets, the display filter, the search, the tree and the bytes, and nobody has more */
 html.ts-contest :is(#xbtns,.xbtns,#ts-plan,[data-tool],#btn-summary,#st-summary-open,#btn-findings,#btn-secreport,#btn-report){display:none!important}
-.tr .tr-q input[type=text],.tr-win .tr-q input[type=text]{font:600 16px/1.6 ui-monospace,Consolas,monospace;border:1.5px solid #B9C7E4;border-radius:12px;padding:9px 13px;background:#fff;color:var(--i);width:100%;height:auto;text-align:left}.tr-win .tr-q small{display:block;margin-top:5px;color:var(--m);font-size:13.5px}
+.tr .tr-q input[type=text],.tr-win .tr-q input[type=text]{font:600 16px/1.6 TSMono,Consolas,RB,monospace;border:1.5px solid #B9C7E4;border-radius:12px;padding:9px 13px;background:#fff;color:var(--i);width:100%;height:auto;text-align:left}.tr-win .tr-q small{display:block;margin-top:5px;color:var(--m);font-size:13.5px}
 
 /* an exam of /learn: nothing behind it to look at, so the questions take the whole screen */
 .tr-win.full{inset:0;width:100%;height:100%;border-radius:0;font-size:18px}.tr-win.full .tr-hd{cursor:default;padding:14px max(20px,calc(50% - 430px))}.tr-win.full .tr-hd b{font-size:19px}.tr-win.full .tr-pane{padding:28px max(20px,calc(50% - 430px))}.tr-win.full .tr-q{margin-bottom:34px}.tr-win.full .tr-q legend{font-size:20px;line-height:1.6}.tr-win.full .tr-q label{font-size:17.5px;padding:12px 16px}.tr-win.full .tr-send{padding:14px max(20px,calc(50% - 430px))}
-.tr-q pre{direction:ltr;text-align:left;background:#0B1020;color:#E6EDFF;border-radius:14px;padding:14px 18px;margin:0 0 12px;overflow:auto;font:500 15.5px/1.7 ui-monospace,Consolas,monospace}.tr-q pre code{all:unset}.tr-q legend code,.tr-q label code,.tr-rl code{font:600 .92em ui-monospace,Consolas,monospace;background:#E8EEFB;color:#16307A;border-radius:7px;padding:2px 7px;unicode-bidi:isolate}
+.tr-q pre{direction:ltr;text-align:left;background:#0B1020;color:#E6EDFF;border-radius:14px;padding:14px 18px;margin:0 0 12px;overflow:auto;font:500 15.5px/1.7 TSMono,Consolas,RB,monospace}.tr-q pre code{all:unset}.tr-q legend code,.tr-q label code,.tr-rl code{font:600 .92em TSMono,Consolas,RB,monospace;background:#E8EEFB;color:#16307A;border-radius:7px;padding:2px 7px;unicode-bidi:isolate}

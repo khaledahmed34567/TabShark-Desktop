@@ -451,7 +451,7 @@
      metas get a stack whose first fonts shape Arabic, with the monospace faces behind them. */
   try {
     var st = document.createElement('style');
-    st.textContent = "html.ar #tree .tl, html.ar #tree .tv, html.ar #hex, html.ar #hex-meta, html.ar #list-meta, html.ar #st-main, html.ar #st-field, html[lang=\"ar\"] #tree .tl, html[lang=\"ar\"] #tree .tv, html[lang=\"ar\"] #hex, html[lang=\"ar\"] #hex-meta, html[lang=\"ar\"] #list-meta { font-family: 'Noto Naskh Arabic', 'Segoe UI', 'Tahoma', 'Geeza Pro', ui-monospace, monospace; }";
+    st.textContent = "html.ar #tree .tl, html.ar #tree .tv, html.ar #hex, html.ar #hex-meta, html.ar #list-meta, html.ar #st-main, html.ar #st-field, html[lang=\"ar\"] #tree .tl, html[lang=\"ar\"] #tree .tv, html[lang=\"ar\"] #hex, html[lang=\"ar\"] #hex-meta, html[lang=\"ar\"] #list-meta { font-family: 'Noto Naskh Arabic', 'Segoe UI', 'Tahoma', 'Geeza Pro', TSMono,Consolas,RB,monospace; }";
     document.head.appendChild(st);
   } catch (e) { /* style refused: the words still translate, only the shaping suffers */ }
 

@@ -20,18 +20,20 @@
   var NOISE = { 53: 1, 67: 1, 68: 1, 123: 1, 137: 1, 138: 1, 1900: 1, 5353: 1, 5355: 1, 546: 1, 547: 1 };
   var CLEAR = { 21: 'FTP', 23: 'Telnet', 69: 'TFTP', 110: 'POP3', 143: 'IMAP', 513: 'rlogin', 514: 'rsh' };
   var ODD = { 4444: 'Metasploit default', 5555: 'common backdoor / ADB', 31337: 'classic backdoor', 12345: 'NetBus-style backdoor', 1337: 'hacker "leet" port', 6667: 'IRC (botnet control)', 9001: 'Tor relay', 9050: 'Tor SOCKS' };
+  /* services that ask for a password: many short connections to one of them look like guessing */
+  var LOGIN = { 21: 'FTP', 22: 'SSH', 23: 'Telnet', 445: 'SMB', 3389: 'RDP', 5900: 'VNC' };
   var SEV = { high: 3, medium: 2, low: 1 };
 
   var PROFILES = {
-    normal: { scanPorts: 10, sweepHosts: 10, floodSyn: 100, beaconMin: 6, beaconCv: 0.2, dnsUnique: 20, dnsLabel: 40, exfilBytes: 1048576, resets: 20, bigPing: 3 },
-    strict: { scanPorts: 5, sweepHosts: 5, floodSyn: 40, beaconMin: 4, beaconCv: 0.3, dnsUnique: 10, dnsLabel: 30, exfilBytes: 204800, resets: 10, bigPing: 1 }
+    normal: { scanPorts: 10, sweepHosts: 10, floodSyn: 100, beaconMin: 6, beaconCv: 0.2, dnsUnique: 20, dnsLabel: 40, exfilBytes: 1048576, resets: 20, bigPing: 3, logins: 8 },
+    strict: { scanPorts: 5, sweepHosts: 5, floodSyn: 40, beaconMin: 4, beaconCv: 0.3, dnsUnique: 10, dnsLabel: 30, exfilBytes: 204800, resets: 10, bigPing: 1, logins: 5 }
   };
 
   /* ---------- the checks. Each returns findings: { id, sev, args, pkts, filter } ---------- */
   function analyze(P, mode) {
     var T = PROFILES[mode === 'strict' ? 'strict' : 'normal'], out = [], i, p, m;
     if (!P || !P.length) return { findings: [], score: 0, level: 'none', mode: mode || 'normal', packets: 0 };
-    var scan = {}, sweep = {}, synTo = {}, synack = {}, flows = {}, dnsQ = [], clear = {}, odd = {}, bytes = {}, macs = {}, bigPing = [], rst = {}, oldTls = [];
+    var scan = {}, sweep = {}, synTo = {}, synack = {}, flows = {}, dnsQ = [], clear = {}, odd = {}, bytes = {}, macs = {}, bigPing = [], rst = {}, oldTls = [], guess = {};
     for (i = 0; i < P.length; i++) {
       p = P[i]; m = p.m || {};
       if (syn(m) && m.ipSrc) {
@@ -39,6 +41,7 @@
         s.ports[m.dp] = 1;
         var w = sweep[m.ipSrc] || (sweep[m.ipSrc] = { src: m.ipSrc, dsts: {}, first: p.no }); w.dsts[m.ipDst] = 1;
         var f = synTo[m.ipDst] || (synTo[m.ipDst] = { dst: m.ipDst, n: 0, srcs: {}, first: p.no }); f.n++; f.srcs[m.ipSrc] = 1;
+        if (LOGIN[m.dp]) { var gk = m.ipSrc + '>' + m.ipDst + ':' + m.dp, gs = guess[gk] || (guess[gk] = { src: m.ipSrc, dst: m.ipDst, port: m.dp, name: LOGIN[m.dp], sp: {}, n: 0, first: p.no, a: p.rel_t, b: p.rel_t }); if (!gs.sp[m.sp]) { gs.sp[m.sp] = 1; gs.n++; } gs.b = p.rel_t; }
         var k = m.ipSrc + '|' + m.ipDst + '|' + m.dp + '|tcp';
         (flows[k] || (flows[k] = { src: m.ipSrc, dst: m.ipDst, port: m.dp, proto: 'TCP', t: [], first: p.no })).t.push(p.rel_t);
       } else if (m.tcp && (m.flags & 2) && (m.flags & 16) && m.ipSrc) { synack[m.ipSrc] = (synack[m.ipSrc] || 0) + 1; }
@@ -55,6 +58,7 @@
       }
       if (m.ipSrc && m.ipDst) { var bk = m.ipSrc + '>' + m.ipDst; bytes[bk] = (bytes[bk] || 0) + p.origLen; }
       if (m.ipSrc && m.ethSrc && m.ethSrc !== 'ff:ff:ff:ff:ff:ff' && m.ipv === 4 && isPrivate(m.ipSrc)) { var mc = macs[m.ipSrc] || (macs[m.ipSrc] = { ip: m.ipSrc, m: {}, first: p.no }); mc.m[m.ethSrc] = 1; }
+      if (m.arp && m.arp.spa && m.arp.sha && m.arp.spa !== '0.0.0.0') { var ma = macs[m.arp.spa] || (macs[m.arp.spa] = { ip: m.arp.spa, m: {}, first: p.no }); if (!ma.m[m.arp.sha]) { ma.m[m.arp.sha] = 1; if (Object.keys(ma.m).length > 1) { ma.first = p.no; ma.arp = true; } } }
       if (m.l4 === 'icmp' && p.origLen > 200) bigPing.push(p.no);
       if (m.tcp && (m.flags & 4) && m.ipSrc) { var r = rst[m.ipSrc] || (rst[m.ipSrc] = { ip: m.ipSrc, n: 0, first: p.no }); r.n++; }
       if (/TLSv1\.0|TLSv1\.1|SSLv/i.test((m.info || '') + ' ' + (m.proto || ''))) oldTls.push(p.no);
@@ -90,8 +94,10 @@
       var up = bytes[k], down = bytes[a[1] + '>' + a[0]] || 0;
       if (up >= T.exfilBytes && up > down * 5) { var first = 0; for (var j = 0; j < P.length; j++) if (P[j].m.ipSrc === a[0] && P[j].m.ipDst === a[1]) { first = P[j].no; break; } out.push({ id: 'upload', sev: 'medium', args: { src: a[0], dst: a[1], up: up, down: down }, pkts: [first], filter: 'ip.src == ' + a[0] + ' && ip.dst == ' + a[1] }); }
     });
+    /* one source opening the door of a login service again and again */
+    Object.keys(guess).forEach(function (k) { var g = guess[k]; if (g.n >= T.logins && g.b - g.a <= g.n * 30) out.push({ id: 'guess', sev: 'medium', args: { src: g.src, dst: g.dst, port: g.port, name: g.name, n: g.n }, pkts: [g.first], filter: 'ip.addr == ' + g.src + ' && tcp.port == ' + g.port }); });
     /* one address answering from two MAC addresses */
-    Object.keys(macs).forEach(function (k) { var mc = macs[k], list = Object.keys(mc.m); if (list.length >= 2) out.push({ id: 'twomacs', sev: 'medium', args: { ip: mc.ip, macs: list.join(', ') }, pkts: [mc.first], filter: 'ip.src == ' + mc.ip }); });
+    Object.keys(macs).forEach(function (k) { var mc = macs[k], list = Object.keys(mc.m); if (list.length >= 2) out.push({ id: 'twomacs', sev: 'medium', args: { ip: mc.ip, macs: list.join(', ') }, pkts: [mc.first], filter: mc.arp ? 'arp' : 'ip.src == ' + mc.ip }); });
     if (bigPing.length >= T.bigPing) out.push({ id: 'bigping', sev: 'low', args: { n: bigPing.length }, pkts: [bigPing[0]], filter: 'icmp && frame.len > 200' });
     Object.keys(rst).forEach(function (k) { var r = rst[k]; if (r.n >= T.resets) out.push({ id: 'resets', sev: 'low', args: { ip: r.ip, n: r.n }, pkts: [r.first], filter: 'ip.src == ' + r.ip + ' && tcp.flags.reset' }); });
     if (oldTls.length) out.push({ id: 'oldtls', sev: 'low', args: { n: oldTls.length }, pkts: [oldTls[0]], filter: 'tls.handshake.version < 0x0303' });
@@ -123,6 +129,8 @@
       ar: ['منفذ تستخدمه البرمجيات الخبيثة كثيرًا', function (a) { return 'المنفذ ' + a.port + ' (' + a.why + ') حمل ' + a.n + ' حزمة. هذه إشارة فقط، فبعض الأدوات تستخدمه لأسباب مشروعة.'; }, 'افحص البرنامج الذي فتح الاتصال.'] },
     upload: { en: ['Large upload to the internet', function (a) { return a.src + ' sent ' + kb(a.up) + ' to ' + a.dst + ' and got back only ' + kb(a.down) + '. Backups and cloud sync look like this. So can stolen data.'; }, 'Confirm that the upload was expected.'],
       ar: ['رفع كبير إلى الإنترنت', function (a) { return a.src + ' أرسل ' + kb(a.up) + ' إلى ' + a.dst + ' ولم يستقبل إلا ' + kb(a.down) + '. النسخ الاحتياطي والمزامنة تبدو هكذا، وكذلك البيانات المسروقة.'; }, 'تأكد أن هذا الرفع كان متوقعًا.'] },
+    guess: { en: ['Repeated logins', function (a) { return a.src + ' opened ' + a.n + ' separate connections to ' + a.name + ' (port ' + a.port + ') on ' + a.dst + ' in a short time. Guessing passwords looks like this. So does a script, a backup or a monitoring tool.'; }, 'Read the login log of the target for the same minutes, and check whether any attempt succeeded.'],
+      ar: ['محاولات دخول متكررة', function (a) { return a.src + ' فتح ' + a.n + ' اتصالًا منفصلًا مع ' + a.name + ' (منفذ ' + a.port + ') على ' + a.dst + ' في وقت قصير. تخمين كلمات المرور يبدو هكذا، وكذلك برنامج نصي أو نسخ احتياطي أو أداة مراقبة.'; }, 'اقرأ سجل الدخول على الجهاز المستهدف في نفس الدقائق، وتأكد هل نجحت أي محاولة.'] },
     twomacs: { en: ['One IP, two MAC addresses', function (a) { return a.ip + ' was seen from ' + a.macs + '. This can mean ARP spoofing (a device pretending to be another). A router, a bridge or a VM can cause it too.'; }, 'Compare the MAC addresses with your device list.'],
       ar: ['عنوان IP واحد بعنوانَي MAC', function (a) { return 'ظهر ' + a.ip + ' من ' + a.macs + '. قد يعني انتحال ARP (جهاز يدّعي أنه جهاز آخر). وقد يسببه موجّه أو جسر أو جهاز افتراضي.'; }, 'قارن عناوين MAC بقائمة أجهزتك.'] },
     bigping: { en: ['Large ping packets', function (a) { return a.n + ' ICMP packets are bigger than 200 bytes. A normal ping is about 64. Data can travel inside ICMP.'; }, 'Open the packets and look at the payload.'],

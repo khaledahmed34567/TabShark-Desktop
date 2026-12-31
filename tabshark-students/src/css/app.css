@@ -3,8 +3,10 @@
 @font-face{font-family:Khalaya;src:url(../fonts/Khalaya.woff2);font-display:block}
 @font-face{font-family:RB;src:url(../fonts/RB-Regular.woff2);font-weight:400;font-display:block}
 @font-face{font-family:RB;src:url(../fonts/RB-Bold.woff2);font-weight:700;font-display:block}
+@font-face{font-family:TSMono;src:url(../fonts/tsmono-400.woff2);font-weight:100 500;font-display:block}
+@font-face{font-family:TSMono;src:url(../fonts/tsmono-700.woff2);font-weight:600 900;font-display:block}
 @font-face{font-family:RBar;src:url(../fonts/RB-Bold.woff2);unicode-range:U+0600-06FF}
-:root{color-scheme:light;--paper:#FAF7F2;--card:#fff;--ink:#262335;--soft:#5A5668;--line:#DDD6CA;--blue:#2563EB;--blue2:#1D4FC4;--sky:#8DB6FF;--wash:#E6EEFF;--bad:#B3261E;--good:#12704F;--mono:RBar,Consolas,"Cascadia Mono","DejaVu Sans Mono",monospace;--e:cubic-bezier(.2,.8,.2,1);--b:2px solid var(--ink)}
+:root{color-scheme:light;--paper:#FAF7F2;--card:#fff;--ink:#262335;--soft:#5A5668;--line:#DDD6CA;--blue:#2563EB;--blue2:#1D4FC4;--sky:#8DB6FF;--wash:#E6EEFF;--bad:#B3261E;--good:#12704F;--mono:RBar,TSMono,Consolas,monospace;--code:TSMono,Consolas,RB,monospace;--e:cubic-bezier(.2,.8,.2,1);--b:2px solid var(--ink)}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0;overflow:hidden}
 body{font:400 16px/1.7 RB,"Segoe UI",Tahoma,sans-serif;color:var(--ink);background-color:var(--paper);background-image:linear-gradient(rgba(38,35,53,.055) 1px,transparent 1px),linear-gradient(90deg,rgba(38,35,53,.055) 1px,transparent 1px);background-size:44px 44px;user-select:none;display:grid;grid-template:42px 1fr/auto 1fr}

@@ -39,7 +39,7 @@
   var input = document.getElementById('filter');
   if (!input) return;
   var box = document.createElement('div'); box.setAttribute('role', 'listbox'); box.setAttribute('dir', 'ltr'); box.id = 'filter-suggest';
-  var st = box.style; st.position = 'absolute'; st.zIndex = '60'; st.display = 'none'; st.minWidth = '220px'; st.maxHeight = '260px'; st.overflowY = 'auto'; st.background = 'var(--panel, #2f2c45)'; st.border = '1px solid var(--border, #4a4668)'; st.borderRadius = '8px'; st.padding = '4px'; st.boxShadow = '0 8px 24px rgba(0,0,0,.4)'; st.font = '13px ui-monospace, Menlo, Consolas, monospace'; st.color = 'var(--text, #eee)';
+  var st = box.style; st.position = 'absolute'; st.zIndex = '60'; st.display = 'none'; st.minWidth = '220px'; st.maxHeight = '260px'; st.overflowY = 'auto'; st.background = 'var(--panel, #2f2c45)'; st.border = '1px solid var(--border, #4a4668)'; st.borderRadius = '8px'; st.padding = '4px'; st.boxShadow = '0 8px 24px rgba(0,0,0,.4)'; st.font = '13px TSMono,Consolas,RB,monospace'; st.color = 'var(--text, #eee)';
   document.body.appendChild(box);
   var cur = null, active = 0, items = [];
   function close() { box.style.display = 'none'; items = []; }

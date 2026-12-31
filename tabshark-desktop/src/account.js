@@ -511,7 +511,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   function addCopy(box) {
     if (!document.getElementById('xa-tg-style')) {
       var st = document.createElement('style'); st.id = 'xa-tg-style';
-      st.textContent = '.xtgcode{margin:10px 0;padding:14px 12px;text-align:center;font:700 26px/1.2 ui-monospace,Consolas,monospace;letter-spacing:.22em;color:var(--text,#fff);background:rgba(255,255,255,.06);border:1px dashed var(--accent,#3ddc97);border-radius:12px;-webkit-user-select:text!important;user-select:text!important}.xtgcode[hidden]{display:none}#xa-tg-copy{font-weight:700}';
+      st.textContent = '.xtgcode{margin:10px 0;padding:14px 12px;text-align:center;font:700 26px/1.2 TSMono,Consolas,RB,monospace;letter-spacing:.22em;color:var(--text,#fff);background:rgba(255,255,255,.06);border:1px dashed var(--accent,#3ddc97);border-radius:12px;-webkit-user-select:text!important;user-select:text!important}.xtgcode[hidden]{display:none}#xa-tg-copy{font-weight:700}';
       document.head.appendChild(st);
     }
     var b = document.getElementById('xa-tg-copy');
@@ -2224,6 +2224,8 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
   function askAssistant(b) { return planCall('/v1/app/ai', b, 45000); }
   /* the students' app: where the application stands, and the personal link to its form */
   function student(p, b) { return planCall('/v1/student/' + p, b, 20000); }
+  /* the exams and certificates of the courses, and the ambassadors programme, for the pages of the students' app */
+  function program(p, b) { return /^(?:learn|club(?:\/(?:going|here))?)$/.test(p) ? planCall('/v1/' + p, b, 20000) : Promise.resolve(null); }
   /* one page of a booklet, as an address the page can show; the site checks the plan for each account */
   async function libraryPage(p) {
     var tk = await planToken(); if (!tk) throw fail('Sign in', 'nosession');
@@ -2242,7 +2244,7 @@ function tgHref(v){v=String(v||'').trim();if(!v)return '';if(/^https?:\/\/(t|tel
     if (!res.ok) throw fail('Could not read your plan right now.', String(res.status));
     return res.json();
   }
-  window.TabSharkAccount = { entitlements: entitlements, words: t, student: student, libraryPage: libraryPage, askAssistant: askAssistant, training: training, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: Object.assign(github, { start: githubStart, poll: githubPoll }), hosted: hosted, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
+  window.TabSharkAccount = { entitlements: entitlements, words: t, student: student, program: program, libraryPage: libraryPage, askAssistant: askAssistant, training: training, countCapture: countCapture, sealDigest: sealDigest, appHome: appHome, switchLanguage: switchLanguage, enabled: enabled, session: session, signUp: signUp, signIn: signIn, signOut: signOut, resetPassword: resetPassword, confirmReset: confirmReset, sendVerification: sendVerification, checkVerifyCode: checkVerifyCode, isVerified: isVerified, github: Object.assign(github, { start: githubStart, poll: githubPoll }), hosted: hosted, copy: copyText, upload: upload, download: download, deleteAccount: deleteAccount, syncState: syncState, listDevices: listDevices, removeDevice: removeDevice, buildExport: buildExport, downloadData: downloadData, sendSupport: sendSupport, touchDevice: touchDevice, changePasswordStart: changePasswordStart, changePasswordFinish: changePasswordFinish, deviceTrusted: deviceTrusted, verified: verified, sendDeviceCode: sendDeviceCode, checkDeviceCode: checkDeviceCode, deviceId: deviceId, when: { ago: fmtAgo, at: fmtWhen }, workerCall: function (path, body) { return deviceCall(path, body); }, tg: { call: tgCall, devTok: devTok }, otp: { cleanCode: cleanCode, cdText: cdText, resetIssue: resetIssue }, show: show, localPrefs: localPrefs, cfg: cfg, gate: gate, gateState: gateState, fbToken: function () { return fbIdToken(); }, signUpFull: signUpFull, required: required };
   if (required()) gate().catch(function () { gateLogin(false); }); /* runs at startup */
 })();
 

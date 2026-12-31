@@ -157,6 +157,7 @@
       if (unique >= 15 && avg >= 18 && e >= 3.5) verdict = 'Possible tunnel';
       else if (unique >= 40 && avg >= 12) verdict = 'Unusual';
       else if (r.txt >= 5 && unique >= 10 && avg >= 15) verdict = 'Unusual';
+      else if (unique >= 4 && avg >= 40 && e >= 3.5) verdict = 'Unusual'; /* few of them, but nobody names a server like that */
       r.unique = unique; r.avg = avg; r.ent = e; r.verdict = verdict;
       return r;
     });

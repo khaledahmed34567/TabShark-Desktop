@@ -44,7 +44,9 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - Also a packet builder, the journey of a packet, routing tables, a number race and explaining in your own words
 - Open a capture from GitHub, or save one there
 - A study desk: timetable, deadlines, average, your own cards, a header reader and a TCP connection step by step
-- Seventy-four interactive courses in programming, security and network analysis, each with a certificate
+- Eighty-six interactive courses in programming, security and network analysis, each with a certificate
+- Orca, TabShark's own programming language: an editor, ten problems and errors in plain words, with no internet
+- Your ambassadors club: its events, attendance and forum
 - Classes, the weekly contest and the documentation inside the app
 - Your own workspace: pages, tables, boards and mind maps
 - Booklets to read in the app
@@ -52,7 +54,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - Community and support inside the app
 - Full Arabic and English
 
-**What's new** (leave empty for a first release)**:** A study desk with ten tools: your timetable, deadlines, average, your own review cards, a header reader, a TCP connection step by step, layers against the clock, the lab report, a challenge for two, and your week in a picture. Classes, the weekly contest and the documentation open inside the app, and any TabShark page can open here. Seventy-four courses with certificates, longer security and networking courses, and a goal that lines them up for you.
+**What's new** (leave empty for a first release)**:** Three new pages. Orca: write TabShark's own language and run it with no internet, with ten problems, and errors that tell you what to do. Courses: all 86 on one page with search, your exam results and your certificates. Ambassadors: your club's events, saying you will come, marking that you are there, and the forum. One code font everywhere, and more accurate analyzer tools.
 
 **Search terms:** packet analyzer, pcap, network training, students, networking, TCP/IP, cybersecurity
 
@@ -82,7 +84,9 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - عشر أدوات عملية: امتحان تجريبي، واكتشاف العطل، وجيم الشبكات الفرعية، وتقسيم VLSM، وTCP لفة بلفة، وبناء حزمة، ورحلة الحزمة، واختيار المسار، وسباق الأرقام، وبكلامي أنا
 - فتح ملف التقاط من GitHub أو حفظه عليه
 - عدّة المذاكرة: جدول المحاضرات والواجبات وحاسبة المعدل وبطاقاتك وقارئ الهيدر واتصال TCP خطوة بخطوة
-- 74 دورة تفاعلية في البرمجة والأمن وتحليل الشبكات، وكل دورة بشهادة
+- 86 دورة تفاعلية في البرمجة والأمن وتحليل الشبكات، وكل دورة بشهادة
+- أوركا، لغة البرمجة بتاعة تابشارك: محرر و10 مسائل وشرح للأخطاء بكلام واضح، من غير إنترنت
+- نادي السفراء بتاعك: أحداثه والحضور والمنتدى
 - الفصول والمسابقة الأسبوعية والتوثيق جوه التطبيق
 - مساحتك الخاصة: صفحات وجداول وبوردات وخرايط ذهنية
 - كتيبات بتتقري جوه التطبيق
@@ -90,7 +94,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - المجتمع والدعم من جوه التطبيق
 - عربي وإنجليزي بالكامل
 
-**الجديد** (سيبه فاضي لو أول إصدار)**:** عدّة المذاكرة وفيها 10 أدوات: جدول المحاضرات، والواجبات، وحاسبة المعدل، وبطاقاتك، وقارئ الهيدر، واتصال TCP خطوة بخطوة، وسباق الطبقات، وتقرير المعمل، وتحدّى صاحبك، وأسبوعك في صورة. والفصول والمسابقة والتوثيق بيفتحوا جوه التطبيق، وأي صفحة من تابشارك ممكن تفتح هنا. و74 دورة بشهاداتها، ودورات أمن وشبكات أطول، وهدف بيرتبهم لك.
+**الجديد** (سيبه فاضي لو أول إصدار)**:** 3 صفحات جديدة. أوركا: اكتب لغة تابشارك وشغّلها من غير إنترنت، ومعاها 10 مسائل وأخطاء بتقولك تعمل إيه. الدورات: الـ86 دورة في صفحة واحدة ببحث ونتايج امتحاناتك وشهاداتك. السفراء: أحداث ناديك، وتأكيد إنك هتحضر، وتسجيل حضورك، والمنتدى. وخط واحد للأكواد في كل مكان، وأدوات محلل أدق.
 
 **كلمات البحث:** محلل حزم، شبكات، تدريب شبكات، طلاب، أمن معلومات
 
@@ -108,14 +112,14 @@ Add the test account's email and password in Partner Center only, never in this 
 |---|---|
 | Package | `TabShark-Store.appx` |
 | Identity | `sarmad.eg.TabShark` |
-| Version | 1.11.1.0 |
+| Version | 1.12.0.0 |
 
 Leave the rest of the listing as it is and replace "What's new":
 
-**English:** Classes, the weekly contest, the booklets library and the site settings now open inside the app, from the More menu. Any TabShark page can open in the app from its link. Students get 74 interactive courses with certificates. Layth shows when he is back once the day's share is used. Your workspace has slides, find and replace, and a page for today. Everything is in Arabic and English.
+**English:** Threat hunting now notices repeated logins, and connection health, client or server, and unanswered connections are more accurate. One clear font for code, filters and packet bytes everywhere. Students get 86 interactive courses, with new ones that teach network analysis inside TabShark itself. The certificate has a new text about what was learned. Everything is in Arabic and English.
 
 <div dir="rtl">
 
-**العربية:** الفصول والمسابقة الأسبوعية ومكتبة الكتيبات وإعدادات الموقع بقوا بيفتحوا جوه التطبيق من قايمة «المزيد». وأي صفحة من تابشارك ممكن تفتح في التطبيق من اللينك. وللطلاب والطالبات: 74 دورة تفاعلية بشهاداتها. وليث بيقولك يرجع إمتى لما رصيد اليوم يخلص. ومساحة العمل فيها شرايح وبحث واستبدال وصفحة النهارده. وكل حاجة بالعربي والإنجليزي.
+**العربية:** كشف التهديدات بقى بيلاحظ محاولات الدخول المتكررة، وصحة الاتصال وعميل أم خادم والاتصالات اللي من غير رد بقوا أدق. وخط واحد واضح للأكواد والفلاتر وبايتات الحزم في كل مكان. وللطلاب والطالبات: 86 دورة تفاعلية، منها دورات جديدة بتعلّم تحليل الشبكات جوه تابشارك نفسه. ونص جديد للشهادة عن اللي اتعلمته. وكل حاجة بالعربي والإنجليزي.
 
 </div>

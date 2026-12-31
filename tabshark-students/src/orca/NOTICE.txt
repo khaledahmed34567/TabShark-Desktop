@@ -1,0 +1,2 @@
+Orca Programming Language
+Copyright 2026 Khaled Ahmed

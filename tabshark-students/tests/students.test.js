@@ -32,3 +32,21 @@ test('every tool the practice page opens is a tool of the analyzer, for students
   const p = read('src/js/practice.js'), ids = [...p.matchAll(/^    \['([a-z]+)', '[A-Z0-9 ]+', '/gm)].map((m) => m[1]); assert.equal(ids.length, 19);
   const src = ['pack-student', 'pack-student-lab', 'pack-free', 'pack-github'].map((f) => read('src/engine/' + f + '.js')).join(''); for (const i of ids) assert.ok(src.includes("id: '" + i + "'"), i);
 });
+
+/* ---- Orca, the courses and the ambassadors ---- */
+const O = require('../src/js/orca-data.js');
+test('every Orca program runs, every answer prints what its problem asks, and no start does', async () => {
+  const E = await import('data:text/javascript;base64,' + fs.readFileSync(path.join(R, 'src/orca/lang.js')).toString('base64'));
+  for (const e of O.examples) { const r = E.run(e[3], { maxSteps: 1e6 }); assert.ok(r.ok && r.out.length, e[0]); assert.equal(E.format(e[3]), e[3], e[0]); }
+  for (const t of O.tasks) { assert.equal(E.run(t[5], { maxSteps: 1e6 }).out.join('\n'), t[4], t[0]); const s = E.run(t[3], { maxSteps: 1e6 }); assert.ok(s.ok, t[0]); assert.notEqual(s.out.join('\n'), t[4], t[0]); for (const x of [t[1], t[2]]) assert.ok(x[0] && x[1]); }
+  assert.equal(new Set(O.tasks.map((t) => t[0])).size, O.tasks.length);
+});
+test('the coloured program is the same text, and markup in it is only text', () => {
+  const back = (h) => h.replace(/<i class="[a-z]">|<\/i>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  for (const s of [...O.examples.map((e) => e[3]), 'say "<img src=x onerror=1>" # <b>&\nif a < b', '"open', '']) { assert.equal(back(O.paint(s)), s); assert.doesNotMatch(O.paint(s), /<(?!\/?i\b)/); }
+});
+test('the pages of the courses and the ambassadors open only places the window knows', () => {
+  const w = read('site-window.js'), re = new Function('return ' + /const PLACE_RE = (new RegExp\([\s\S]*?\));/.exec(w)[1].replace("' + ID + '", '[A-Za-z0-9_-]{6,80}').replace("' + ID + '", ''))();
+  for (const p of ['learn', 'learn/orca', 'learn/dsorca/start', 'page/ambassadors/me/events', 'page/ambassadors/apply', 'page/ambassadors/c/my-club/t/p_0123456789abcdef']) assert.match(p, re, p);
+  assert.match(read('src/engine/account.js'), /program: program/);
+});

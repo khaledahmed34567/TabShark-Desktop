@@ -261,7 +261,7 @@
   function sold(min) { return min === 'app2' || min === 'app4' ? 'basic' : min || 'basic'; }
   /* the analyzer's own buttons, and the tool in the list each one belongs to */
   var LOCKS = [['[data-tool="scan"]', 'threats'], ['#btn-findings', 'threats'], ['[data-tool="dnsnames"]', 'dns'], ['[data-tool="sni"]', 'tls'], ['[data-tool="flagseen"]', 'stealth'], ['[data-tool="retrans"]', 'tcpseq'], ['[data-tool="zerowin"]', 'tcpseq'], ['#btn-secreport', 'security'], ['#btn-report', 'pdf'], ['#xb-pdf', 'pdf'],
-    ['#xb-community', 'community'], ['#xb-toolbox', 'toolbox'], ['#xb-filters', 'filters'], ['#xb-time', 'timefmt'], ['#xb-goto', 'goto'], ['#xb-mark', 'mark'], ['#xb-nextmark', 'nextmark'], ['#xb-stats', 'stats'], ['#xb-follow', 'follow'], ['[data-tool="streamplus"]', 'follow'],
+    ['#xb-community', 'community'], ['#xb-toolbox', 'toolbox'], ['#xb-science', 'toolbox'], ['#xb-filters', 'filters'], ['#xb-time', 'timefmt'], ['#xb-goto', 'goto'], ['#xb-mark', 'mark'], ['#xb-nextmark', 'nextmark'], ['#xb-stats', 'stats'], ['#xb-follow', 'follow'], ['[data-tool="streamplus"]', 'follow'],
     ['#xb-csv', 'csv'], ['#xb-pcap', 'pcap'], ['[data-tool="saveview"]', 'pcap'], ['#xb-prob', 'problems'], ['#xb-insights', 'insights']];
   var LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>', TICK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
   var lockCss = null;

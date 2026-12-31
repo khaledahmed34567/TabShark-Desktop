@@ -2,10 +2,11 @@ WHAT'S NEW IN THIS VERSION
 
 New in this version
 
-• An internet speed page: measure your line before an online lecture or an exam.
-• This computer's result beside your phone's, and where the slow part is when they are far apart.
-• Write the speed you pay for and see how much of it arrives.
-• Your last 30 tests in one list, which you can save as a table.
+• The science bench: eight measuring tools inside the analyzer, each with its drawing, its formula and its source.
+• TCP against the theory: SRTT, RTO, and the ceilings of loss and of the window.
+• The time and sequence graph, bursts at every scale, and the narrowest link on the way.
+• Honest waiting times, hidden beats, and the moment something changed.
+• Every tool says when not to trust it, which is what a lab report needs.
 
 ==================================================
 SHORT DESCRIPTION

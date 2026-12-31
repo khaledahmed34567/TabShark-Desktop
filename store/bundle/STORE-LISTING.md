@@ -114,8 +114,8 @@ Add the test account's email and password in Partner Center only, never in this 
 |---|---|
 | Package | `TabShark-Store.appx` |
 | Identity | `sarmad.eg.TabShark` |
-| Version | 1.16.0.0 |
-| Full texts to paste | `tabshark-1.16.0/Arabic.txt` and `tabshark-1.16.0/English.txt` |
+| Version | 1.17.0.0 |
+| Full texts to paste | `tabshark-1.17.0/Arabic.txt` and `tabshark-1.17.0/English.txt` |
 
 Leave the rest of the listing as it is and replace "What's new":
 

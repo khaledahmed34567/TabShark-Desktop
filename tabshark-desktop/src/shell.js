@@ -63,7 +63,7 @@
   plan.addEventListener('click', function () { if (window.TabSharkPages) window.TabSharkPages.open('plans'); });
   bar.appendChild(plan);
   var ORDER = ['btn-open', 'btn-ai', 'xb-saved', 'btn-training', 'btn-space', 'ts-reports', 'btn-clear', 'ts-plan', 'btn-lang', 'xb-theme', 'xb-profile', 'ts-more'];
-  var TOOLS = ['xb-toolbox', 'xb-insights', 'xb-prob', 'xb-stats', 'xb-follow', 'xb-filters', 'xb-goto', 'xb-mark', 'xb-nextmark', 'xb-time', 'xb-csv', 'xb-pcap'];
+  var TOOLS = ['xb-toolbox', 'xb-science', 'xb-insights', 'xb-prob', 'xb-stats', 'xb-follow', 'xb-filters', 'xb-goto', 'xb-mark', 'xb-nextmark', 'xb-time', 'xb-csv', 'xb-pcap'];
 
   /* moves only what is out of place, so running it again on a settled bar changes nothing */
   function place(box, ids) {

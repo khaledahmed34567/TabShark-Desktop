@@ -30,7 +30,7 @@ test('GitHub sign-in: the button is on both forms, the code is shown escaped, an
 });
 test('every tool the practice page opens is a tool of the analyzer, for students or for everyone', () => {
   const p = read('src/js/practice.js'), ids = [...p.matchAll(/^    \['([a-z]+)', '[A-Z0-9 ]+', '/gm)].map((m) => m[1]); assert.equal(ids.length, 31);
-  const src = ['pack-student', 'pack-student-lab', 'pack-free', 'pack-github', 'pack-more', 'pack-student-bench'].map((f) => read('src/engine/' + f + '.js')).join(''); for (const i of ids) assert.ok(src.includes("id: '" + i + "'"), i);
+  const src = ['pack-student', 'pack-student-lab', 'pack-free', 'pack-github', 'pack-more', 'pack-student-bench', 'pack-science'].map((f) => read('src/engine/' + f + '.js')).join(''); for (const i of ids) assert.ok(src.includes("id: '" + i + "'"), i);
 });
 
 /* ---- Orca, the courses and the ambassadors ---- */

@@ -25,6 +25,8 @@
     lab: { need: 'lab', href: '/students', t: ['This tool comes with the student pass', 'الأداة دي بتيجي مع باقة الطلاب'], b: ['See the student pass', 'شوف باقة الطلاب'] },
     pro: { need: 'pro', href: '/pricing?need=pro&from=app', t: ['This tool is on the Pro plan', 'الأداة دي في باقة برو'], b: ['See the Pro plan', 'شوف باقة برو'] },
     git: { need: 'pro', href: '/pricing?need=pro&from=app', t: ['GitHub comes with Pro, the student pass and the company packages', 'GitHub بييجي مع برو وباقة الطلاب وباقات الشركات'], b: ['See the plans', 'شوف الباقات'] },
+    paid: { need: 'basic', href: '/pricing?need=basic&from=app', t: ['This tool comes with every paid plan, from Plus up', 'الأداة دي بتيجي مع كل باقة مدفوعة، من بلس وفوق'], b: ['See the plans', 'شوف الباقات'] },
+    sci: { need: 'pro', href: '/pricing?need=pro&from=app', t: ['This tool comes with Pro and the student pass', 'الأداة دي بتيجي مع برو وباقة الطلاب'], b: ['See the plans', 'شوف الباقات'] },
     team: { need: 'company5', href: '/pricing?need=company5&from=app', t: ['This tool comes with the company packages', 'الأداة دي بتيجي مع باقات الشركات'], b: ['See the company packages', 'شوف باقات الشركات'] }
   };
   function locked(d) {

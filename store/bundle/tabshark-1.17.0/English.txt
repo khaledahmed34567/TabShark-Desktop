@@ -1,11 +1,12 @@
 WHAT'S NEW IN THIS VERSION
 
-New in 1.16.0
+New in 1.17.0
 
-• Internet speed, on your account page: download, upload and ping, and the ping while the line is full.
-• This computer's result beside your phone's, and where the slow part is when they are far apart.
-• Write the speed you pay for and see how much of it arrives.
-• Your last 30 tests in one list, which you can save as a table.
+• The science bench: fourteen measuring tools inside the analyzer, each with its drawing, its formula, its source and its limits.
+• Every paid plan: a scientific reading in one press, honest waiting times, hidden beats, and the moment something changed.
+• Pro and the student plan: TCP against the theory, the time and sequence graph, bursts, and the narrowest link on the way.
+• Pro and companies: whether a change really helped, who gets the line, and how big a link you need.
+• Companies: a control chart, an error budget and a full scientific report.
 
 Your captures are read on your device. A file leaves it only if you choose to save or share it.
 
@@ -40,6 +41,7 @@ Signs of threats, next to MITRE ATT&CK techniques
 Match a threat list, and detection rules for Suricata, Zeek and Sigma
 What limits the speed, and where the time went in each connection
 Compare captures over days
+Science bench: measurements with their formula, their source and how sure they are
 Your filter rewritten for tcpdump and Wireshark
 Reports and PDFs with a QR code to check them
 Open a capture from GitHub, or save one there

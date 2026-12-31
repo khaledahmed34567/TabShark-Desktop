@@ -43,14 +43,16 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - Ten hands-on tools: a mock exam, faults to find, a subnetting gym, a VLSM planner and TCP round by round
 - Also a packet builder, the journey of a packet, routing tables, a number race and explaining in your own words
 - Open a capture from GitHub, or save one there
-- Programming lessons in Java, C# and C++, with exams and a certificate
+- A study desk: timetable, deadlines, average, your own cards, a header reader and a TCP connection step by step
+- Fifty-three interactive courses in programming, security and network analysis, each with a certificate
+- Classes, the weekly contest and the documentation inside the app
 - Your own workspace: pages, tables, boards and mind maps
 - Booklets to read in the app
 - Layth, an assistant for studying networks
 - Community and support inside the app
 - Full Arabic and English
 
-**What's new:** First release.
+**What's new** (leave empty for a first release)**:** A study desk with ten tools: your timetable, deadlines, average, your own review cards, a header reader, a TCP connection step by step, layers against the clock, the lab report, a challenge for two, and your week in a picture. Classes, the weekly contest and the documentation open inside the app, and any TabShark page can open here. Fifty-three courses with certificates.
 
 **Search terms:** packet analyzer, pcap, network training, students, networking, TCP/IP, cybersecurity
 
@@ -79,14 +81,16 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - كراسة أخطاء وجدول مذاكرة للامتحان
 - عشر أدوات عملية: امتحان تجريبي، واكتشاف العطل، وجيم الشبكات الفرعية، وتقسيم VLSM، وTCP لفة بلفة، وبناء حزمة، ورحلة الحزمة، واختيار المسار، وسباق الأرقام، وبكلامي أنا
 - فتح ملف التقاط من GitHub أو حفظه عليه
-- دروس برمجة بـJava وC# وC++، ومعاها امتحانات وشهادة
+- عدّة المذاكرة: جدول المحاضرات والواجبات وحاسبة المعدل وبطاقاتك وقارئ الهيدر واتصال TCP خطوة بخطوة
+- 53 دورة تفاعلية في البرمجة والأمن وتحليل الشبكات، وكل دورة بشهادة
+- الفصول والمسابقة الأسبوعية والتوثيق جوه التطبيق
 - مساحتك الخاصة: صفحات وجداول وبوردات وخرايط ذهنية
 - كتيبات بتتقري جوه التطبيق
 - ليث، مساعد لمذاكرة الشبكات
 - المجتمع والدعم من جوه التطبيق
 - عربي وإنجليزي بالكامل
 
-**الجديد:** أول إصدار.
+**الجديد** (سيبه فاضي لو أول إصدار)**:** عدّة المذاكرة وفيها 10 أدوات: جدول المحاضرات، والواجبات، وحاسبة المعدل، وبطاقاتك، وقارئ الهيدر، واتصال TCP خطوة بخطوة، وسباق الطبقات، وتقرير المعمل، وتحدّى صاحبك، وأسبوعك في صورة. والفصول والمسابقة والتوثيق بيفتحوا جوه التطبيق، وأي صفحة من تابشارك ممكن تفتح هنا. و53 دورة بشهاداتها.
 
 **كلمات البحث:** محلل حزم، شبكات، تدريب شبكات، طلاب، أمن معلومات
 
@@ -104,14 +108,14 @@ Add the test account's email and password in Partner Center only, never in this 
 |---|---|
 | Package | `TabShark-Store.appx` |
 | Identity | `sarmad.eg.TabShark` |
-| Version | 1.10.0.0 |
+| Version | 1.11.0.0 |
 
 Leave the rest of the listing as it is and replace "What's new":
 
-**English:** Your TabShark workspace opens inside the app: pages, tables, boards, calendars and mind maps, with the account you already use. A shared workspace link now asks where to open: in the app or in the browser. Students get the programming lessons with their exams and certificate, and everyone can open the ambassadors page from the More menu. The camera check in training exams is more accurate. Everything is in Arabic and English.
+**English:** Classes, the weekly contest, the booklets library and the site settings now open inside the app, from the More menu. Any TabShark page can open in the app from its link. Students get 53 interactive courses with certificates. Layth shows when he is back once the day's share is used. Your workspace has slides, find and replace, and a page for today. Everything is in Arabic and English.
 
 <div dir="rtl">
 
-**العربية:** مساحة تابشارك بقت جوه التطبيق: صفحات وجداول وبوردات وتقويم وخرايط ذهنية، بنفس حسابك. وأي لينك مساحة بيسألك تفتحه فين: في التطبيق ولا في المتصفح. للطلاب والطالبات: دروس البرمجة بامتحاناتها وشهادتها. وصفحة سفراء تابشارك من قايمة «المزيد». وفحص الكاميرا في امتحانات التدريب بقى أدق. وكل حاجة بالعربي والإنجليزي.
+**العربية:** الفصول والمسابقة الأسبوعية ومكتبة الكتيبات وإعدادات الموقع بقوا بيفتحوا جوه التطبيق من قايمة «المزيد». وأي صفحة من تابشارك ممكن تفتح في التطبيق من اللينك. وللطلاب والطالبات: 53 دورة تفاعلية بشهاداتها. وليث بيقولك يرجع إمتى لما رصيد اليوم يخلص. ومساحة العمل فيها شرايح وبحث واستبدال وصفحة النهارده. وكل حاجة بالعربي والإنجليزي.
 
 </div>

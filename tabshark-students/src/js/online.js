@@ -28,7 +28,8 @@
     id: 'learn', place: 'learn', hidden: function () { return !(S.status && S.status.training); }, name: ['Programming', 'البرمجة'], icon: '<path d="M8 7 3 12l5 5M16 7l5 5-5 5M14 4l-4 16"/>', word: 'CODE',
     small: ['Learn', 'اتعلّم'], big: ['programming', 'البرمجة'], tag: 'One lesson at a time.', open: ['Open the lessons', 'افتح الدروس'],
     lead: ['Lessons explained step by step, with exams and a certificate at the end.', 'دروس بالشرح خطوة خطوة، ومعاها امتحانات وشهادة في الآخر.'],
-    cards: [[['Fifty-three courses', '53 دورة'], ['Languages from Java and Orca to Go, React and SQL, object-oriented programming and data structures, security and packet analysis.', 'لغات البرمجة من Java وOrca لحد Go وReact وSQL، والـOOP وهياكل البيانات، والأمن وتحليل الشبكات.']],
+    cards: [[['Seventy-four courses', '74 دورة'], ['From Python, Java, TypeScript and Orca to Go, Rust and SQL, object-oriented programming and data structures, and long security and networking courses.', 'من Python وJava وTypeScript وOrca لحد Go وRust وSQL، والـOOP وهياكل البيانات، ودورات طويلة في الأمن والشبكات.']],
+      [['Your goal', 'هدفك'], ['Choose a goal and the courses line up for it, with a ten-question review and a strip of the days you studied.', 'اختار هدف والدورات بتترتب عليه، ومعاها مراجعة بعشر أسئلة وشريط بالأيام اللي ذاكرت فيها.']],
       [['A certificate', 'الشهادة'], ['Each course ends with one that has a code anybody can check, a PDF, and a picture for LinkedIn.', 'كل دورة آخرها شهادة بكود أي حد يتأكد منه، وPDF، وصورة للينكدإن.']],
       [['The exam', 'الامتحان'], ['It opens here with the camera, like the training files. The app takes the picture of the screen by itself.', 'بيفتح هنا بالكاميرا زي ملفات التدريب، والتطبيق بياخد صورة الشاشة لوحده.']]]
   });
@@ -37,6 +38,7 @@
     small: ['Your', 'مساحتك'], big: ['workspace', 'في تابشارك'], tag: 'Pages, tables and boards.', open: ['Open the workspace', 'افتح المساحة'],
     lead: ['Pages inside pages, tables, boards, calendars and mind maps. Share any page with a link.', 'صفحات جوه صفحات، وجداول وبوردات وتقويم وخرايط ذهنية. وشارك أي صفحة بلينك.'],
     cards: [[['The same everywhere', 'نفسها في كل مكان'], ['What you write here is on workspace.tabshark.cv too, with the same account.', 'اللي بتكتبه هنا موجود على workspace.tabshark.cv بنفس الحساب.']],
+      [['Tools for studying', 'أدوات للمذاكرة'], ['Flashcards out of your own lines, a calendar of your tasks, a subnet calculator, and the page read aloud.', 'كروت مراجعة من سطورك، وتقويم لمهامك، وحاسبة شبكات، وقراية الصفحة بصوت.']],
       [['Links open here', 'اللينكات بتفتح هنا'], ['A shared workspace link offers to open in this app or stay in the browser. You choose.', 'أي لينك مساحة بيعرض عليك تفتحه في التطبيق أو تكمّل في المتصفح. انت اللي بتختار.']]]
   });
   page({

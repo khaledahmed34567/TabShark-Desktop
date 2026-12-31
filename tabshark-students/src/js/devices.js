@@ -9,6 +9,13 @@
       S.words(el); K.panel(S.$('[data-link]', el));
     }
   });
+  S.page({
+    id: 'speed', name: ['Internet speed', 'سرعة النت'], icon: '<path d="M4.500 18a9 9 0 1 1 15 0M12 14l4.500-5"/><circle cx="12" cy="14" r="1.300"/>',
+    draw: function (el) {
+      el.innerHTML = S.head(S.track('speed'), 'SPEED', L('How fast', 'خطك سريع'), L('is your line?', 'قد إيه؟'), 'Know it before the lecture.', L('Measure before an online lecture or an exam, and see beside it what your phone got. Your account keeps only the last speed of each device.', 'قيسها قبل محاضرة أونلاين أو امتحان، وشوف جنبها موبايلك وصل لكام. حسابك بيحفظ آخر سرعة لكل جهاز بس.')) + '<section class="card" data-in><div data-sp></div></section>';
+      S.words(el); K.speed(S.$('[data-sp]', el));
+    }
+  });
   /* what the week holds, from the classes, the club and the contest, on the first page */
   S.weekOf = function (el) { K.dates().then(function (l) { var p = l.length && el.isConnected && !S.$('.coming', el) && S.$('.today', el); if (!p) return; var d = document.createElement('section'); d.className = 'card coming'; d.innerHTML = '<h2>' + L('Coming this week', 'جاي الأسبوع ده') + '</h2><ul>' + l.map(function (r, i) { var x = K.dated(r); return '<li><button type="button" data-w="' + i + '"><b dir="auto">' + S.esc(x.title) + '</b><span>' + S.esc(x.sub) + '</span></button></li>'; }).join('') + '</ul>'; S.$$('[data-w]', d).forEach(function (b) { b.onclick = function () { K.open(l[+b.dataset.w].url); }; }); p.insertAdjacentElement('afterend', d); }); };
   /* the first page says where another device stopped, when it did within three days */

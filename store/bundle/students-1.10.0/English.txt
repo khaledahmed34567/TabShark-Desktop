@@ -2,11 +2,10 @@ WHAT'S NEW IN THIS VERSION
 
 New in this version
 
-• A box between your devices: notes, photos and files between your phone and this app. They are sealed on your device, and only your own devices open them.
-• A capture that arrives from the phone opens in the analyzer with one press.
-• What arrives while you are away waits in a corner of the screen when you come back.
-• The home page shows what is coming this week: homework, your club's events and when the contest closes.
-• All your devices in one list, and a way to remove any of them.
+• An internet speed page: measure your line before an online lecture or an exam.
+• This computer's result beside your phone's, and where the slow part is when they are far apart.
+• Write the speed you pay for and see how much of it arrives.
+• Your last 30 tests in one list, which you can save as a table.
 
 ==================================================
 SHORT DESCRIPTION

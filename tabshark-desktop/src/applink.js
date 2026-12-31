@@ -78,7 +78,9 @@
   }
   /* "send to my phone" in the menu of the window that shows the site's pages */
   if (B && B.onSiteSend) B.onSiteSend(function (o) { return call({ send: { u: String(o && o.u || ''), t: String(o && o.t || '') } }).then(function (k) { return k && k.ok ? L('Sent. Open the app on your phone.', 'اتبعت. افتح التطبيق على موبايلك.') : k && k.error === 'not_ours' ? L('This page carries something private, so it is not sent.', 'الصفحة دي فيها حاجة خاصة، فمبتتبعتش.') : L('Not sent. Check the connection.', 'متبعتتش. اتأكد من النت.'); }); });
-  window.TabSharkAppLink = { dates: dates, dated: dated, door: door, panel: panel, call: call, open: open, place: place, icon: PHONE, stop: function () { run++; }, label: function () { return L('Sign in with the phone app', 'ادخل بتطبيق الموبايل'); } };
+  /* the speed of this computer's line, beside what the phone measured */
+  function speed(el) { window.TabSharkSpeedPanel(el, { app: NAME, base: acc().speedBase, ar: ar, ticket: function () { return acc().speedTicket(); }, link: call }); }
+  window.TabSharkAppLink = { speed: speed, dates: dates, dated: dated, door: door, panel: panel, call: call, open: open, place: place, icon: PHONE, stop: function () { run++; }, label: function () { return L('Sign in with the phone app', 'ادخل بتطبيق الموبايل'); } };
   /* once a day the list learns that this app is here */
   if (!framed) setTimeout(function () { try { if (!acc() || !acc().session || !acc().session()) return; var k = 'ts.link.hi', d = new Date().toISOString().slice(0, 10); if (localStorage.getItem(k) === d) return; call({}).then(function (j) { if (j && j.ok) localStorage.setItem(k, d); }); } catch (e) { /* later then */ } }, 9000);
 })();

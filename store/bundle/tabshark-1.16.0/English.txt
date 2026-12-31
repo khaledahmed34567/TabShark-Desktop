@@ -1,13 +1,11 @@
 WHAT'S NEW IN THIS VERSION
 
-New in 1.15.0
+New in 1.16.0
 
-• A box between your devices: notes, photos and files between your phone, your browser and this computer. They are sealed on your device, and only your own devices open them.
-• A capture shared from your phone opens in the analyzer with one press.
-• Send the capture that is open now to your other devices.
-• What arrives while the app is in the background is shown in a corner when you come back.
-• Your week in one place: homework, club events and when the contest closes.
-• A list of the devices that can open the box, and a way to remove any of them.
+• Internet speed, on your account page: download, upload and ping, and the ping while the line is full.
+• This computer's result beside your phone's, and where the slow part is when they are far apart.
+• Write the speed you pay for and see how much of it arrives.
+• Your last 30 tests in one list, which you can save as a table.
 
 Your captures are read on your device. A file leaves it only if you choose to save or share it.
 

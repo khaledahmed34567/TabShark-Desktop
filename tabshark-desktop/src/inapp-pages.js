@@ -410,7 +410,7 @@
       '<div id="xp-usage-wrap"></div>' +
       '<dl class="xpage-kv"><dt>' + esc(t('This device')) + '</dt><dd dir="ltr">' + esc(st.device || '-') + '</dd></dl>' +
       '<div class="xrow">' +
-      (window.TabSharkAppLink ? '<button class="btn" type="button" data-xp="link">' + esc(L('My phone and devices', 'موبايلي وأجهزتي')) + '</button>' : '') +
+      (window.TabSharkAppLink ? '<button class="btn" type="button" data-xp="link">' + esc(L('My phone and devices', 'موبايلي وأجهزتي')) + '</button><button class="btn" type="button" data-xp="speed">' + esc(L('Internet speed', 'سرعة النت')) + '</button>' : '') +
       toolButtons() +
       (window.TabSharkPlansPage ? '<button class="btn ghost" type="button" data-xp="plans">' + esc(t('Compare the plans')) + '</button>' : '') +
       (st.verified === false ? '<button class="btn" type="button" data-xp="verify">' + esc(t('Send verification email')) + '</button>' : '') +
@@ -485,6 +485,7 @@
     var body = document.getElementById('xp-body');
     if (!cur || !body) return;
     if (cur.kind === 'link') { if (body.firstChild) return; body.innerHTML = '<h2 id="xp-title">' + esc(L('My phone and devices', 'موبايلي وأجهزتي')) + '</h2><p class="xnote">' + esc(L('Notes, photos and files between your phone and this computer. They are sealed here and only your devices open them. A capture leaves this computer only when you send it.', 'ملاحظات وصور وملفات بين موبايلك والكمبيوتر ده. بتتقفل هنا وأجهزتك بس اللي بتفتحها. وملف الالتقاط مبيخرجش من الكمبيوتر إلا لو انت بعته.')) + '</p><div id="xp-link"></div>'; window.TabSharkAppLink.panel(document.getElementById('xp-link')); return; }
+    if (cur.kind === 'speed') { if (body.firstChild) return; body.innerHTML = '<h2 id="xp-title">' + esc(L('How fast is this line?', 'خطك سريع قد إيه؟')) + '</h2><p class="xnote">' + esc(L('Measured from this computer, beside the last result of your phone. Your account keeps only the last speed of each device.', 'بتتقاس من الكمبيوتر ده، وجنبها آخر نتيجة لموبايلك. حسابك بيحفظ آخر سرعة لكل جهاز بس.')) + '</p><div id="xp-speed"></div>'; window.TabSharkAppLink.speed(document.getElementById('xp-speed')); return; }
     body.innerHTML = cur.kind === 'features' ? featuresHTML() : cur.kind === 'support' ? supportHTML() : cur.kind === 'plans' ? window.TabSharkPlansPage.html() : accountHTML();
     if (cur.kind === 'account' && state().signed) paintTg();
   }
@@ -530,7 +531,7 @@
     el.setAttribute('aria-modal', 'true');
     el.setAttribute('tabindex', '-1');
     el.innerHTML = '<div class="xpage-card"><button class="xpage-x" type="button" data-xp="close" aria-label="' + esc(t('Close')) + '">&#10005;</button><div id="xp-body"></div></div>';
-    cur = { kind: kind === 'features' ? 'features' : kind === 'support' ? 'support' : kind === 'plans' && window.TabSharkPlansPage ? 'plans' : kind === 'link' && window.TabSharkAppLink ? 'link' : 'account' };
+    cur = { kind: kind === 'features' ? 'features' : kind === 'support' ? 'support' : kind === 'plans' && window.TabSharkPlansPage ? 'plans' : (kind === 'link' || kind === 'speed') && window.TabSharkAppLink ? kind : 'account' };
     el.setAttribute('data-kind', cur.kind);
     document.body.appendChild(el);
     /* The handlers go on before anything is drawn: a throw inside render(), askVerified() or tgLoad()
@@ -556,7 +557,7 @@
         try { if (window.TabSharkToolbox && window.TabSharkToolbox.open) window.TabSharkToolbox.open(toolId); } catch (x) { /* none */ }
         return;
       }
-      if (a === 'features' || a === 'account' || a === 'plans' || a === 'link') { open(a); return; }
+      if (a === 'features' || a === 'account' || a === 'plans' || a === 'link' || a === 'speed') { open(a); return; }
       if (a === 'signin') { close(); try { A.show(); } catch (x) { /* none */ } return; }
       /* Signing out from this page must land on the sign-in screen, exactly like the account panel:
          closing the page and clearing the session alone left the app open with nobody signed in. */

@@ -4,7 +4,14 @@
   'use strict';
   var S = window.S, L = S.L, K = window.TabSharkStudy, DAY = 86400000, keys = null;
   var tabs = [['quiz', ['Quizzes', 'اختبارات']], ['cards', ['Cards', 'بطاقات']], ['filters', ['Filters', 'فلاتر']], ['shop', ['Workshop', 'الورشة']], ['tools', ['On a capture', 'على ملف']]];
-  function due(deck) { var b = S.get('box', {}), now = Date.now(); return K.cards.map(function (c, i) { return i; }).filter(function (i) { return (!deck || K.cards[i][0] === deck) && (!b[i] || b[i][1] <= now); }); }
+  /* the cards are the account's own, the same on the phone, the site and TabShark (engine/review-kit.js). What this app kept
+     by itself before is moved there once: the first fifty cards have the same numbers. */
+  var C = window.TabSharkCards, shown = null;
+  function deck() {
+    var t = window.TabSharkAppLink.deck(), old = S.get('box', null);
+    if (old && !S.get('boxed', 0)) { var c = {}; Object.keys(old).forEach(function (i) { var b = old[i]; if (b && b.length === 2 && C.cards[i] && i < 50) c[i] = [b[0], b[1] ? Math.min(Date.now(), b[1] - C.boxes[b[0]] * DAY + 3 * 3600000) : Date.now() - DAY]; }); t.merge({ card: c }); S.set('boxed', 1); }
+    return t;
+  }
   var score = function (t) { var s = S.get('score', {})[t]; return s ? S.n(Math.round(s[0] / s[1] * 100) + '%') : L('New', 'جديد'); };
   /* a question missed here joins the same notebook the analyzer's drills write to (miss() in plan-tools.js) */
   function miss(q) {
@@ -52,7 +59,7 @@
     ['github', 'GITHUB', 'GitHub', 'GitHub', 'Open a capture from your repositories, or save one there', 'فتح ملف من مستودعاتك أو حفظه فيها'],
     ['netexplain', 'NETWORK', 'Explain my network', 'شرح شبكتي', 'Paste ipconfig, ping or tracert and read it in plain words', 'ناتج ipconfig أو ping أو tracert بكلام بسيط']
   ];
-  S.practiceTools = SHOP.concat(TOOLS); S.cardsDue = function () { return due().length; };
+  S.practiceTools = SHOP.concat(TOOLS); S.cardsDue = function () { var t = deck(); return t.due().length || Math.max(0, Math.min(t.goal() - t.today(), t.fresh().length)); };
   function draw(el, tab) {
     el.innerHTML = S.head(S.track('practice'), 'SYN', L('A few minutes', 'كام دقيقة'), L('of practice', 'تدريب'), 'Small steps, every day.', L('Every question explains its answer, right or wrong.', 'كل سؤال بيشرح إجابته، صح أو غلط.')) +
       '<div class="tabs" role="tablist" data-in>' + tabs.map(function (t) { return '<button type="button" role="tab" aria-selected="' + (t[0] === tab) + '" data-tab="' + t[0] + '">' + S.T(t[1]) + '</button>'; }).join('') + '</div><div id="pane"></div>';
@@ -66,10 +73,8 @@
         Object.keys(K.topics).map(function (t) { return '<button class="tile" type="button" data-q="' + t + '" data-in><span class="track">' + score(t) + '</span><b>' + S.T(K.topics[t]) + '</b><span>' + L('Ten questions', 'عشر أسئلة') + '</span></button>'; }).join('') + '</div>';
       S.$$('[data-q]', p).forEach(function (b) { b.onclick = function () { quiz(b.dataset.q); }; });
     } else if (tab === 'cards') {
-      var n = due().length;
-      p.innerHTML = '<section class="card dark" data-in><span class="track">' + L('DUE', 'عليك دلوقتي') + '</span><h2>' + S.count(n, 'card', 'cards', 'بطاقة واحدة', 'بطاقتين', 'بطاقات', 'بطاقة') + '</h2><p>' + L('A card you know comes back after 1, 3, 7, 16, then 35 days. One you missed comes back now.', 'البطاقة اللي تعرفها بترجع بعد يوم، وبعدها 3 و7 و16 و35 يوم. واللي نسيتها بترجع دلوقتي.') + '</p>' + (n ? '<button class="btn blue" type="button" data-d="">' + L('Review twenty', 'راجع عشرين') + '</button>' : '') + '</section><div class="tiles">' +
-        Object.keys(K.decks).map(function (d) { var all = K.cards.filter(function (c) { return c[0] === d; }).length, m = due(d).length; return '<button class="tile" type="button" data-d="' + d + '" data-in' + (m ? '' : ' disabled') + '><span class="track">' + S.n(m + '/' + all) + '</span><b>' + S.T(K.decks[d]) + '</b><span>' + (m ? L('Review', 'راجع') : L('Nothing due', 'مفيش عليك حاجة')) + '</span></button>'; }).join('') + '</div>';
-      S.$$('[data-d]', p).forEach(function (b) { b.onclick = function () { cards(b.dataset.d); }; });
+      deck(); p.innerHTML = '<section class="card rvs" data-in><div></div></section>';
+      shown = window.TabSharkAppLink.review(S.$('.rvs div', p), { turned: function (ok) { if (ok) S.log('cards'); } });
     } else if (tab === 'tools' || tab === 'shop') {
       p.innerHTML = '<div class="tiles">' + (tab === 'shop' ? SHOP : TOOLS).map(function (t) { return '<button class="tile" type="button" data-k="' + t[0] + '" data-in><span class="track">' + t[1] + '</span><b>' + L(t[2], t[3]) + '</b><span>' + L(t[4], t[5]) + '</span></button>'; }).join('') + '</div>';
       S.$$('[data-k]', p).forEach(function (b) { b.onclick = function () { S.used('tool', b.dataset.k); S.tool(b.dataset.k); }; });
@@ -79,7 +84,7 @@
     }
     S.enter(p);
   }
-  function stop() { if (keys) document.removeEventListener('keydown', keys); keys = null; }
+  function stop() { if (shown) shown.stop(); shown = null; if (keys) document.removeEventListener('keydown', keys); keys = null; }
   function hot(fn) { stop(); keys = function (e) { if (e.target.closest && e.target.closest('input,textarea,.dlg')) return; if (e.ctrlKey || e.altKey || e.metaKey) return; fn(e); }; document.addEventListener('keydown', keys); }
 
   function quiz(topic) {
@@ -106,21 +111,5 @@
     }
   }
   K.topics.all = ['Mixed', 'من كله'];
-  function cards(deck) {
-    var q = due(deck || null).sort(function () { return Math.random() - .5; }).slice(0, 20), total = q.length, el = S.$('#view'), n = 0;
-    (function show() {
-      if (!q.length) {
-        stop(); el.innerHTML = '<div class="run"><section class="card dark result" data-in><span class="track">DONE</span><div class="huge"><b data-to="' + n + '">0</b></div><h2>' + L('cards reviewed', 'بطاقة اتراجعت') + '</h2><button class="btn blue" type="button" data-b>' + L('Back to cards', 'ارجع للبطاقات') + '</button></section></div>'; S.numbers(el); S.enter(el);
-        S.$('[data-b]', el).onclick = function () { S.go('practice', 'cards'); }; return;
-      }
-      var i = q[0], c = K.cards[i], open = false;
-      el.innerHTML = '<div class="run"><div class="run-h"><button class="btn sm" type="button" data-x>' + L('Leave', 'خروج') + '</button><div class="bar"><i style="width:' + (total - q.length) / total * 100 + '%"></i></div><span>' + L('Left: ', 'فاضل: ') + S.n(q.length) + '</span></div><button class="flip" type="button" data-in aria-live="polite"><span class="side face-a"><span class="track">' + S.T(K.decks[c[0]]) + '</span><b>' + S.esc(S.ar ? c[2] : c[1]) + '</b><small>' + L('Space to turn it over', 'مسافة علشان تقلبها') + '</small></span><span class="side face-b" aria-hidden="true"><span class="track">' + S.T(K.decks[c[0]]) + '</span><b>' + S.esc(S.ar ? c[4] : c[3]) + '</b></span></button><div class="row rate" hidden><button class="btn" type="button" data-r="0">' + L('Missed it', 'نسيتها') + ' <kbd>1</kbd></button><button class="btn blue" type="button" data-r="1">' + L('Knew it', 'عارفها') + ' <kbd>2</kbd></button></div></div>';
-      S.enter(el); var f = S.$('.flip', el), r = S.$('.rate', el); f.focus({ preventScroll: true }); S.$('[data-x]', el).onclick = function () { S.go('practice', 'cards'); };
-      function turn() { open = !open; f.classList.toggle('over', open); S.$('.face-a', f).setAttribute('aria-hidden', open); S.$('.face-b', f).setAttribute('aria-hidden', !open); if (open) r.hidden = false; }
-      function rate(ok) { if (r.hidden) return; var b = S.get('box', {}), at = ok ? Math.min(5, (b[i] ? b[i][0] : 0) + 1) : 0; b[i] = [at, ok ? Date.now() + K.boxes[at] * DAY - 3 * 3600000 : 0]; S.set('box', b); q.shift(); if (!ok) q.push(i); else { n++; S.log('cards'); } show(); }
-      f.onclick = turn; S.$$('[data-r]', r).forEach(function (b) { b.onclick = function () { rate(b.dataset.r === '1'); }; });
-      hot(function (e) { if (e.key === ' ' && document.activeElement !== f) { e.preventDefault(); turn(); } if (e.key === '1') rate(false); if (e.key === '2') rate(true); });
-    })();
-  }
   S.page({ id: 'practice', name: ['Practice', 'تدرّب'], icon: '<path d="M4 5h16v14H4zM8 9h8M8 13h5"/>', leave: stop, draw: function (el, arg) { if (arg === 'day') { stop(); return quiz('day'); } draw(el, arg || 'quiz'); } });
 })();

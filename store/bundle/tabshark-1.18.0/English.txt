@@ -1,14 +1,15 @@
 WHAT'S NEW IN THIS VERSION
 
-New in 1.17.0
+New in 1.18.0
 
-• The science bench: fourteen measuring tools inside the analyzer, each with its drawing, its formula, its source and its limits.
-• Every paid plan: a scientific reading in one press, honest waiting times, hidden beats, and the moment something changed.
-• Pro and the student plan: TCP against the theory, the time and sequence graph, bursts, and the narrowest link on the way.
-• Pro and companies: whether a change really helped, who gets the line, and how big a link you need.
-• Companies: a control chart, an error budget and a full scientific report.
+• Review cards: 98 cards on networking, security and programming. A card you know comes back after 1 day, then 3, 7, 16 and 35. One you forgot comes back at once.
+• One review on every device: the same cards, the same week and the same days in a row in the app, on the website and in TabShark for Android.
+• Names instead of addresses: your phone sends the names you gave to the devices on your network, and the packet list shows each name beside its address.
+• Send a capture's summary to your phone. You read it and change it before it is sent, and the capture itself stays on your computer.
+• Keep a lesson or a page for later and find it on all your devices.
+• Fixed: homework and club dates now show in your week.
 
-Your captures are read on your device. A file leaves it only if you choose to save or share it.
+Review, names and sending between devices come with a plan of your own or the student plan.
 
 ==================================================
 SHORT DESCRIPTION

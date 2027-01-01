@@ -27,6 +27,10 @@
     return n;
   };
 
+  /* the name of one address, for the packet list: read again at most once a second */
+  var seen = null, when = 0;
+  T.name = function (ip) { var n = Date.now(); if (!seen || n - when > 1000 || n < when) { seen = T.load(); when = n; } return Object.prototype.hasOwnProperty.call(seen, ip) ? String(seen[ip]) : ''; };
+
   /* the addresses in this capture, busiest first, each with the name the reader gave it */
   T.hosts = function (packets, dissect, labels) {
     var count = {}, i;

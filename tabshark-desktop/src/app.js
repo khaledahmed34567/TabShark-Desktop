@@ -2934,6 +2934,8 @@
   function tProto(s) { return dictWord('proto', s); }
   function tInfo(s) { return dictWord('info', s); }
 
+  /* an address the reader named shows its name first; the address stays beside it and in the tip */
+  const named = (a) => { const N = window.TabSharkPack60, n = a && N && N.name ? N.name(a) : ''; return n ? '<b class="dn" dir="auto">' + esc(n) + '</b> ' + esc(a) : esc(a); };
   function renderRows() {
     rafPending = false;
     const n = state.view.length;
@@ -2949,7 +2951,7 @@
       const d = anim ? ' --d:' + Math.min(420, (vi - first) * 16) + 'ms;' : '';
       html += '<div class="' + cls + '" role="row" aria-label="' + esc(rowLabel(p)) + '" aria-selected="' + (idx === state.sel ? 'true' : 'false') + '" data-v="' + vi + '" style="top:' + vi * ROW + 'px;' + d + '">' +
         '<div class="c-no">' + p.no + '</div><div class="c-time">' + timeCell(p) + '</div>' +
-        '<div class="c-src" title="' + esc(m.src) + '">' + esc(m.src) + '</div><div class="c-dst" title="' + esc(m.dst) + '">' + esc(m.dst) + '</div>' +
+        '<div class="c-src" title="' + esc(m.src) + '">' + named(m.src) + '</div><div class="c-dst" title="' + esc(m.dst) + '">' + named(m.dst) + '</div>' +
         '<div><span class="badge b-' + st.cls + '">' + icon(st.icon) + esc(tProto(m.proto)) + '</span></div>' +
         '<div class="c-len">' + p.origLen + '</div>' +
         '<div class="c-info" title="' + esc(tInfo(m.info)) + '">' + (m.error ? icon('alert', 'eic') : '') + esc(tInfo(m.info)) + '</div></div>';

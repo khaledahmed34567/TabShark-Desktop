@@ -166,6 +166,7 @@ img { -webkit-user-drag: none; user-drag: none; }
 .phead { position: sticky; top: 0; z-index: 3; height: 28px; min-width: 1010px; background: var(--surface); border-bottom: 1px solid var(--border); color: var(--text-2); font-size: 12px; font-weight: 700; }
 .phead > div, .row > div { padding: 0 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vrows { position: relative; min-width: 1010px; }
+.row .dn { font-family: var(--ui); font-weight: 700; font-size: 13px; }
 .row { position: absolute; left: 0; right: 0; height: var(--row-h); font-family: var(--mono); font-size: 12.5px; cursor: default; border-left: 3px solid transparent; background: color-mix(in srgb, var(--rc, transparent) 6%, transparent); }
 .row:hover { background: color-mix(in srgb, var(--rc, #fff) 13%, transparent); }
 .row.sel { background: color-mix(in srgb, var(--accent) 24%, var(--surface)); border-left-color: var(--accent); }

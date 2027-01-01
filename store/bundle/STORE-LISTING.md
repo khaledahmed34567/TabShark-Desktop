@@ -114,15 +114,15 @@ Add the test account's email and password in Partner Center only, never in this 
 |---|---|
 | Package | `TabShark-Store.appx` |
 | Identity | `sarmad.eg.TabShark` |
-| Version | 1.17.0.0 |
-| Full texts to paste | `tabshark-1.17.0/Arabic.txt` and `tabshark-1.17.0/English.txt` |
+| Version | 1.18.0.0 |
+| Full texts to paste | `tabshark-1.18.0/Arabic.txt` and `tabshark-1.18.0/English.txt` |
 
 Leave the rest of the listing as it is and replace "What's new":
 
-**English:** A new tool takes the everyday noise of a network out of the list, on every plan. On Pro: turn a filter into tcpdump, find what is limiting the speed of a transfer, and compare captures over days. For companies: a handover note for the next colleague. Students get eleven new hands-on tools with worked solutions, plus packet hunt and reading filters. Everything is in Arabic and English.
+**English:** Review cards: 98 cards on networking, security and programming. A card you know comes back after 1 day, then 3, 7, 16 and 35. One you forgot comes back at once. One review on every device: the same cards, the same week and the same days in a row in the app, on the website and in TabShark for Android. Names instead of addresses: your phone sends the names you gave to the devices on your network, and the packet list shows each name beside its address. Send a capture's summary to your phone. You read it and change it before it is sent, and the capture itself stays on your computer. Keep a lesson or a page for later and find it on all your devices. Fixed: homework and club dates now show in your week. Review, names and sending between devices come with a plan of your own or the student plan.
 
 <div dir="rtl">
 
-**العربية:** أداة جديدة بتشيل دوشة الشبكة العادية من القايمة، مع كل الباقات. ولبرو: ترجمة الفلتر لـtcpdump، ومعرفة إيه اللي بيحدد السرعة، ومقارنة الملفات على مدار الأيام. وللشركات: ملاحظة تسليم للزميل اللي بعدك. وللطلاب والطالبات: 11 أداة عملية جديدة بحلول خطوة بخطوة، وصيد الحزمة وقراية الفلتر. وكل حاجة بالعربي والإنجليزي.
+**العربية:** بطاقات المراجعة: 98 بطاقة في الشبكات والأمن والبرمجة. البطاقة اللي تعرفها بترجع بعد يوم، وبعدها 3 و7 و16 و35. واللي نسيتها بترجع على طول. مراجعة واحدة على كل أجهزتك: نفس البطاقات ونفس الأسبوع ونفس الأيام ورا بعض في التطبيق والموقع وتابشارك على أندرويد. أسامي بدل العناوين: موبايلك يبعت الأسامي اللي سمّيت بيها أجهزة شبكتك، وقايمة الحزم تعرض كل اسم جنب عنوانه. ابعت ملخص الالتقاط لموبايلك. تقراه وتعدّله قبل ما يتبعت، وملف الالتقاط نفسه يفضل على جهازك. احفظ درس أو صفحة لبعدين، وتلاقيها على كل أجهزتك. اتصلّح: الواجبات ومواعيد النادي بقت تظهر في أسبوعك. المراجعة والأسامي والإرسال بين الأجهزة مع باقة ليك أو باقة الطلاب.
 
 </div>

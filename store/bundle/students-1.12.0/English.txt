@@ -1,12 +1,13 @@
 WHAT'S NEW IN THIS VERSION
 
-New in this version
+New in 1.12.0
 
-• The science bench: eight measuring tools inside the analyzer, each with its drawing, its formula and its source.
-• TCP against the theory: SRTT, RTO, and the ceilings of loss and of the window.
-• The time and sequence graph, bursts at every scale, and the narrowest link on the way.
-• Honest waiting times, hidden beats, and the moment something changed.
-• Every tool says when not to trust it, which is what a lab report needs.
+• Your review cards are now one with the website, TabShark for Android and the full TabShark app. Start on one, go on from another.
+• 98 cards in 14 decks, in networking, security and programming. Your old cards move over by themselves.
+• Your week as seven glasses that fill, a daily goal you choose, and your days in a row.
+• Keep a lesson or a page for later and find it on all your devices.
+• The names you gave to your network's devices on your phone show beside the addresses in the analyzer.
+• Fixed: homework and club dates now show in your week.
 
 ==================================================
 SHORT DESCRIPTION

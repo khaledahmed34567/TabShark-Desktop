@@ -197,3 +197,5 @@ html .xpage .xinv code { display: block; margin-top: 6px; overflow-wrap: anywher
 html.ar .xpage .xinv code { text-align: right; }
 .xlinks { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
 .xpage > .xpage-card h2 { font-family: "Khalaya", var(--ui); font-synthesis: none; font-size: 26px; font-weight: 400; }
+.xpage[data-kind="review"] > .xpage-card { width: min(980px, 100%); max-height: 90vh; }
+#xp-review { --rv-ink: var(--text); --rv-soft: var(--text-2); --rv-line: var(--border); --rv-card: var(--elevated); --rv-hot: var(--accent-fill, #2563EB); --rv-on: var(--on-accent, #fff); }

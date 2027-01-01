@@ -56,6 +56,18 @@
   function dates() { return acc().day ? acc().day().then(function (j) { return j && j.ok ? j.rows.filter(function (r) { return KIND[r.kind] && r.at > Date.now(); }).slice(0, 5) : []; }).catch(function () { return []; }) : Promise.resolve([]); }
   function dated(r) { var k = L(KIND[r.kind][0], KIND[r.kind][1]), w = new Date(r.at).toLocaleString(ar() ? 'ar-EG-u-nu-latn' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' }); return { title: r.title || k, sub: (r.title ? k + ' · ' : '') + w }; }
   function week(el) { dates().then(function (l) { if (!l.length || !el.isConnected) return; el.innerHTML = '<h4>' + L('Your week', 'أسبوعك') + '</h4><ul class="ls">' + l.map(function (r, i) { var d = dated(r); return '<li><span><b dir="auto">' + esc(d.title) + '</b><small>' + esc(d.sub) + '</small></span><i><button type="button" class="btn sm" data-n="' + i + '">' + L('Open', 'افتح') + '</button></i></li>'; }).join('') + '</ul>'; [].forEach.call(el.querySelectorAll('[data-n]'), function (b) { b.onclick = function () { open(l[+b.dataset.n].url); }; }); }); }
+  /* what was kept for later, on any device */
+  function kept(el, l) {
+    if (!el) return; el.innerHTML = l.length ? '<h4>' + L('Kept for later', 'المحفوظات') + '</h4><ul class="ls">' + l.slice(0, 30).map(function (x) { return line({ u: x.u, t: x.t, by: x.by, at: x.at, id: x.id }).replace('data-x=', 'data-k='); }).join('') + '</ul>' : '';
+    [].forEach.call(el.querySelectorAll('[data-u]'), function (b) { b.onclick = function (e) { e.stopPropagation(); open(b.getAttribute('data-u')); }; });
+    [].forEach.call(el.querySelectorAll('[data-k]'), function (b) { b.onclick = function () { b.disabled = true; call({ unkeep: b.getAttribute('data-k'), want: ['keep'] }).then(function (k) { if (k && k.ok) kept(el, k.keep || []); else b.disabled = false; }); }; });
+  }
+  /* the review cards, the same ones as on the phone and the site */
+  var ROOT = (D.currentScript && D.currentScript.src || '').replace(/applink\.js.*$/, ''), deck = null, whose = '';
+  function store() { var s = acc() && acc().session && acc().session(), u = s ? s.uid : 'none'; if (!deck || whose !== u) { whose = u; deck = window.TabSharkCards.store({ uid: u, app: NAME, call: call }); } return deck; }
+  function review(el, o) {
+    return window.TabSharkReview(el, Object.assign({ store: store(), ar: ar(), art: ROOT + 'art/' }, o || {}));
+  }
   function panel(el) {
     el.classList.add('lkp'); el.innerHTML = '<p role="status">' + L('Asking your devices', 'بنسأل أجهزتك') + '</p>';
     function draw(j) {
@@ -63,24 +75,28 @@
       if (!j || !j.ok) { el.innerHTML = '<p role="alert">' + L('Your devices did not answer. Check the connection.', 'أجهزتك مردتش. اتأكد من النت.') + '</p><button type="button" class="btn" data-r>' + L('Try again', 'جرّب تاني') + '</button>'; el.querySelector('[data-r]').onclick = function () { panel(el); }; return; }
       var far = j.spots.filter(function (x) { return x.by !== NAME; }).slice(0, 4);
       el.innerHTML = '<div data-box></div><div data-day></div><h4>' + L('Your apps', 'تطبيقاتك') + '</h4><ul class="ap">' + Object.keys(WHO).map(function (k) { var a = j.apps[k]; return '<li' + (a ? ' class="on"' : '') + '><b>' + esc(who(k)) + '</b><span>' + (k === NAME ? L('This one', 'ده') + (a && a.v ? ' · <bdi>' + esc(a.v) + '</bdi>' : '') : a ? (a.v ? '<bdi>' + esc(a.v) + '</bdi> · ' : '') + ago(a.at) : L('Not opened yet', 'لسه متفتحش')) + '</span>' + (a || k === NAME || !WHO[k][3] ? '' : '<span><button type="button" class="btn sm ghost" data-w="' + WHO[k][3] + '">' + L('Get it', 'نزّله') + '</button></span>') + '</li>'; }).join('') + '</ul>' +
-        (far.length ? '<h4>' + L('Go on from another device', 'كمّل من جهاز تاني') + '</h4><ul class="ls">' + far.map(line).join('') + '</ul>' : '') + (j.sent.length ? '<h4>' + L('Sent between your devices', 'اتبعت بين أجهزتك') + '</h4><ul class="ls">' + j.sent.map(line).join('') + '</ul>' : '') +
-        '<h4>' + L('Send a page to your phone', 'ابعت صفحة لموبايلك') + '</h4><form novalidate><input dir="ltr" inputmode="url" aria-label="' + L('Address', 'العنوان') + '" placeholder="https://tabshark.cv/learn"><button class="btn primary blue" type="submit">' + L('Send', 'ابعت') + '</button></form><p class="say" role="status"></p>';
+        (far.length ? '<h4>' + L('Go on from another device', 'كمّل من جهاز تاني') + '</h4><ul class="ls">' + far.map(line).join('') + '</ul>' : '') + '<div data-keep></div>' + (j.sent.length ? '<h4>' + L('Sent between your devices', 'اتبعت بين أجهزتك') + '</h4><ul class="ls">' + j.sent.map(line).join('') + '</ul>' : '') +
+        '<h4>' + L('A page to your phone, or for later', 'صفحة لموبايلك، أو لبعدين') + '</h4><form novalidate><input dir="ltr" inputmode="url" aria-label="' + L('Address', 'العنوان') + '" placeholder="https://tabshark.cv/learn"><button class="btn primary blue" type="submit">' + L('Send', 'ابعت') + '</button><button class="btn" type="button" data-later>' + L('Keep for later', 'احفظها') + '</button></form><p class="say" role="status"></p>'; kept(el.querySelector('[data-keep]'), j.keep || []);
       if (window.TabSharkAppBox) window.TabSharkAppBox.panel(el.querySelector('[data-box]')); week(el.querySelector('[data-day]'));
       var all = function (q, f) { [].forEach.call(el.querySelectorAll(q), f); };
       all('[data-u]', function (b) { b.onclick = function (e) { e.stopPropagation(); open(b.getAttribute('data-u')); }; }); all('[data-w]', function (b) { b.onclick = function () { B.openExternal(b.getAttribute('data-w')); }; });
       all('[data-x]', function (b) { b.onclick = function () { b.disabled = true; call({ drop: b.getAttribute('data-x') }).then(function (k) { if (k && k.ok) b.closest('li').remove(); else b.disabled = false; }); }; });
+      el.querySelector('[data-later]').onclick = function () {
+        var g = this, i = el.querySelector('form:not(.bx-f) input'), u = i.value.trim(); if (!u) { i.focus(); return; } if (!/^https?:/.test(u)) u = 'https://' + u; g.disabled = true;
+        call({ keep: { u: u, t: '' }, want: ['keep'] }).then(function (k) { g.disabled = false; var yes = k && k.ok; if (yes) { i.value = ''; kept(el.querySelector('[data-keep]'), k.keep || []); } el.querySelector('form:not(.bx-f)').nextElementSibling.textContent = yes ? L('Kept. You find it on every device.', 'اتحفظت، وهتلاقيها على كل أجهزتك.') : k && k.error === 'not_ours' ? L('Only a page of TabShark that carries nothing private can be kept.', 'بتتحفظ بس صفحات تابشارك اللي مفيهاش حاجة خاصة.') : L('Not kept. Check the connection.', 'متحفظتش. اتأكد من النت.'); });
+      };
       var f = el.querySelector('form:not(.bx-f)'), say = f.nextElementSibling; f.onsubmit = function (e) {
         e.preventDefault(); var i = f.querySelector('input'), u = i.value.trim(), g = f.querySelector('button'); if (!u) { i.focus(); return; } if (!/^https?:/.test(u)) u = 'https://' + u; g.disabled = true;
         call({ send: { u: u, t: '' } }).then(function (k) { if (k && k.ok) { i.value = ''; g.disabled = false; say.textContent = L('Sent. Open the app on your phone.', 'اتبعت. افتح التطبيق على موبايلك.'); return; } g.disabled = false; say.textContent = k && k.error === 'not_ours' ? L('Only a page of TabShark that carries nothing private can be sent.', 'بتتبعت بس صفحات تابشارك اللي مفيهاش حاجة خاصة.') : L('Not sent. Check the connection.', 'متبعتتش. اتأكد من النت.'); });
       };
     }
-    call({}).then(draw);
+    call({ want: ['keep'] }).then(draw);
   }
   /* "send to my phone" in the menu of the window that shows the site's pages */
   if (B && B.onSiteSend) B.onSiteSend(function (o) { return call({ send: { u: String(o && o.u || ''), t: String(o && o.t || '') } }).then(function (k) { return k && k.ok ? L('Sent. Open the app on your phone.', 'اتبعت. افتح التطبيق على موبايلك.') : k && k.error === 'not_ours' ? L('This page carries something private, so it is not sent.', 'الصفحة دي فيها حاجة خاصة، فمبتتبعتش.') : L('Not sent. Check the connection.', 'متبعتتش. اتأكد من النت.'); }); });
   /* the speed of this computer's line, beside what the phone measured */
   function speed(el) { window.TabSharkSpeedPanel(el, { app: NAME, base: acc().speedBase, ar: ar, ticket: function () { return acc().speedTicket(); }, link: call }); }
-  window.TabSharkAppLink = { speed: speed, dates: dates, dated: dated, door: door, panel: panel, call: call, open: open, place: place, icon: PHONE, stop: function () { run++; }, label: function () { return L('Sign in with the phone app', 'ادخل بتطبيق الموبايل'); } };
+  window.TabSharkAppLink = { review: review, deck: store, speed: speed, dates: dates, dated: dated, door: door, panel: panel, call: call, open: open, place: place, icon: PHONE, stop: function () { run++; }, label: function () { return L('Sign in with the phone app', 'ادخل بتطبيق الموبايل'); } };
   /* once a day the list learns that this app is here */
   if (!framed) setTimeout(function () { try { if (!acc() || !acc().session || !acc().session()) return; var k = 'ts.link.hi', d = new Date().toISOString().slice(0, 10); if (localStorage.getItem(k) === d) return; call({}).then(function (j) { if (j && j.ok) localStorage.setItem(k, d); }); } catch (e) { /* later then */ } }, 9000);
 })();

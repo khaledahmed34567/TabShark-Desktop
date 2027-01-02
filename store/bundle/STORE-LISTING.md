@@ -41,7 +41,7 @@ You need a TabShark account and an approved student plan. The plan is free: sign
 - Ten questions a day and review cards
 - A notebook of missed questions and an exam study plan
 - Ten hands-on tools: a mock exam, faults to find, a subnetting gym, a VLSM planner and TCP round by round
-- Eleven more, new in this version: IPv6, checksum, CRC, delay, switch learning, retransmission, shortest path, NAT, fragments, access lists and key exchange
+- Eleven more: IPv6, checksum, CRC, delay, switch learning, retransmission, shortest path, NAT, fragments, access lists and key exchange
 - Also a packet builder, the journey of a packet, routing tables, a number race and explaining in your own words
 - Open a capture from GitHub, or save one there
 - A study desk: timetable, deadlines, average, your own cards, a header reader and a TCP connection step by step
